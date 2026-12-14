@@ -128,6 +128,10 @@ jobs:
 
 
       - name: Run codecov
+        env:
+          # Codecov refuses uploads without a token. covr::codecov() reads it
+          # from this variable; the secret is set in the repo settings.
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         run: |
           install.packages("covr")
           library(covr)
