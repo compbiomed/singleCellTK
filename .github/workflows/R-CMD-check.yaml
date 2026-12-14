@@ -96,6 +96,9 @@ jobs:
           # the Bioconductor 3.25 repository after the 3.24 release (their
           # devel builds fail), from the GitHub mirror of Bioconductor git.
           # Remove each line once the package is back in the 3.25 repository.
+          # pak installs the Suggests of packages listed here, and some of
+          # those are missing too. The =?ignore lines skip them; none is a
+          # hard dependency of anything singleCellTK needs.
           extra-packages: |
             any::rcmdcheck
             bioc/rtracklayer@devel
@@ -107,6 +110,13 @@ jobs:
             bioc/scDblFinder@devel
             bioc/scMerge@devel
             bioc/scRNAseq@devel
+            BSgenome=?ignore
+            Gviz=?ignore
+            OrganismDbi=?ignore
+            VariantAnnotation=?ignore
+            biovizBase=?ignore
+            ggbio=?ignore
+            txdbmaker=?ignore
           needs: check
 
       - name: Install XQuartz on macOS
