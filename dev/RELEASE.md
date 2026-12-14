@@ -17,7 +17,7 @@ Authoritative sources:
 
 | Item | Value |
 |---|---|
-| Target Bioconductor release | 3.24 (October 2026) |
+| Target Bioconductor release | 3.25 (April 2027) |
 | Package freeze date | TODO (from the release schedule) |
 | Release date | TODO |
 | Release owner | TODO |
@@ -70,7 +70,13 @@ Authoritative sources:
 
 - [ ] Check the Bioconductor build report for singleCellTK on all platforms.
 - [ ] Update `R_BIOC_VERSION` in `.github/workflows/R-CMD-check.yaml` and
-      `BioC-check.yaml` to the new devel version (ADR 0007).
+      `BioC-check.yaml` to the new devel version (ADR 0007). After an
+      **October** release, the new devel needs R-devel (for example Bioc
+      3.25 needs R 4.7), so this only works with `r: 'devel'` in the CI
+      matrix, and only once the new devel repository has the packages
+      singleCellTK needs. Until then, leave CI on the old version and rely
+      on the build report. After an **April** release, devel runs on the
+      newly released R, so the update can be made right away.
 - [ ] Fix any platform-specific failures on `devel` first, then port them
       to `RELEASE_x_y` on their own branch by cherry-pick with a release z
       bump. Never merge `devel` into a release branch.
