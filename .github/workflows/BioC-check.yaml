@@ -25,7 +25,7 @@ jobs:
       R_KEEP_PKG_SOURCE: yes
       # Check against Bioconductor devel, as the Bioconductor builders do.
       # Update at each Bioconductor release (see ADR 0007).
-      R_BIOC_VERSION: "3.24"
+      R_BIOC_VERSION: "3.25"
 
     steps:
       - uses: actions/checkout@v4

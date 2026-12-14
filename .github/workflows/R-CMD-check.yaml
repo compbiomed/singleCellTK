@@ -30,7 +30,7 @@ jobs:
       # Test the devel branch against Bioconductor devel, as the Bioconductor
       # builders do, instead of the release that matches R by default.
       # Update at each Bioconductor release (see ADR 0007).
-      R_BIOC_VERSION: "3.24"
+      R_BIOC_VERSION: "3.25"
 
     steps:
       - uses: actions/checkout@v4

@@ -17,7 +17,7 @@ Authoritative sources:
 
 | Item | Value |
 |---|---|
-| Target Bioconductor release | 3.24 (October 2026) |
+| Target Bioconductor release | 3.25 (April 2027) |
 | Package freeze date | TODO (from the release schedule) |
 | Release date | TODO |
 | Release owner | TODO |
