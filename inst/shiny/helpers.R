@@ -428,7 +428,13 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
   }
   x <- cellData[[name]]
   if (isTRUE(entry$categorical)) {
-    keep <- as.character(x) %in% as.character(entry$criteria)
+    criteria <- as.character(entry$criteria)
+    if (length(criteria) == 0) {
+      stop("Select at least one value of '", name, "' to keep.")
+    }
+    criteria[is.na(criteria)] <- "NA"
+    # Same as the app's earlier expression: x == "a" | x == "b"
+    keep <- Reduce(`|`, lapply(criteria, function(value) x == value))
   } else {
     keep <- rep(TRUE, length(x))
     if (!is.null(entry$criteriaGT)) {
@@ -438,7 +444,8 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
       keep <- keep & x < .colFilterThreshold(entry$criteriaLT)
     }
   }
-  keep & !is.na(keep)
+  # Cells with NA in the column have always been kept
+  keep | is.na(keep)
 }
 
 # The app shows thresholds with five decimals and has always filtered on
@@ -490,7 +497,7 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
     }
   }
   if (!is.null(rowFilter)) {
-    # handle row filtering (enter information as rows first, then pull out 
+    # handle row filtering (enter information as rows first, then pull out
     # criteria strings)
     rowInput <- formatFilteringCriteria(rowFilter$params)
     if (length(rowInput) > 0) {
@@ -503,7 +510,7 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       }
     }
   }
-  return(inSCE)
+  inSCE
 }
 
 #helper function to add notification bar while code is executing

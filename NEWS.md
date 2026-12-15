@@ -9,7 +9,8 @@ Changes in Version 2.25.1 (2026-12-14)
 * Fixed the result table filters in the Shiny app: "=" used the value
   entered for the first column instead of the filtered one, and "=" and
   "!=" on a text column with several selected values compared only one of
-  them.
+  them. A filter whose number box is left blank is now ignored; before,
+  "range" and "extremes" with a blank box removed every row.
 
 Changes in Version 2.23.6 (2026-10-08)
 ================================================================================
