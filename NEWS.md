@@ -5,12 +5,16 @@ Changes in Version 2.25.1 (2026-12-14)
   commands on its server through the filter on result tables (Find Marker,
   differential expression and similar) or through the cell filters on the
   Filtering tab. Filter values are now only compared with the data, and
-  unknown operators and columns are rejected.
+  unknown operators and columns are rejected. The gene filters on the
+  Filtering tab no longer build R code from the assay name either.
+* Gene filters on the Filtering tab of the Shiny app now work. Before,
+  they were never applied.
 * Fixed the result table filters in the Shiny app: "=" used the value
   entered for the first column instead of the filtered one, and "=" and
   "!=" on a text column with several selected values compared only one of
-  them. A filter whose number box is left blank is now ignored; before,
-  "range" and "extremes" with a blank box removed every row.
+  them. A text value that contains a comma is now matched whole. A filter
+  whose number box is left blank is now ignored; before, "range" and
+  "extremes" with a blank box removed every row.
 
 Changes in Version 2.23.6 (2026-10-08)
 ================================================================================
