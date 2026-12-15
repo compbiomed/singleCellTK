@@ -317,7 +317,11 @@ filterTableServer <- function(input, output, session, dataframe,
     if(!is.null(rv$parameters)){
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -580,11 +584,12 @@ filterTableServer <- function(input, output, session, dataframe,
             parameters$values[i] <- paste0(input[[inputFirst[i]]], ",", input[[inputSecond[i]]])
           }
           else{
-            parameters$values[i] <- paste0(input[[inputFirst[i]]], collapse = ",")
+            # keep selected text values apart; they may contain commas
+            parameters$values[i] <- list(input[[inputFirst[i]]])
           }
         }
         else{
-          parameters$values[i] <- paste0(input[[inputFirst[i]]], collapse = ",")
+          parameters$values[i] <- list(input[[inputFirst[i]]])
         }
       }
     }
@@ -632,7 +637,11 @@ filterTableServer <- function(input, output, session, dataframe,
     if(!is.null(rv$parameters)){
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -708,7 +717,11 @@ filterTableServer <- function(input, output, session, dataframe,
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
           rv$parameters$operators[i]
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -790,42 +803,62 @@ filterTableServer <- function(input, output, session, dataframe,
   return(rv)
 }
 
-.filterDF <- function(df, operators = NULL, cols = NULL, values = NULL, topN = 100){
-  filters <- NULL
-  if(!is.null(operators)){
-    for(i in seq(length(cols))){
-      if(operators[i]!="NULL"){
-        if(operators[i] == "="){
-          operators[i] <- "=="
-          df <- df %>% dplyr::filter(eval(parse(text = cols[i])) == strsplit(values[[1]], split = ',')[[1]])
-          next
-          }
-          if(operators[i] == "range" || operators[i] == "extremes"){
-            splitValues <- values[[i]]
-            splitValues <- strsplit(splitValues, ",")
-            if(operators[i] == "range"){
-              filters <- c(filters, paste0("eval(call('", ">=", "', df[['", cols[i], "']],", splitValues[[1]][1], "))"))
-              filters <- c(filters, paste0("eval(call('", "<=", "', df[['", cols[i], "']],", splitValues[[1]][2], "))"))
-            }
-            else{
-              filters <- c(filters, paste0("df[['", cols[i],"']] >= ", splitValues[[1]][1]," | df[['", cols[i],"']] <= ", splitValues[[1]][2]))
-            }
-          }
-          else{
-            if(is.na(as.numeric(values[i]))){
-              values[i] <- paste0("'", values[i], "'")
-            }
-            filters <- c(filters, paste0("eval(call('", operators[i], "', df[['", cols[i], "']],", values[i], "))"))
-          }
+# Filters the table one column at a time. Operators, values and topN come
+# from the client, so they are checked and compared as data; they are never
+# parsed as R code.
+.filterDF <- function(df, operators = NULL, cols = NULL, values = NULL,
+                      topN = 100) {
+  allowedOperators <- c("<", ">", "=", "!=", "<=", ">=", "range", "extremes")
+  if (!is.null(operators)) {
+    for (i in seq_along(cols)) {
+      operator <- as.character(operators[[i]])[1]
+      if (identical(operator, "NULL")) {
+        next
       }
+      if (!operator %in% allowedOperators) {
+        stop("Unknown filter operator: '", operator, "'.")
+      }
+      x <- df[[cols[i]]]
+      if (is.null(x)) {
+        stop("Unknown column to filter: '", cols[i], "'.")
+      }
+      value <- as.character(values[[i]])
+      if (is.numeric(x)) {
+        # range and extremes arrive as "low,high"
+        value <- unlist(strsplit(value, ",", fixed = TRUE))
+        # A blank number box arrives as NA: leave that filter off
+        blank <- is.na(value) | value %in% c("NA", "", "NULL")
+        if (length(value) == 0 || any(blank)) {
+          next
+        }
+        value <- suppressWarnings(as.numeric(value))
+        if (anyNA(value)) {
+          stop("Filter values for column '", cols[i], "' must be numbers.")
+        }
+      }
+      if (operator %in% c("range", "extremes") && length(value) != 2) {
+        stop("Filter '", operator, "' on column '", cols[i],
+             "' needs two values.")
+      }
+      keep <- switch(operator,
+                     "=" = x %in% value,
+                     "!=" = !x %in% value & !is.na(x),
+                     "<" = x < value[1],
+                     ">" = x > value[1],
+                     "<=" = x <= value[1],
+                     ">=" = x >= value[1],
+                     "range" = x >= value[1] & x <= value[2],
+                     "extremes" = x >= value[1] | x <= value[2])
+      # !! uses this vector even if the table has a column named keep
+      df <- dplyr::filter(df, !!keep)
     }
   }
-  filters <- paste(filters, collapse = ",")
-    if(is.null(topN)){
-      parseString <- paste0("df %>% dplyr::filter(", filters, ")")
+  if (!is.null(topN)) {
+    topN <- suppressWarnings(as.integer(topN))
+    if (length(topN) != 1 || is.na(topN) || topN < 0) {
+      stop("topN must be a single number of rows.")
     }
-    else {
-      parseString <- paste0("df %>% dplyr::filter(", filters, ") %>% slice_head(n = ", topN, ")")
-    }
-    eval(parse(text = parseString))
+    df <- dplyr::slice_head(df, n = topN)
+  }
+  df
 }
