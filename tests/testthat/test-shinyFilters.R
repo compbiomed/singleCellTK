@@ -6,8 +6,6 @@ context("Testing Shiny app filters")
 
 .sourceShinyFilters <- function() {
   env <- new.env(parent = asNamespace("singleCellTK"))
-  # The app attaches dplyr; the filter table module relies on that.
-  env$slice_head <- dplyr::slice_head
   shinyDir <- system.file("shiny", package = "singleCellTK")
   sys.source(file.path(shinyDir, "helpers.R"), envir = env)
   sys.source(file.path(shinyDir, "module_filterTable.R"), envir = env)
@@ -148,6 +146,49 @@ test_that(".filterDF works on a table with a column named keep", {
   expect_equal(res$Gene, c("a", "c"))
 })
 
+test_that(".filterDF takes operators and values as lists, as the app does", {
+  res <- shinyEnv$.filterDF(markerTable,
+                            operators = list("=", ">", "NULL"),
+                            cols = colnames(markerTable),
+                            values = list("a,b,c", "0", "NULL"),
+                            topN = 100)
+  expect_equal(res$Gene, c("a", "c"))
+})
+
+test_that(".filterDF filters factor columns", {
+  factorTable <- markerTable
+  factorTable$Gene <- factor(factorTable$Gene)
+  res <- shinyEnv$.filterDF(factorTable,
+                            operators = c("!=", "NULL", "NULL"),
+                            cols = colnames(factorTable),
+                            values = c("b", "NULL", "NULL"),
+                            topN = 100)
+  expect_equal(as.character(res$Gene), c("a", "c", "d"))
+})
+
+test_that(".filterDF leaves a filter off when its number box is blank", {
+  for (filter in list(c("<", "NA"), c("range", "NA,1"), c(">=", ""))) {
+    res <- shinyEnv$.filterDF(markerTable,
+                              operators = c("NULL", filter[1], "NULL"),
+                              cols = colnames(markerTable),
+                              values = c("NULL", filter[2], "NULL"),
+                              topN = 100)
+    expect_equal(res, markerTable)
+  }
+})
+
+test_that(".filterDF drops rows with NA in a filtered column", {
+  naTable <- markerTable
+  naTable$Gene[2] <- NA
+  naTable$Log2_FC[3] <- NA
+  res <- shinyEnv$.filterDF(naTable,
+                            operators = c("!=", "<", "NULL"),
+                            cols = colnames(naTable),
+                            values = c("a", "1", "NULL"),
+                            topN = 100)
+  expect_equal(res$Gene, "d")
+})
+
 test_that(".filterDF keeps at most topN rows", {
   res <- shinyEnv$.filterDF(markerTable, topN = 2)
   expect_equal(res, markerTable[1:2, ])
@@ -156,16 +197,16 @@ test_that(".filterDF keeps at most topN rows", {
 })
 
 data(scExample, package = "singleCellTK")
-filterSCE <- sce[, 1:12]
-colData(filterSCE)$group <- rep(c("x", "y", "z"), length.out = 12)
-colData(filterSCE)$score <- seq_len(12) / 10
+cellsSCE <- sce[, 1:12]
+colData(cellsSCE)$group <- rep(c("x", "y", "z"), length.out = 12)
+colData(cellsSCE)$score <- seq_len(12) / 10
 
 test_that("filterSCE does not run code in a cell filter value", {
   withr::local_options(sctkInjected = NULL)
   params <- .filterParams()
   payload <- "x' | {options(sctkInjected = TRUE); TRUE} | 'y"
   .addColFilter(params, name = "group", criteria = payload)
-  res <- try(shinyEnv$filterSCE(filterSCE, params, NULL), silent = TRUE)
+  res <- try(shinyEnv$filterSCE(cellsSCE, params, NULL), silent = TRUE)
   expect_null(getOption("sctkInjected"))
   expect_equal(ncol(res), 0)
 })
@@ -175,7 +216,7 @@ test_that("filterSCE does not run code in a cell filter column name", {
   params <- .filterParams()
   payload <- "{options(sctkInjected = TRUE); group}"
   .addColFilter(params, name = payload, criteria = "x")
-  expect_error(shinyEnv$filterSCE(filterSCE, params, NULL),
+  expect_error(shinyEnv$filterSCE(cellsSCE, params, NULL),
                regexp = "not a column of colData")
   expect_null(getOption("sctkInjected"))
 })
@@ -183,16 +224,39 @@ test_that("filterSCE does not run code in a cell filter column name", {
 test_that("filterSCE applies categorical and numeric cell filters", {
   params <- .filterParams()
   .addColFilter(params, name = "group", criteria = c("x", "z"))
-  res <- shinyEnv$filterSCE(filterSCE, params, NULL)
+  res <- shinyEnv$filterSCE(cellsSCE, params, NULL)
   expect_equal(colnames(res),
-               colnames(filterSCE)[filterSCE$group %in% c("x", "z")])
+               colnames(cellsSCE)[cellsSCE$group %in% c("x", "z")])
   .addColFilter(params, name = "score", gt = 0.2, lt = 1.05)
-  res <- shinyEnv$filterSCE(filterSCE, params, NULL)
-  keep <- filterSCE$group %in% c("x", "z") &
-    filterSCE$score > 0.2 & filterSCE$score < 1.05
-  expect_equal(colnames(res), colnames(filterSCE)[keep])
+  res <- shinyEnv$filterSCE(cellsSCE, params, NULL)
+  keep <- cellsSCE$group %in% c("x", "z") &
+    cellsSCE$score > 0.2 & cellsSCE$score < 1.05
+  expect_equal(colnames(res), colnames(cellsSCE)[keep])
   params <- .filterParams()
   .addColFilter(params, name = "score", lt = 0.35)
-  res <- shinyEnv$filterSCE(filterSCE, params, NULL)
-  expect_equal(colnames(res), colnames(filterSCE)[1:3])
+  res <- shinyEnv$filterSCE(cellsSCE, params, NULL)
+  expect_equal(colnames(res), colnames(cellsSCE)[1:3])
+})
+
+test_that("filterSCE keeps cells with NA in a filtered column", {
+  naSCE <- cellsSCE
+  naSCE$group[2] <- NA
+  naSCE$score[1] <- NA
+  params <- .filterParams()
+  .addColFilter(params, name = "group", criteria = "x")
+  res <- shinyEnv$filterSCE(naSCE, params, NULL)
+  expect_equal(colnames(res), colnames(naSCE)[c(1, 2, 4, 7, 10)])
+  params <- .filterParams()
+  .addColFilter(params, name = "score", gt = 0.35)
+  res <- shinyEnv$filterSCE(naSCE, params, NULL)
+  expect_equal(colnames(res), colnames(naSCE)[c(1, 4:12)])
+})
+
+test_that("filterSCE rounds thresholds to five decimals", {
+  params <- .filterParams()
+  .addColFilter(params, name = "score", gt = 0.300004)
+  roundedSCE <- cellsSCE
+  roundedSCE$score[3] <- 0.300002
+  res <- shinyEnv$filterSCE(roundedSCE, params, NULL)
+  expect_true(colnames(roundedSCE)[3] %in% colnames(res))
 })

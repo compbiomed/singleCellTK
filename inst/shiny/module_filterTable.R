@@ -811,8 +811,12 @@ filterTableServer <- function(input, output, session, dataframe,
       }
       value <- strsplit(as.character(values[[i]]), ",", fixed = TRUE)[[1]]
       if (is.numeric(x)) {
+        # A blank number box arrives as "NA": leave that filter off
+        if (length(value) == 0 || any(value %in% c("NA", "", "NULL"))) {
+          next
+        }
         value <- suppressWarnings(as.numeric(value))
-        if (length(value) == 0 || anyNA(value)) {
+        if (anyNA(value)) {
           stop("Filter values for column '", cols[i], "' must be numbers.")
         }
       }
@@ -822,7 +826,7 @@ filterTableServer <- function(input, output, session, dataframe,
       }
       keep <- switch(operator,
                      "=" = x %in% value,
-                     "!=" = !x %in% value,
+                     "!=" = !x %in% value & !is.na(x),
                      "<" = x < value[1],
                      ">" = x > value[1],
                      "<=" = x <= value[1],
