@@ -1,4 +1,4 @@
-Changes in Version 2.25.1 (2026-12-14)
+Changes in Version 2.24.1 (2026-12-14)
 ================================================================================
 * Security fix for the Shiny app: filters no longer run text sent by the
   browser as R code. Before, anyone who could reach the app could run
