@@ -1,3 +1,16 @@
+Changes in Version 2.25.1 (2026-12-14)
+================================================================================
+* Security fix for the Shiny app: filters no longer run text sent by the
+  browser as R code. Before, anyone who could reach the app could run
+  commands on its server through the filter on result tables (Find Marker,
+  differential expression and similar) or through the cell filters on the
+  Filtering tab. Filter values are now only compared with the data, and
+  unknown operators and columns are rejected.
+* Fixed the result table filters in the Shiny app: "=" used the value
+  entered for the first column instead of the filtered one, and "=" and
+  "!=" on a text column with several selected values compared only one of
+  them.
+
 Changes in Version 2.23.6 (2026-10-08)
 ================================================================================
 * Help pages link to other packages' topics with package anchors (for example
