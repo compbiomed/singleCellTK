@@ -407,26 +407,55 @@ findOverlapping <- function(arr1, arr2) {
 }
 
 addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteriaLT, id, paramsReactive) {
-  threshStr <- ""
-  if (categorial) {
-    threshArr <- list()
-    for (c in criteria) {
-      threshArr <- c(threshArr, sprintf("%s == '%s'", name, c))
-    }
-    threshStr <- paste(threshArr, collapse = " | ")
-  } else {
-    if (is.null(criteriaGT)) {
-      threshStr <- sprintf("%s < %.5f", name, criteriaLT)
-    } else if (is.null(criteriaLT)) {
-      threshStr <- sprintf("%s > %.5f", name, criteriaGT)
-    } else {
-      threshStr <- sprintf("%s > %.5f & %s < %.5f", name, criteriaGT, name, criteriaLT)
-    }
-  }
-
-  entry <- list(col=name, param=threshStr, id=id)
+  # Store the choices as data; .colFilterKeep() applies them.
+  entry <- list(col = name, categorical = isTRUE(categorial),
+                criteria = criteria, criteriaGT = criteriaGT,
+                criteriaLT = criteriaLT, id = id)
   paramsReactive$params <- c(paramsReactive$params, list(entry))
   paramsReactive$id_count <- paramsReactive$id_count + 1
+}
+
+# Which cells pass one cell filter. The column name and the values come from
+# the client, so they are looked up and compared as data, never parsed as R
+# code.
+.colFilterKeep <- function(inSCE, entry) {
+  cellData <- SummarizedExperiment::colData(inSCE)
+  name <- entry$col
+  isColumn <- is.character(name) && length(name) == 1 &&
+    name %in% colnames(cellData)
+  if (!isColumn) {
+    stop("'", paste(name, collapse = ", "), "' is not a column of colData.")
+  }
+  x <- cellData[[name]]
+  if (isTRUE(entry$categorical)) {
+    criteria <- as.character(entry$criteria)
+    if (length(criteria) == 0) {
+      stop("Select at least one value of '", name, "' to keep.")
+    }
+    criteria[is.na(criteria)] <- "NA"
+    # Same as the app's earlier expression: x == "a" | x == "b"
+    keep <- Reduce(`|`, lapply(criteria, function(value) x == value))
+  } else {
+    keep <- rep(TRUE, length(x))
+    if (!is.null(entry$criteriaGT)) {
+      keep <- keep & x > .colFilterThreshold(entry$criteriaGT)
+    }
+    if (!is.null(entry$criteriaLT)) {
+      keep <- keep & x < .colFilterThreshold(entry$criteriaLT)
+    }
+  }
+  # Cells with NA in the column have always been kept
+  keep | is.na(keep)
+}
+
+# The app shows thresholds with five decimals and has always filtered on
+# that rounded value.
+.colFilterThreshold <- function(value) {
+  value <- suppressWarnings(as.numeric(value))
+  if (length(value) != 1 || is.na(value)) {
+    stop("Cell filter thresholds must be numbers.")
+  }
+  as.numeric(sprintf("%.5f", value))
 }
 
 addToRowFilterParams <- function(name, X, Y, id, paramsReactive) {
@@ -436,24 +465,43 @@ addToRowFilterParams <- function(name, X, Y, id, paramsReactive) {
 }
 
 
-formatFilteringCriteria <- function(paramsReactive) {
-  criteria = list()
-  for (entry in paramsReactive) {
-    criteria <- c(criteria, entry$param)
-  }
-  return(criteria)
-}
-
-
 addRowFiltersToSCE <- function(inSCE, paramsReactive) {
   for (entry in paramsReactive$params) {
     rowName <- paste0(entry$row, "_filter")
     a <- assay(inSCE, entry$row)
     vec <- rowSums(a > entry$X) > entry$Y
     rowData(inSCE)[[rowName]] <- vec
-    entry$param <- sprintf("%s == T", rowName)
   }
   return(inSCE)
+}
+
+filterSCE <- function(inSCE, colFilter, rowFilter) {
+  if (!is.null(colFilter)) {
+    # handle column filtering: keep the cells that pass every filter
+    if (length(colFilter$params) > 0) {
+      keep <- rep(TRUE, ncol(inSCE))
+      for (entry in colFilter$params) {
+        keep <- keep & .colFilterKeep(inSCE, entry)
+      }
+      inSCE <- subsetSCECols(inSCE, bool = keep)
+    }
+  }
+  if (!is.null(rowFilter) && length(rowFilter$params) > 0) {
+    # handle row filtering: addRowFiltersToSCE() stores one logical rowData
+    # column per filter; keep the features that pass all of them. The assay
+    # name comes from the client, so it is only used to look up columns.
+    inSCE <- addRowFiltersToSCE(inSCE, rowFilter)
+    keep <- rep(TRUE, nrow(inSCE))
+    for (entry in rowFilter$params) {
+      rowName <- paste0(entry$row, "_filter")
+      keep <- keep & SummarizedExperiment::rowData(inSCE)[[rowName]]
+    }
+    if (!any(keep | is.na(keep))) {
+      stop("This filter will clear all rows. Filter has not been applied.")
+    }
+    inSCE <- subsetSCERows(inSCE, bool = keep, returnAsAltExp = FALSE)
+  }
+  inSCE
 }
 
 #helper function to add notification bar while code is executing
