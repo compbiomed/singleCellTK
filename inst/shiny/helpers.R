@@ -456,6 +456,31 @@ addRowFiltersToSCE <- function(inSCE, paramsReactive) {
   return(inSCE)
 }
 
+filterSCE <- function(inSCE, colFilter, rowFilter) {
+  if (!is.null(colFilter)) {
+    # handle column filtering (pull out the criteria strings first)
+    colInput <- formatFilteringCriteria(colFilter$params)
+    if (length(colInput) > 0) {
+      inSCE <- subsetSCECols(inSCE, colData = colInput)
+    }
+  }
+  if (!is.null(rowFilter)) {
+    # handle row filtering (enter information as rows first, then pull out 
+    # criteria strings)
+    rowInput <- formatFilteringCriteria(rowFilter$params)
+    if (length(rowInput) > 0) {
+      inSCE <- addRowFiltersToSCE(inSCE, rowFilter)
+      temp <- subsetSCERows(inSCE, rowData = rowInput, returnAsAltExp = FALSE)
+      if (nrow(temp) == 0) {
+        stop("This filter will clear all rows. Filter has not been applied.")
+      } else {
+        inSCE <- temp
+      }
+    }
+  }
+  return(inSCE)
+}
+
 #helper function to add notification bar while code is executing
 spinnerShape <- "orbit"
 spinnerColor <- "gainsboro"
