@@ -317,7 +317,11 @@ filterTableServer <- function(input, output, session, dataframe,
     if(!is.null(rv$parameters)){
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -580,11 +584,12 @@ filterTableServer <- function(input, output, session, dataframe,
             parameters$values[i] <- paste0(input[[inputFirst[i]]], ",", input[[inputSecond[i]]])
           }
           else{
-            parameters$values[i] <- paste0(input[[inputFirst[i]]], collapse = ",")
+            # keep selected text values apart; they may contain commas
+            parameters$values[i] <- list(input[[inputFirst[i]]])
           }
         }
         else{
-          parameters$values[i] <- paste0(input[[inputFirst[i]]], collapse = ",")
+          parameters$values[i] <- list(input[[inputFirst[i]]])
         }
       }
     }
@@ -632,7 +637,11 @@ filterTableServer <- function(input, output, session, dataframe,
     if(!is.null(rv$parameters)){
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -708,7 +717,11 @@ filterTableServer <- function(input, output, session, dataframe,
       for(i in seq(length(colnamesDF))){
         if(rv$parameters$operators[i] != 'NULL'){
           rv$parameters$operators[i]
-          activeFilters <- append(activeFilters, paste(colnamesDF[i], rv$parameters$operators[i], rv$parameters$values[i]))
+          shownValues <- paste(rv$parameters$values[[i]], collapse = ",")
+          activeFilters <- append(activeFilters,
+                                  paste(colnamesDF[i],
+                                        rv$parameters$operators[i],
+                                        shownValues))
           activeFiltersValues <- append(activeFiltersValues, colnamesDF[i])
         }
       }
@@ -809,10 +822,13 @@ filterTableServer <- function(input, output, session, dataframe,
       if (is.null(x)) {
         stop("Unknown column to filter: '", cols[i], "'.")
       }
-      value <- strsplit(as.character(values[[i]]), ",", fixed = TRUE)[[1]]
+      value <- as.character(values[[i]])
       if (is.numeric(x)) {
-        # A blank number box arrives as "NA": leave that filter off
-        if (length(value) == 0 || any(value %in% c("NA", "", "NULL"))) {
+        # range and extremes arrive as "low,high"
+        value <- unlist(strsplit(value, ",", fixed = TRUE))
+        # A blank number box arrives as NA: leave that filter off
+        blank <- is.na(value) | value %in% c("NA", "", "NULL")
+        if (length(value) == 0 || any(blank)) {
           next
         }
         value <- suppressWarnings(as.numeric(value))

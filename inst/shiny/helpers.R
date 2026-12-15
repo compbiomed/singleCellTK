@@ -465,22 +465,12 @@ addToRowFilterParams <- function(name, X, Y, id, paramsReactive) {
 }
 
 
-formatFilteringCriteria <- function(paramsReactive) {
-  criteria = list()
-  for (entry in paramsReactive) {
-    criteria <- c(criteria, entry$param)
-  }
-  return(criteria)
-}
-
-
 addRowFiltersToSCE <- function(inSCE, paramsReactive) {
   for (entry in paramsReactive$params) {
     rowName <- paste0(entry$row, "_filter")
     a <- assay(inSCE, entry$row)
     vec <- rowSums(a > entry$X) > entry$Y
     rowData(inSCE)[[rowName]] <- vec
-    entry$param <- sprintf("%s == T", rowName)
   }
   return(inSCE)
 }
@@ -496,19 +486,20 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       inSCE <- subsetSCECols(inSCE, bool = keep)
     }
   }
-  if (!is.null(rowFilter)) {
-    # handle row filtering (enter information as rows first, then pull out
-    # criteria strings)
-    rowInput <- formatFilteringCriteria(rowFilter$params)
-    if (length(rowInput) > 0) {
-      inSCE <- addRowFiltersToSCE(inSCE, rowFilter)
-      temp <- subsetSCERows(inSCE, rowData = rowInput, returnAsAltExp = FALSE)
-      if (nrow(temp) == 0) {
-        stop("This filter will clear all rows. Filter has not been applied.")
-      } else {
-        inSCE <- temp
-      }
+  if (!is.null(rowFilter) && length(rowFilter$params) > 0) {
+    # handle row filtering: addRowFiltersToSCE() stores one logical rowData
+    # column per filter; keep the features that pass all of them. The assay
+    # name comes from the client, so it is only used to look up columns.
+    inSCE <- addRowFiltersToSCE(inSCE, rowFilter)
+    keep <- rep(TRUE, nrow(inSCE))
+    for (entry in rowFilter$params) {
+      rowName <- paste0(entry$row, "_filter")
+      keep <- keep & SummarizedExperiment::rowData(inSCE)[[rowName]]
     }
+    if (!any(keep | is.na(keep))) {
+      stop("This filter will clear all rows. Filter has not been applied.")
+    }
+    inSCE <- subsetSCERows(inSCE, bool = keep, returnAsAltExp = FALSE)
   }
   inSCE
 }

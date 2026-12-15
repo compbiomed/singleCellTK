@@ -6,6 +6,8 @@ context("Testing Shiny app filters")
 
 .sourceShinyFilters <- function() {
   env <- new.env(parent = asNamespace("singleCellTK"))
+  # The app attaches shiny; the feature filters need reactiveValues().
+  env$reactiveValues <- shiny::reactiveValues
   shinyDir <- system.file("shiny", package = "singleCellTK")
   sys.source(file.path(shinyDir, "helpers.R"), envir = env)
   sys.source(file.path(shinyDir, "module_filterTable.R"), envir = env)
@@ -115,15 +117,26 @@ test_that(".filterDF matches any of several selected text values", {
   res <- shinyEnv$.filterDF(markerTable,
                             operators = c("=", "NULL", "NULL"),
                             cols = colnames(markerTable),
-                            values = c("a,c", "NULL", "NULL"),
+                            values = list(c("a", "c"), "NULL", "NULL"),
                             topN = 100)
   expect_equal(res$Gene, c("a", "c"))
   res <- shinyEnv$.filterDF(markerTable,
                             operators = c("!=", "NULL", "NULL"),
                             cols = colnames(markerTable),
-                            values = c("a,c", "NULL", "NULL"),
+                            values = list(c("a", "c"), "NULL", "NULL"),
                             topN = 100)
   expect_equal(res$Gene, c("b", "d"))
+})
+
+test_that(".filterDF keeps a selected text value with a comma whole", {
+  commaTable <- markerTable
+  commaTable$Gene[2] <- "a,c"
+  res <- shinyEnv$.filterDF(commaTable,
+                            operators = c("!=", "NULL", "NULL"),
+                            cols = colnames(commaTable),
+                            values = list("a,c", "NULL", "NULL"),
+                            topN = 100)
+  expect_equal(res$Gene, c("a", "c", "d"))
 })
 
 test_that(".filterDF uses the value of the column being filtered", {
@@ -150,7 +163,7 @@ test_that(".filterDF takes operators and values as lists, as the app does", {
   res <- shinyEnv$.filterDF(markerTable,
                             operators = list("=", ">", "NULL"),
                             cols = colnames(markerTable),
-                            values = list("a,b,c", "0", "NULL"),
+                            values = list(c("a", "b", "c"), "0", "NULL"),
                             topN = 100)
   expect_equal(res$Gene, c("a", "c"))
 })
@@ -167,7 +180,8 @@ test_that(".filterDF filters factor columns", {
 })
 
 test_that(".filterDF leaves a filter off when its number box is blank", {
-  for (filter in list(c("<", "NA"), c("range", "NA,1"), c(">=", ""))) {
+  blanks <- list(c("<", "NA"), c("range", "NA,1"), c(">=", ""))
+  for (filter in blanks) {
     res <- shinyEnv$.filterDF(markerTable,
                               operators = c("NULL", filter[1], "NULL"),
                               cols = colnames(markerTable),
@@ -175,6 +189,13 @@ test_that(".filterDF leaves a filter off when its number box is blank", {
                               topN = 100)
     expect_equal(res, markerTable)
   }
+  # the app sends a blank numericInput as NA
+  res <- shinyEnv$.filterDF(markerTable,
+                            operators = c("NULL", "<", "NULL"),
+                            cols = colnames(markerTable),
+                            values = list("NULL", NA, "NULL"),
+                            topN = 100)
+  expect_equal(res, markerTable)
 })
 
 test_that(".filterDF drops rows with NA in a filtered column", {
@@ -259,4 +280,24 @@ test_that("filterSCE rounds thresholds to five decimals", {
   roundedSCE$score[3] <- 0.300002
   res <- shinyEnv$filterSCE(roundedSCE, params, NULL)
   expect_true(colnames(roundedSCE)[3] %in% colnames(res))
+})
+
+test_that("filterSCE does not run code in a feature filter's assay name", {
+  withr::local_options(sctkInjected = NULL)
+  payload <- "{options(sctkInjected = TRUE)}+counts"
+  rowSCE <- cellsSCE
+  assay(rowSCE, payload) <- assay(rowSCE, "counts")
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams(payload, 0, 1, "r0", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(rowSCE, NULL, params))
+  expect_null(getOption("sctkInjected"))
+})
+
+test_that("filterSCE applies feature filters", {
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams("counts", 0, 1, "r0", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(cellsSCE, NULL, params))
+  keep <- rowSums(assay(cellsSCE, "counts") > 0) > 1
+  expect_equal(rownames(res), rownames(cellsSCE)[keep])
+  expect_true("counts_filter" %in% colnames(rowData(res)))
 })
