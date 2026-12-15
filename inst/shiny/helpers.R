@@ -407,26 +407,48 @@ findOverlapping <- function(arr1, arr2) {
 }
 
 addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteriaLT, id, paramsReactive) {
-  threshStr <- ""
-  if (categorial) {
-    threshArr <- list()
-    for (c in criteria) {
-      threshArr <- c(threshArr, sprintf("%s == '%s'", name, c))
-    }
-    threshStr <- paste(threshArr, collapse = " | ")
-  } else {
-    if (is.null(criteriaGT)) {
-      threshStr <- sprintf("%s < %.5f", name, criteriaLT)
-    } else if (is.null(criteriaLT)) {
-      threshStr <- sprintf("%s > %.5f", name, criteriaGT)
-    } else {
-      threshStr <- sprintf("%s > %.5f & %s < %.5f", name, criteriaGT, name, criteriaLT)
-    }
-  }
-
-  entry <- list(col=name, param=threshStr, id=id)
+  # Store the choices as data; .colFilterKeep() applies them.
+  entry <- list(col = name, categorical = isTRUE(categorial),
+                criteria = criteria, criteriaGT = criteriaGT,
+                criteriaLT = criteriaLT, id = id)
   paramsReactive$params <- c(paramsReactive$params, list(entry))
   paramsReactive$id_count <- paramsReactive$id_count + 1
+}
+
+# Which cells pass one cell filter. The column name and the values come from
+# the client, so they are looked up and compared as data, never parsed as R
+# code.
+.colFilterKeep <- function(inSCE, entry) {
+  cellData <- SummarizedExperiment::colData(inSCE)
+  name <- entry$col
+  isColumn <- is.character(name) && length(name) == 1 &&
+    name %in% colnames(cellData)
+  if (!isColumn) {
+    stop("'", paste(name, collapse = ", "), "' is not a column of colData.")
+  }
+  x <- cellData[[name]]
+  if (isTRUE(entry$categorical)) {
+    keep <- as.character(x) %in% as.character(entry$criteria)
+  } else {
+    keep <- rep(TRUE, length(x))
+    if (!is.null(entry$criteriaGT)) {
+      keep <- keep & x > .colFilterThreshold(entry$criteriaGT)
+    }
+    if (!is.null(entry$criteriaLT)) {
+      keep <- keep & x < .colFilterThreshold(entry$criteriaLT)
+    }
+  }
+  keep & !is.na(keep)
+}
+
+# The app shows thresholds with five decimals and has always filtered on
+# that rounded value.
+.colFilterThreshold <- function(value) {
+  value <- suppressWarnings(as.numeric(value))
+  if (length(value) != 1 || is.na(value)) {
+    stop("Cell filter thresholds must be numbers.")
+  }
+  as.numeric(sprintf("%.5f", value))
 }
 
 addToRowFilterParams <- function(name, X, Y, id, paramsReactive) {
@@ -458,10 +480,13 @@ addRowFiltersToSCE <- function(inSCE, paramsReactive) {
 
 filterSCE <- function(inSCE, colFilter, rowFilter) {
   if (!is.null(colFilter)) {
-    # handle column filtering (pull out the criteria strings first)
-    colInput <- formatFilteringCriteria(colFilter$params)
-    if (length(colInput) > 0) {
-      inSCE <- subsetSCECols(inSCE, colData = colInput)
+    # handle column filtering: keep the cells that pass every filter
+    if (length(colFilter$params) > 0) {
+      keep <- rep(TRUE, ncol(inSCE))
+      for (entry in colFilter$params) {
+        keep <- keep & .colFilterKeep(inSCE, entry)
+      }
+      inSCE <- subsetSCECols(inSCE, bool = keep)
     }
   }
   if (!is.null(rowFilter)) {
