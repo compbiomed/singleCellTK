@@ -30,7 +30,7 @@ jobs:
       # Test the devel branch against Bioconductor devel, as the Bioconductor
       # builders do, instead of the release that matches R by default.
       # Update at each Bioconductor release (see ADR 0007).
-      R_BIOC_VERSION: "3.24"
+      R_BIOC_VERSION: "3.25"
 
     steps:
       - uses: actions/checkout@v4
@@ -92,8 +92,31 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           cache: true
+          # TEMPORARY: the bioc/ lines install packages that are missing from
+          # the Bioconductor 3.25 repository after the 3.24 release (their
+          # devel builds fail), from the GitHub mirror of Bioconductor git.
+          # Remove each line once the package is back in the 3.25 repository.
+          # pak installs the Suggests of packages listed here, and some of
+          # those are missing too. The =?ignore lines skip them; none is a
+          # hard dependency of anything singleCellTK needs.
           extra-packages: |
             any::rcmdcheck
+            bioc/rtracklayer@devel
+            bioc/GenomicFeatures@devel
+            bioc/ensembldb@devel
+            bioc/scran@devel
+            bioc/DropletUtils@devel
+            bioc/decontX@devel
+            bioc/scDblFinder@devel
+            bioc/scMerge@devel
+            bioc/scRNAseq@devel
+            BSgenome=?ignore
+            Gviz=?ignore
+            OrganismDbi=?ignore
+            VariantAnnotation=?ignore
+            biovizBase=?ignore
+            ggbio=?ignore
+            txdbmaker=?ignore
           needs: check
 
       - name: Install XQuartz on macOS
