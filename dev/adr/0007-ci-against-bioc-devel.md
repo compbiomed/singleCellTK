@@ -48,10 +48,11 @@ We will:
   on R release pak cannot install AnnotationHub, ExperimentHub, or
   anything that depends on them. In December 2026 the 3.25 repository was
   also still missing several packages singleCellTK needs (scran,
-  DropletUtils, decontX, ensembldb, scDblFinder, scMerge, scRNAseq), whose
-  devel builds were failing. CI therefore stayed on 3.24 and R release
-  after the October 2026 release (see #812). Moving CI to 3.25 needs
-  `r: 'devel'` in the matrix, and waits until that repository is complete.
+  DropletUtils, decontX, ensembldb, scDblFinder, scMerge, scRNAseq, and
+  BSgenome, which ensembldb needs), whose devel builds were failing. CI
+  therefore stayed on 3.24 and R release after the October 2026 release
+  (see #812). Moving CI to 3.25 needs `r: 'devel'` in the matrix, and
+  waits until that repository is complete.
 - The first CI runs build many Bioconductor packages from source on Linux
   until the cache is warm.
 - The macOS OpenSSL step and the batchelor muffling are workarounds. Remove
