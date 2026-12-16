@@ -42,6 +42,17 @@ We will:
 - `R_BIOC_VERSION` must be updated at each Bioconductor release (April and
   October). `dev/RELEASE.md` should gain that step. If it is forgotten, CI
   silently tests against an old devel.
+- This works directly only in the April–October half of the year, when
+  Bioconductor devel runs on the released R. After an October release,
+  devel needs R-devel: Bioc 3.25's `BiocVersion` requires R >= 4.7.0, so
+  on R release pak cannot install AnnotationHub, ExperimentHub, or
+  anything that depends on them. In December 2026 the 3.25 repository was
+  also still missing several packages singleCellTK needs (scran,
+  DropletUtils, decontX, ensembldb, scDblFinder, scMerge, scRNAseq, and
+  BSgenome, which ensembldb needs), whose devel builds were failing. CI
+  therefore stayed on 3.24 and R release after the October 2026 release
+  (see #812). Moving CI to 3.25 needs `r: 'devel'` in the matrix, and
+  waits until that repository is complete.
 - The first CI runs build many Bioconductor packages from source on Linux
   until the cache is warm.
 - The macOS OpenSSL step and the batchelor muffling are workarounds. Remove
