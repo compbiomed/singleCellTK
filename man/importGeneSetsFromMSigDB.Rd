@@ -65,11 +65,14 @@ analysis functions such as \link[singleCellTK]{runCellQC}.
 }
 \examples{
 data(scExample)
+# msigdbr downloads the gene sets from Zenodo on first use
+\donttest{
 sce <- importGeneSetsFromMSigDB(inSCE = sce,
                                 categoryIDs = "H",
                                 species = "Homo sapiens",
                                 mapping = "gene_symbol",
                                 by = "feature_name")
+}
 }
 \seealso{
 \link{importGeneSetsFromList} for importing from lists,

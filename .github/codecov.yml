@@ -1,0 +1,4 @@
+# Codecov settings: https://docs.codecov.com/docs/codecovyml-reference
+# Don't post a coverage comment on pull requests. The codecov/project and
+# codecov/patch checks still report coverage on each pull request.
+comment: false

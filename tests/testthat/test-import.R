@@ -117,11 +117,14 @@ test_that(desc = "Testing importGeneSetFromCollection", {
 })
 
 test_that(desc = "Testing importGeneSetFromMSigDB", {
+  skipIfNoMSigDB()
   sce <- importGeneSetsFromMSigDB(inSCE = sce,
-                                  categoryIDs = "C2-CP",
+                                  categoryIDs = c("H", "C2-CP"),
                                   species = "Homo sapiens",
                                   mapping = "gene_symbol",
                                   by = "feature_name")
+  # "H" has no subcategory, which takes a different branch from "C2-CP"
+  expect_true(inherits(sce@metadata$sctk$genesets$"H"[[1]], "GeneSet"))
   expect_true(inherits(sce@metadata$sctk$genesets$"C2-CP"[[1]], "GeneSet"))
 })
 

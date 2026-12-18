@@ -351,11 +351,14 @@ importGeneSetsFromCollection <- function(inSCE, geneSetCollection,
 #' \link[GSEABase:GeneSetCollection-class]{GeneSetCollection} objects.
 #' @examples
 #' data(scExample)
+#' # msigdbr downloads the gene sets from Zenodo on first use
+#' \donttest{
 #' sce <- importGeneSetsFromMSigDB(inSCE = sce,
 #'                                 categoryIDs = "H",
 #'                                 species = "Homo sapiens",
 #'                                 mapping = "gene_symbol",
 #'                                 by = "feature_name")
+#' }
 #' @export
 #' @importFrom SummarizedExperiment rowData
 importGeneSetsFromMSigDB <- function(inSCE, categoryIDs = "H",

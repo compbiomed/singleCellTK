@@ -40,13 +40,14 @@ test_that(desc = "Testing runVAM", {
   data(scExample)
   sce <- subsetSCECols(sce, colData = "type != 'EmptyDroplet'")
   sce <- scaterlogNormCounts(sce, assayName = "logcounts")
-  sce <- importGeneSetsFromMSigDB(inSCE = sce,
-                                  categoryIDs = "H",
-                                  species = "Homo sapiens",
-                                  mapping = "gene_symbol",
-                                  by = "feature_name")
+  # Gene sets from a list, so the test doesn't need to download MSigDB
+  geneSets <- list(geneset1 = rownames(sce)[seq(10)],
+                   geneset2 = rownames(sce)[seq(11, 20)])
+  sce <- importGeneSetsFromList(inSCE = sce, geneSetList = geneSets,
+                                collectionName = "testSets")
 
-  sce <- runVAM(inSCE = sce, geneSetCollectionName = "H", useAssay = "logcounts")
+  sce <- runVAM(inSCE = sce, geneSetCollectionName = "testSets",
+                useAssay = "logcounts")
   expect_true(validObject(reducedDim(sce)))
 })
 
@@ -55,13 +56,14 @@ test_that(desc = "Testing runGSVA", {
   data(scExample)
   sce <- subsetSCECols(sce, colData = "type != 'EmptyDroplet'")
   sce <- scaterlogNormCounts(sce, assayName = "logcounts")
-  sce <- importGeneSetsFromMSigDB(inSCE = sce,
-                                  categoryIDs = "H",
-                                  species = "Homo sapiens",
-                                  mapping = "gene_symbol",
-                                  by = "feature_name")
+  # Gene sets from a list, so the test doesn't need to download MSigDB
+  geneSets <- list(geneset1 = rownames(sce)[seq(10)],
+                   geneset2 = rownames(sce)[seq(11, 20)])
+  sce <- importGeneSetsFromList(inSCE = sce, geneSetList = geneSets,
+                                collectionName = "testSets")
 
-  sce <- runGSVA(inSCE = sce, geneSetCollectionName = "H", useAssay = "logcounts")
+  sce <- runGSVA(inSCE = sce, geneSetCollectionName = "testSets",
+                 useAssay = "logcounts")
   expect_true(validObject(reducedDim(sce)))
 })
 
