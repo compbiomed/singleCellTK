@@ -1,12 +1,13 @@
 Changes in Version 2.25.2 (2026-12-17)
 ================================================================================
-* R CMD check no longer fails when the MSigDB gene sets can't be
+* Bioconductor's checks no longer fail when the MSigDB gene sets can't be
   downloaded. Since msigdbr 24.1.0 they come from Zenodo on first use, and
   a Bioconductor builder was refused. The download in the
-  `importGeneSetsFromMSigDB()` example is now in `\donttest{}`, so R CMD
-  check doesn't run it; the MSigDB import test is skipped when the download
-  fails; and the runVAM and runGSVA tests use a small gene set list instead
-  of MSigDB. `importGeneSetsFromMSigDB()` itself is unchanged.
+  `importGeneSetsFromMSigDB()` example is now in `\donttest{}`, which
+  R CMD check runs only with `--as-cran` or `--run-donttest`; the MSigDB
+  import test is skipped when the download fails; and the runVAM and
+  runGSVA tests use a small gene set list instead of MSigDB.
+  `importGeneSetsFromMSigDB()` itself is unchanged.
 
 Changes in Version 2.25.1 (2026-12-14)
 ================================================================================
