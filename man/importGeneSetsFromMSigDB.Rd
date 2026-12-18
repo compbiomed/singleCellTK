@@ -64,12 +64,15 @@ stored in a \link[GSEABase:GeneSetCollection-class]{GeneSetCollection} object fr
 analysis functions such as \link[singleCellTK]{runCellQC}.
 }
 \examples{
+# msigdbr downloads the gene sets from Zenodo on first use
+\donttest{
 data(scExample)
 sce <- importGeneSetsFromMSigDB(inSCE = sce,
                                 categoryIDs = "H",
                                 species = "Homo sapiens",
                                 mapping = "gene_symbol",
                                 by = "feature_name")
+}
 }
 \seealso{
 \link{importGeneSetsFromList} for importing from lists,

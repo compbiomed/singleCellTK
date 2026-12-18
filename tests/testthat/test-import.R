@@ -117,6 +117,7 @@ test_that(desc = "Testing importGeneSetFromCollection", {
 })
 
 test_that(desc = "Testing importGeneSetFromMSigDB", {
+  skipIfNoMSigDB()
   sce <- importGeneSetsFromMSigDB(inSCE = sce,
                                   categoryIDs = "C2-CP",
                                   species = "Homo sapiens",
