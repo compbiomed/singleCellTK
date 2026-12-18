@@ -4,11 +4,12 @@
 # refusing the machine, as it did for a Bioconductor builder in
 # December 2026).
 skipIfNoMSigDB <- function() {
-  available <- tryCatch({
+  problem <- tryCatch({
     msigdbr::msigdbr_collections()
-    TRUE
-  }, error = function(e) FALSE)
-  if (!available) {
-    testthat::skip("MSigDB gene sets could not be downloaded")
+    NULL
+  }, error = function(e) conditionMessage(e))
+  if (!is.null(problem)) {
+    testthat::skip(paste("MSigDB gene sets could not be downloaded:",
+                         problem))
   }
 }
