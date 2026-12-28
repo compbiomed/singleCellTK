@@ -7,6 +7,13 @@
 #' default is TRUE.
 #' @param theme The bootswatch theme to use for the singleCellTK UI. The default
 #' is 'flatly'.
+#' @param allowLocalFileAccess Logical scalar. Whether the app may read files
+#' from the server it runs on: the server-side directory browser used to import
+#' preprocessing output, and the import of serialized objects (\code{.rds})
+#' uploaded by the user. Keep the default \code{TRUE} for the usual single-user
+#' or local use. Set to \code{FALSE} for a shared or public deployment, where
+#' an anonymous visitor should not be able to browse the server's filesystem or
+#' have the server load arbitrary serialized objects.
 #'
 #' @import GSVAdata Biobase DelayedArray
 #'
@@ -21,7 +28,8 @@
 #' data("mouseBrainSubsetSCE")
 #' singleCellTK(mouseBrainSubsetSCE)
 #' }
-singleCellTK <- function(inSCE=NULL, includeVersion=TRUE, theme='yeti') {
+singleCellTK <- function(inSCE=NULL, includeVersion=TRUE, theme='yeti',
+                         allowLocalFileAccess=TRUE) {
   appDir <- system.file("shiny", package = "singleCellTK")
   if (!is.null(inSCE) & is.null(rownames(inSCE))){
     stop("ERROR: No row names (gene names) found.")
@@ -29,5 +37,6 @@ singleCellTK <- function(inSCE=NULL, includeVersion=TRUE, theme='yeti') {
   shiny::shinyOptions(inputSCEset = inSCE)
   shiny::shinyOptions(includeVersion = includeVersion)
   shiny::shinyOptions(theme = theme)
+  shiny::shinyOptions(allowLocalFileAccess = isTRUE(allowLocalFileAccess))
   shiny::runApp(appDir, display.mode = "normal")
 }

@@ -1,3 +1,28 @@
+Changes in Version 2.24.2 (2026-12-28)
+================================================================================
+* Further security fixes for the Shiny app, continuing the work in 2.24.1.
+  Several analysis functions built R code from column names that can come
+  from uploaded data, so a crafted colData name could run commands on the
+  server. Differential expression (`runDESeq2()`, `runLimmaDE()`,
+  `runANOVA()`, `runMAST()`) and batch correction (`runComBatSeq()`) now
+  build model formulas from safe internal placeholder names instead of
+  pasting user-supplied names into a formula string; the design matrices
+  they produce are unchanged. Plotting functions
+  (`plotSCEViolinAssayData()` and related dimension-reduction and DE plots)
+  now reference columns by name through `.data[[...]]` rather than parsing
+  them with the deprecated `aes_string()`.
+* Data import no longer lets a file path be interpreted as a shell command:
+  `importCellRanger*()`, `importSEQC()`, `importOptimusSCE()` and
+  `readSingleCellMatrix()` now call `data.table::fread(file = ...)` so the
+  path is always read as a file. `importOptimusSCE()` also loads its `.npy`
+  index arrays with `allow_pickle = FALSE`, which blocks arbitrary code
+  execution through a crafted NumPy file.
+* The Shiny directory browser rejects `..` path segments, so a selection
+  sent by the browser can no longer escape the configured root. A new
+  `allowLocalFileAccess` argument to `singleCellTK()` (default `TRUE`,
+  preserving current behaviour) gates the server-side directory browser so
+  a shared deployment can turn off browsing of the host filesystem.
+
 Changes in Version 2.24.1 (2026-12-14)
 ================================================================================
 * Security fix for the Shiny app: filters no longer run text sent by the
