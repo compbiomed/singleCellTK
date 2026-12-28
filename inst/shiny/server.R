@@ -449,9 +449,17 @@ shinyServer(function(input, output, session) {
   
   allImportEntries <- reactiveValues(samples=list(), id_count=0)
   
-  shinyDirChoose(input, "bDirectory", roots = roots)
-  shinyDirChoose(input, "sDirectory", roots = roots)
-  shinyDirChoose(input, 'directory', roots = roots)
+  # Only expose the server-side directory browser when local file access is
+  # allowed (see singleCellTK(allowLocalFileAccess=)). When it is off, the
+  # directory buttons do nothing, so an anonymous visitor cannot browse the
+  # server's filesystem.
+  allowLocalFileAccess <- isTRUE(getShinyOption("allowLocalFileAccess",
+                                                default = TRUE))
+  if (allowLocalFileAccess) {
+    shinyDirChoose(input, "bDirectory", roots = roots)
+    shinyDirChoose(input, "sDirectory", roots = roots)
+    shinyDirChoose(input, 'directory', roots = roots)
+  }
   
   output$bDirectoryPath <- renderText({
     dirPaths$bDirectory
@@ -477,9 +485,8 @@ shinyServer(function(input, output, session) {
         #                  caption="Choose a directory")
         #updateDirectoryInput(session, 'bDirectory', value = path)
         
-        vol <- roots[[input$bDirectory$root]]
-        dirPaths$bDirectory <- paste0(vol, paste(unlist(input$bDirectory$path[-1]),
-                                                 collapse = .Platform$file.sep))
+        dirPaths$bDirectory <- .resolveShinyDirSelection(roots,
+                                                         input$bDirectory)
         path <- dirPaths$bDirectory
         # clear the previous table of sample names
         prevPath <- path
@@ -546,9 +553,8 @@ shinyServer(function(input, output, session) {
       #  }
       #}
       if ("path" %in% names(input$sDirectory)) {
-        vol <- roots[[input$sDirectory$root]]
-        dirPaths$sDirectory <- paste0(vol, paste(unlist(input$sDirectory$path[-1]),
-                                                 collapse = .Platform$file.sep))
+        dirPaths$sDirectory <- .resolveShinyDirSelection(roots,
+                                                         input$sDirectory)
         path <- dirPaths$sDirectory
         if (!is.na(path)) {
           if (input$uploadChoice == "cellRanger2") {
@@ -585,9 +591,8 @@ shinyServer(function(input, output, session) {
       #  updateDirectoryInput(session, 'directory', value = path)
       #}
       if ("path" %in% names(input$directory)) {
-        vol <- roots[[input$directory$root]]
-        dirPaths$directory <- paste0(vol, paste(unlist(input$directory$path[-1]),
-                                                collapse = .Platform$file.sep))
+        dirPaths$directory <- .resolveShinyDirSelection(roots,
+                                                        input$directory)
       }
     }
   )

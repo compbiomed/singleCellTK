@@ -69,7 +69,13 @@ readSingleCellMatrix <- function(file,
     ext2 <- data.table::last(ext)
 
     if (ext2 %in% c("txt", "csv", "tab", "tsv", "unknown")) {
-        dt <- data.table::fread(file)
+        # Pass a character path via file= so fread never treats it as a
+        # shell command; a connection (gz/bz/xz) is passed through unchanged.
+        dt <- if (is.character(file)) {
+            data.table::fread(file = file)
+        } else {
+            data.table::fread(file)
+        }
         if (class == "Matrix") {
             mat <- Matrix::Matrix(as.matrix(dt[, -1]))
             rownames(mat) <- dt[[1]]

@@ -111,6 +111,20 @@ appCSS <- "
 }
 "
 
+# Resolve a shinyFiles directory selection to an absolute path, refusing any
+# path-traversal ('..') segment. The import handlers rebuild the path from the
+# client-supplied `input$<id>$path` by hand, which bypasses shinyFiles' own
+# guard; a crafted selection containing '..' could otherwise point outside the
+# chosen volume. Legitimate selections never contain '..'.
+.resolveShinyDirSelection <- function(roots, selection) {
+  segments <- unlist(selection$path[-1])
+  if (any(segments == "..")) {
+    stop("Invalid directory selection: path traversal ('..') is not allowed.")
+  }
+  vol <- roots[[selection$root]]
+  paste0(vol, paste(segments, collapse = .Platform$file.sep))
+}
+
 # Accordion - formatting for collapsible section in an accordion
 # Use example:
 #     HTML('<div class="accordion" id="myAccordion">

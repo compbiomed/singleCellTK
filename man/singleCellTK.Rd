@@ -4,7 +4,12 @@
 \alias{singleCellTK}
 \title{Run the single cell analysis app}
 \usage{
-singleCellTK(inSCE = NULL, includeVersion = TRUE, theme = "yeti")
+singleCellTK(
+  inSCE = NULL,
+  includeVersion = TRUE,
+  theme = "yeti",
+  allowLocalFileAccess = TRUE
+)
 }
 \arguments{
 \item{inSCE}{Input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object.}
@@ -14,6 +19,14 @@ default is TRUE.}
 
 \item{theme}{The bootswatch theme to use for the singleCellTK UI. The default
 is 'flatly'.}
+
+\item{allowLocalFileAccess}{Logical scalar. Whether the app may read files
+from the server it runs on: the server-side directory browser used to import
+preprocessing output, and the import of serialized objects (\code{.rds})
+uploaded by the user. Keep the default \code{TRUE} for the usual single-user
+or local use. Set to \code{FALSE} for a shared or public deployment, where
+an anonymous visitor should not be able to browse the server's filesystem or
+have the server load arbitrary serialized objects.}
 }
 \value{
 The shiny app will open
