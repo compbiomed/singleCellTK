@@ -435,8 +435,9 @@ findOverlapping <- function(arr1, arr2) {
   if (!useGT && !useLT) {
     return(list(error = "Please tick 'Greater than', 'Less than' or both."))
   }
-  if ((useGT && !.isSingleNumber(criteriaGT)) ||
-      (useLT && !.isSingleNumber(criteriaLT))) {
+  badGT <- useGT && !.isSingleNumber(criteriaGT)
+  badLT <- useLT && !.isSingleNumber(criteriaLT)
+  if (badGT || badLT) {
     return(list(error = "Please enter a number for each ticked option."))
   }
   if (useGT && useLT && criteriaGT > criteriaLT) {

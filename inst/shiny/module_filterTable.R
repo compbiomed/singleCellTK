@@ -72,8 +72,11 @@ filterTableServer <- function(input, output, session, dataframe,
       if(i == 1){
         output[[paste0("filterOutput",i)]] <- renderUI({
           div(class = class[i], wellPanel(style='border:1;',
-                                                 .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                   .numericOperators),
+                                                 .operatorButtons(
+                                                   ns(option[i]),
+                                                   colnamesDF[i],
+                                                   .numericOperators
+                                                 ),
                                           conditionalPanel(
                                             condition = paste0("input['", option[i], "'] == 'extremes'"),
                                             ns = ns,
@@ -117,8 +120,11 @@ filterTableServer <- function(input, output, session, dataframe,
       else{
         output[[paste0("filterOutput",i)]] <- renderUI({
           hidden(div(class = class[i], wellPanel(style='border:1;',
-                                                 .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                   .numericOperators),
+                                                 .operatorButtons(
+                                                   ns(option[i]),
+                                                   colnamesDF[i],
+                                                   .numericOperators
+                                                 ),
                                                  conditionalPanel(
                                                    condition = paste0("input['", option[i], "'] == 'extremes'"),
                                                    ns = ns,
@@ -165,8 +171,11 @@ filterTableServer <- function(input, output, session, dataframe,
       if(i == 1){
         output[[paste0("filterOutput",i)]] <- renderUI({
             div(class = class[i], wellPanel(style='border:0;',
-                                            .operatorButtons(ns(option[i]), colnamesDF[i],
-                                              .textOperators),
+                                            .operatorButtons(
+                                              ns(option[i]),
+                                              colnamesDF[i],
+                                              .textOperators
+                                            ),
                                             selectizeInput(
                                               inputId = ns(inputFirst[i]),
                                               choices = unique(dataframe[, colnamesDF[i]]),
@@ -180,8 +189,11 @@ filterTableServer <- function(input, output, session, dataframe,
         output[[paste0("filterOutput",i)]] <- renderUI({
           hidden(
             div(class = class[i], wellPanel(style='border:0;',
-                                            .operatorButtons(ns(option[i]), colnamesDF[i],
-                                              .textOperators),
+                                            .operatorButtons(
+                                              ns(option[i]),
+                                              colnamesDF[i],
+                                              .textOperators
+                                            ),
                                             selectizeInput(
                                               inputId = ns(inputFirst[i]),
                                               choices = unique(dataframe[, colnamesDF[i]]),
@@ -399,8 +411,11 @@ filterTableServer <- function(input, output, session, dataframe,
         if(input$seuratFindMarkerSelectFilter == colnamesDF[i]){
           output[[paste0("filterOutput",i)]] <- renderUI({
             div(class = class[i], wellPanel(style='border:1;',
-                                                   .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                     .numericOperators),
+                                                   .operatorButtons(
+                                                     ns(option[i]),
+                                                     colnamesDF[i],
+                                                     .numericOperators
+                                                   ),
                                             conditionalPanel(
                                               condition = paste0("input['", option[i], "'] == 'extremes'"),
                                               ns = ns,
@@ -444,8 +459,11 @@ filterTableServer <- function(input, output, session, dataframe,
         else{
           output[[paste0("filterOutput",i)]] <- renderUI({
             hidden(div(class = class[i], wellPanel(style='border:1;',
-                                                   .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                     .numericOperators),
+                                                   .operatorButtons(
+                                                     ns(option[i]),
+                                                     colnamesDF[i],
+                                                     .numericOperators
+                                                   ),
                                                    conditionalPanel(
                                                      condition = paste0("input['", option[i], "'] == 'extremes'"),
                                                      ns = ns,
@@ -492,8 +510,11 @@ filterTableServer <- function(input, output, session, dataframe,
         if(input$seuratFindMarkerSelectFilter == colnamesDF[i]){
           output[[paste0("filterOutput",i)]] <- renderUI({
               div(class = class[i], wellPanel(style='border:0;',
-                                              .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                .textOperators),
+                                              .operatorButtons(
+                                                ns(option[i]),
+                                                colnamesDF[i],
+                                                .textOperators
+                                              ),
                                               selectizeInput(
                                                 inputId = ns(inputFirst[i]),
                                                 choices = unique(dataframe[, colnamesDF[i]]),
@@ -507,8 +528,11 @@ filterTableServer <- function(input, output, session, dataframe,
           output[[paste0("filterOutput",i)]] <- renderUI({
             hidden(
               div(class = class[i], wellPanel(style='border:0;',
-                                              .operatorButtons(ns(option[i]), colnamesDF[i],
-                                                .textOperators),
+                                              .operatorButtons(
+                                                ns(option[i]),
+                                                colnamesDF[i],
+                                                .textOperators
+                                              ),
                                               selectizeInput(
                                                 inputId = ns(inputFirst[i]),
                                                 choices = unique(dataframe[, colnamesDF[i]]),
@@ -533,7 +557,7 @@ filterTableServer <- function(input, output, session, dataframe,
     for(i in seq(length(colnamesDF))){
       # The buttons send one operator, but a client could send more
       operator <- input[[option[i]]][1]
-      if(is.null(operator)){
+      if (is.null(operator)) {
         parameters$operators[i] <- "NULL"
       }
       else{
@@ -543,8 +567,8 @@ filterTableServer <- function(input, output, session, dataframe,
         parameters$values[i] <- "NULL"
       }
       else{
-        if(!is.null(operator)){
-          if(operator == "range" || operator == "extremes"){
+        if (!is.null(operator)) {
+          if (operator %in% c("range", "extremes")) {
             parameters$values[i] <- paste0(input[[inputFirst[i]]], ",", input[[inputSecond[i]]])
           }
           else{

@@ -2303,7 +2303,9 @@ shinyServer(function(input, output, session) {
           selector = "#filterCriteria",
           ui = tags$div(id="newThresh",
                         checkboxGroupInput("filterThresh", "Please select which columns to keep:",
-                                           choices = as.vector(unique(vals$original[[colName]])),
+                                           choices = as.vector(
+                                             unique(vals$original[[colName]])
+                                           ),
                         ),
           )
         )
@@ -2315,7 +2317,7 @@ shinyServer(function(input, output, session) {
       )
     }
   }
-  
+
   observeEvent(input$filterColSelect, {
     showColFilterInputs(input$filterColSelect)
   })
@@ -2352,7 +2354,7 @@ shinyServer(function(input, output, session) {
       )
     )
   }
-  
+
   observeEvent(input$filterAssaySelect, {
     showRowFilterInputs()
   })
@@ -2383,13 +2385,14 @@ shinyServer(function(input, output, session) {
                            id = id,
                            paramsReactive = filteringParams)
       if (choices$categorical) {
-        threshStr <- paste(choices$criteria, collapse = ', ')
+        threshStr <- paste(choices$criteria, collapse = ", ")
       } else if (is.null(choices$criteriaGT)) {
         threshStr <- sprintf("< %.5f", choices$criteriaLT)
       } else if (is.null(choices$criteriaLT)) {
         threshStr <- sprintf("> %.5f", choices$criteriaGT)
       } else {
-        threshStr <- sprintf("> %.5f & < %.5f", choices$criteriaGT, choices$criteriaLT)
+        threshStr <- sprintf("> %.5f & < %.5f",
+                             choices$criteriaGT, choices$criteriaLT)
       }
       make3ColTableRow("#newFilteringParams", id, input$filterColSelect, threshStr)
       observeEvent(input[[paste0("remove", id)]],{
@@ -2411,7 +2414,9 @@ shinyServer(function(input, output, session) {
   })
   
   observeEvent(input$rowFiltModalOK, {
-    if (!.isSingleNumber(input$filterThreshX) || !.isSingleNumber(input$filterThreshY) || is.null(input$filterAssaySelect)) {
+    if (!.isSingleNumber(input$filterThreshX) ||
+        !.isSingleNumber(input$filterThreshY) ||
+        is.null(input$filterAssaySelect)) {
       showModal(rowFilteringModal(failed=TRUE, assayInput = names(assays(vals$original))))
       showRowFilterInputs()
     } else {
