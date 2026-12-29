@@ -921,9 +921,15 @@ runZINBWaVE <- function(inSCE, useAssay = 'counts', batch = 'batch',
     hvgs <- rownames(inSCE)
   }
   epsilon <- min(nrow(inSCE), epsilon)
+  # The batch name can come from user-supplied data. Passing "~<batch>" as X
+  # would make zinbwave parse it as a formula, so build the same design
+  # matrix from a safe placeholder name instead (see .sctkSafeTerms).
+  batchSafe <- .sctkSafeTerms(SummarizedExperiment::colData(inSCE), batch)
+  batchDesign <- stats::model.matrix(
+    stats::as.formula(paste0("~", batchSafe$terms)), data = batchSafe$data)
   inSCE <- zinbwave::zinbwave(inSCE, K = nComponents, epsilon = epsilon,
                                which_assay = useAssay, which_genes = hvgs,
-                               X = paste('~', batch, sep = ''),
+                               X = batchDesign,
                                maxiter.optimize = nIter, verbose = TRUE,
                               BPPARAM = BPPARAM)
   reddimName <- reducedDimNames(inSCE)

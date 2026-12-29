@@ -1,36 +1,42 @@
 Changes in Version 2.24.2 (2026-12-28)
 ================================================================================
 * Further security fixes for the Shiny app, continuing the work in 2.24.1.
-  Several analysis functions built R code from column names that can come
-  from uploaded data, so a crafted colData name could run commands on the
-  server. Differential expression (`runDESeq2()`, `runLimmaDE()`,
-  `runANOVA()`, `runMAST()`) and batch correction (`runComBatSeq()`) now
-  build model formulas from safe internal placeholder names instead of
-  pasting user-supplied names into a formula string; the design matrices
-  they produce are unchanged. As a side effect, covariate and batch columns
-  whose names contain spaces or other non-syntactic characters now work in
-  these functions instead of failing. `plotSCEScatter()`,
-  `plotSCEDimReduceColData()` and `plotSCEDimReduceFeatures()` (used by
-  the Cell Viewer and by many QC and analysis plots), `plotPCA()`,
-  `plotUMAP()`, `plotTSNE()`, `plotDEGViolin()` and `plotDEGRegression()`
-  now reference columns through `.data[[...]]` rather than parsing names
-  and axis labels with the deprecated `aes_string()`.
+  Several functions turned text from the app, or column names from
+  uploaded data, into R code, so a crafted name or axis label could run
+  commands on the server. Differential expression (`runDESeq2()`,
+  `runLimmaDE()`, `runANOVA()`, `runMAST()`) and batch correction
+  (`runComBatSeq()`, `runZINBWaVE()`) now build their models from safe
+  internal placeholder names instead of pasting user-supplied names into a
+  formula. The values in the design matrices, and so the results, are
+  unchanged. As a side effect, covariate and batch columns whose names
+  contain spaces or other non-syntactic characters now work in these
+  functions instead of failing, and a covariate column that is itself
+  named `condition` is now included in the model (before, it was silently
+  dropped).
+* `plotSCEScatter()`, `plotSCEDimReduceColData()` and
+  `plotSCEDimReduceFeatures()` (used by the Cell Viewer and by many QC and
+  analysis plots), `plotPCA()`, `plotUMAP()`, `plotTSNE()`,
+  `plotDEGViolin()`, `plotDEGRegression()` and the TSCAN trajectory plots
+  now reference columns through `.data[[...]]` instead of parsing column
+  names and axis labels with the deprecated `aes_string()`.
 * Data import no longer lets a file path be interpreted as a shell command:
   `importCellRanger*()` (and `importBUStools()`, which uses the same
-  readers), `importSEQC()`, `importOptimusSCE()`, `readSingleCellMatrix()`
+  readers), `importSEQC()`, `importOptimus()`, `readSingleCellMatrix()`
   and the count-matrix input of the command-line QC pipeline now call
   `data.table::fread(file = ...)` so the path is always read as a file.
-  `importOptimusSCE()` also loads its `.npy` index arrays with
-  `allow_pickle = FALSE`, which blocks arbitrary code execution through a
-  crafted NumPy file.
-* The Shiny directory browser rejects `..` path segments, so a selection
-  sent by the browser can no longer escape the configured root. A new
-  `allowLocalFileAccess` argument to `singleCellTK()` (default `TRUE`,
-  preserving current behaviour) gates the server-side directory browser so
-  a shared deployment can turn off browsing of the host filesystem.
-  Deployments that run the app folder directly, such as Shiny Server, can
-  set the environment variable `SCTK_ALLOW_LOCAL_FILE_ACCESS=false`
-  instead. The browser is off if either setting turns it off.
+  `importOptimus()` reads its `.npy` index files with a restricted loader
+  that accepts only arrays of strings, instead of `numpy.load()` with
+  pickling allowed, so a crafted NumPy file can no longer run code.
+* The Shiny directory browser rejects any `..` part of a selected path,
+  so a selection sent by the browser can no longer escape the configured
+  root. A new `allowLocalFileAccess` argument to `singleCellTK()` (default
+  `TRUE`, preserving current behaviour) turns off the server-side
+  directory browser, so a shared deployment can stop visitors browsing the
+  host's files. Deployments that run the app folder directly, such as
+  Shiny Server, can set the environment variable
+  `SCTK_ALLOW_LOCAL_FILE_ACCESS=false` instead. The browser is off if
+  either setting turns it off, and the app then also refuses directory
+  selections that a client sends without it.
 
 Changes in Version 2.24.1 (2026-12-14)
 ================================================================================

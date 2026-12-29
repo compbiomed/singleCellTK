@@ -25,7 +25,9 @@
 #'   (the safe names, in the same order as the input \code{terms}).
 #' @noRd
 .sctkSafeTerms <- function(data, terms, prefix = ".sctkVar") {
-  data <- as.data.frame(data, check.names = FALSE, stringsAsFactors = FALSE)
+  # optional = TRUE keeps names as they are; check.names is ignored for a
+  # Bioconductor DataFrame, which would otherwise rewrite them.
+  data <- as.data.frame(data, optional = TRUE, stringsAsFactors = FALSE)
   if (length(terms) == 0) {
     return(list(data = data, terms = character(0)))
   }
@@ -64,4 +66,87 @@
   envValue <- tolower(trimws(envValue))
   envAllows <- envValue %in% c("", "true", "t", "1", "yes", "on")
   isTRUE(option) && envAllows
+}
+
+#' Resolve a Shiny directory-browser selection to a path under its root
+#'
+#' @param roots Named character vector of browser roots.
+#' @param selection The value of a \code{shinyDirButton} input.
+#' @param allowed Whether the server-side directory browser is turned on.
+#' @return The selected directory as a path string. The selection comes from
+#'   the client, which can send any value, so this refuses when the browser
+#'   is turned off, refuses an unknown root, and refuses any '..' path part,
+#'   including one inside a segment such as "../../etc" or "a\\..\\b".
+#' @noRd
+.sctkResolveDirSelection <- function(roots, selection, allowed = TRUE) {
+  if (!isTRUE(allowed)) {
+    stop("The server-side directory browser is turned off.")
+  }
+  root <- selection$root
+  if (!is.character(root) || length(root) != 1 || !root %in% names(roots)) {
+    stop("Invalid directory selection: unknown root.")
+  }
+  segments <- as.character(unlist(selection$path[-1]))
+  parts <- unlist(strsplit(segments, "[/\\\\]"))
+  if (any(parts == "..")) {
+    stop("Invalid directory selection: path traversal ('..') is not allowed.")
+  }
+  paste0(roots[[root]], paste(segments, collapse = .Platform$file.sep))
+}
+
+# Python source for .sctkLoadNpyStrings(). An object-dtype .npy file stores
+# a pickle, and numpy.load(allow_pickle = TRUE) would run any code a crafted
+# pickle names. This unpickler allows only the three numpy names that a
+# pickled object array needs, and the result must be an array of strings.
+.sctkNpyLoaderPy <- paste(
+  "def load_strings(path):",
+  "    import pickle",
+  "    import numpy as np",
+  "    from numpy.lib import format as npformat",
+  "    allowed = {('numpy.core.multiarray', '_reconstruct'),",
+  "               ('numpy._core.multiarray', '_reconstruct'),",
+  "               ('numpy', 'ndarray'), ('numpy', 'dtype')}",
+  "    class SafeUnpickler(pickle.Unpickler):",
+  "        def find_class(self, module, name):",
+  "            if (module, name) in allowed:",
+  "                return super().find_class(module, name)",
+  "            raise pickle.UnpicklingError(",
+  "                'refusing to load %s.%s from a .npy file' % (module, name))",
+  "    with open(path, 'rb') as fh:",
+  "        version = npformat.read_magic(fh)",
+  "        if version == (1, 0):",
+  "            dtype = npformat.read_array_header_1_0(fh)[2]",
+  "        elif version == (2, 0):",
+  "            dtype = npformat.read_array_header_2_0(fh)[2]",
+  "        else:",
+  "            raise ValueError('unsupported .npy version %s' % (version,))",
+  "        if dtype.hasobject:",
+  "            arr = SafeUnpickler(fh).load()",
+  "        else:",
+  "            fh.seek(0)",
+  "            arr = np.load(fh, allow_pickle=False)",
+  "    if not isinstance(arr, np.ndarray):",
+  "        raise ValueError('the .npy file does not hold an array')",
+  "    values = arr.ravel().tolist()",
+  "    if arr.dtype.hasobject:",
+  "        if not all(isinstance(v, str) for v in values):",
+  "            raise ValueError('the .npy object array is not all strings')",
+  "        return values",
+  "    return [str(v) for v in values]",
+  sep = "\n"
+)
+
+#' Load a .npy array of strings without unpickling arbitrary objects
+#'
+#' Optimus writes its cell and gene index files as object-dtype arrays,
+#' which numpy can only read by unpickling. This reads them with a
+#' restricted unpickler (see \code{.sctkNpyLoaderPy}) so a crafted file
+#' cannot run code.
+#'
+#' @param path Path to a .npy file.
+#' @return A character vector.
+#' @noRd
+.sctkLoadNpyStrings <- function(path) {
+  py <- reticulate::py_run_string(.sctkNpyLoaderPy, local = TRUE)
+  as.character(unlist(py[["load_strings"]](path)))
 }

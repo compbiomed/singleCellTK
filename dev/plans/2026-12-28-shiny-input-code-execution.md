@@ -33,8 +33,18 @@ a shared instance).
    the formula is built only from developer-controlled tokens. The design
    matrix values are unchanged (only output column names differ, which no
    caller depends on). Applied in `runComBatSeq()` and the ComBat-SVA batch
-   term (`R/runBatchCorrection.R`), and in `runDESeq2`/`runLimmaDE`/
-   `runANOVA`/`runMAST` (`R/runDEAnalysis.R`). The DESeq2 reduced-model
+   term and `runZINBWaVE()` (which now passes zinbwave a design matrix
+   built from the placeholder instead of the formula string "~<batch>")
+   (`R/runBatchCorrection.R`), in `runDESeq2`/`runLimmaDE`/`runANOVA`
+   (`R/runDEAnalysis.R`), and in the `lm()` formula of
+   `plotDEGRegression()`. `runMAST()` renames its covariate columns to the
+   same placeholders inline, because it builds its data table itself.
+   `.sctkSafeTerms()` keeps non-syntactic names from a Bioconductor
+   `DataFrame` (`as.data.frame(optional = TRUE)`). In the DE functions only
+   the covariate columns are renamed, before they join the `condition`
+   column, so a covariate named `condition` is modelled, not confused with
+   the groups. The TSCAN trajectory plots also move to `.data[[...]]`
+   (their names are cleaned by TSCAN today; this removes the dependence). The DESeq2 reduced-model
    string shape is preserved exactly (safe tokens only) so results do not
    change. `runComBatSeq()` builds its annotation table with
    `check.names = FALSE`, so non-syntactic names are found (before, they
@@ -47,17 +57,24 @@ a shared instance).
    Passing a path positionally lets `fread` run a missing path that contains
    a space as a shell command; `file=` disables that heuristic.
 
-4. **Optimus `.npy`: `numpy$load(allow_pickle = TRUE)` → `FALSE`**
-   (`R/importOptimus.R`). `allow_pickle = TRUE` executes code from a crafted
-   array. **Needs maintainer verification** that genuine Optimus index files
-   still load (no numpy in this dev env).
+4. **Optimus `.npy`: no unrestricted unpickling** (`R/importOptimus.R`).
+   `allow_pickle = TRUE` executes code from a crafted array. Optimus writes
+   its index files as object arrays (the shipped example is `'|O'`), so
+   `allow_pickle = FALSE` cannot read them. New internal
+   `.sctkLoadNpyStrings()` reads them with a restricted unpickler that
+   allows only numpy's `_reconstruct`, `ndarray` and `dtype`, and requires
+   an array of strings. Tested on the shipped example (numpy 2.6); the full
+   `importOptimus()` run needs scipy, which this dev env lacks.
 
 ### inst/shiny
 
 5. **Directory browser path traversal.** The import handlers rebuild a path
    from `input$<dir>$path` by hand, bypassing shinyFiles' own `..` guard.
-   New app helper `.resolveShinyDirSelection()` (`inst/shiny/helpers.R`)
-   rejects any `..` segment; used at the three sites in `server.R`.
+   New internal helper `.sctkResolveDirSelection()` (`R/sctkInputSafety.R`,
+   in R/ so it is tested) splits each segment on `/` and `\`, rejects any
+   `..` part and any unknown root, and refuses outright when the browser is
+   turned off; used at the three sites in `server.R`, whose observers also
+   skip work when the browser is off.
 
 6. **`allowLocalFileAccess` switch (defense-in-depth, default `TRUE`).**
    New `singleCellTK(allowLocalFileAccess = TRUE)` argument, passed as a
@@ -75,7 +92,12 @@ a shared instance).
 ComBat-Seq) must not execute (the payload would set an R option, which must
 stay unset) and the analysis must still complete; `.sctkSafeTerms()` must
 give the same design matrix as a benign column; `.sctkAllowLocalFileAccess()`
-must honour both settings. The plot and import fixes were checked by
+must honour both settings; `.sctkResolveDirSelection()` must refuse `..`
+in every form tried, unknown roots, and any selection when the browser is
+off; `.sctkSafeTerms()` must keep non-syntactic `DataFrame` names. The
+A covariate's name must not change DE results (ANOVA, limma); the
+restricted `.npy` loader must match a full load of the shipped Optimus
+files and refuse a crafted file. The ZINBWaVE, plot and import fixes were checked by
 running proofs of concept against the unfixed and fixed trees.
 
 ## Checks / release

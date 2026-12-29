@@ -51,6 +51,17 @@ test_that(".sctkSafeTerms renames payloads and preserves the design matrix", {
   testthat::expect_null(getOption("sctk.injtest"))
 })
 
+test_that(".sctkSafeTerms keeps non-syntactic names from a DataFrame", {
+  df <- S4Vectors::DataFrame(condition = c("a", "b"), check.names = FALSE)
+  df[[.injPayload]] <- c(1, 2)
+  df[["my cov"]] <- c(3, 4)
+
+  safe <- singleCellTK:::.sctkSafeTerms(df, c(.injPayload, "my cov"))
+  testthat::expect_identical(safe$terms, c(".sctkVar1", ".sctkVar2"))
+  testthat::expect_identical(safe$data$.sctkVar1, c(1, 2))
+  testthat::expect_identical(safe$data$.sctkVar2, c(3, 4))
+})
+
 test_that(".sctkSafeTerms errors on an unknown column and tolerates no terms", {
   df <- data.frame(a = 1:3, check.names = FALSE)
   testthat::expect_error(singleCellTK:::.sctkSafeTerms(df, "no_such_col"))
@@ -133,4 +144,94 @@ test_that("Local file access reads the environment variable by default", {
   testthat::expect_false(singleCellTK:::.sctkAllowLocalFileAccess(TRUE))
   Sys.unsetenv("SCTK_ALLOW_LOCAL_FILE_ACCESS")
   testthat::expect_true(singleCellTK:::.sctkAllowLocalFileAccess(TRUE))
+})
+
+test_that("Directory selections cannot leave the browser root", {
+  resolve <- singleCellTK:::.sctkResolveDirSelection
+  roots <- c(home = "~/")
+  sel <- function(...) list(root = "home", path = list("", ...))
+
+  # Ordinary selections resolve under the root.
+  testthat::expect_identical(resolve(roots, sel("data", "run1")),
+                             file.path("~", "data", "run1"))
+
+  # '..' as a whole segment, inside a segment, or with either separator.
+  for (bad in list(list(".."), list("../../etc"), list("./../.."),
+                   list("data", "..", ".."), list("a\\..\\..\\etc"))) {
+    testthat::expect_error(do.call(resolve, list(roots, do.call(sel, bad))),
+                           "traversal")
+  }
+  # An unknown root is refused.
+  testthat::expect_error(resolve(roots, list(root = "other",
+                                             path = list("", "x"))))
+})
+
+test_that("Directory selections are refused when the browser is off", {
+  resolve <- singleCellTK:::.sctkResolveDirSelection
+  sel <- list(root = "home", path = list("", "data"))
+  testthat::expect_error(resolve(c(home = "~/"), sel, allowed = FALSE),
+                         "turned off")
+})
+
+test_that("Optimus index files load without unrestricted unpickling", {
+  testthat::skip_if_not(reticulate::py_module_available("numpy"),
+                        "numpy not available")
+  numpy <- reticulate::import("numpy")
+  dir <- system.file("extdata/Optimus_20x1000/call-MergeCountFiles",
+                     package = "singleCellTK")
+  for (f in c("sparse_counts_col_index.npy", "sparse_counts_row_index.npy")) {
+    path <- file.path(dir, f)
+    # The package's own example data is trusted, so a full load is the
+    # reference. The shipped files are object arrays, which need unpickling.
+    ref <- as.character(as.vector(numpy$load(path, allow_pickle = TRUE)))
+    testthat::expect_identical(singleCellTK:::.sctkLoadNpyStrings(path), ref)
+  }
+})
+
+test_that("A crafted .npy file is refused, not run", {
+  testthat::skip_if_not(reticulate::py_module_available("numpy"),
+                        "numpy not available")
+  path <- tempfile(fileext = ".npy")
+  on.exit(unlink(path), add = TRUE)
+  # An object array whose element unpickles by calling a function. Saving it
+  # here is safe; only loading it with unrestricted unpickling would run it.
+  writer <- paste(
+    "def write(path):",
+    "    import os",
+    "    import numpy as np",
+    "    class Crafted:",
+    "        def __reduce__(self):",
+    "            return (os.putenv, ('SCTK_NPY_INJECTED', '1'))",
+    "    np.save(path, np.array([Crafted()], dtype=object), allow_pickle=True)",
+    sep = "\n"
+  )
+  py <- reticulate::py_run_string(writer, local = TRUE)
+  py[["write"]](path)
+  Sys.unsetenv("SCTK_NPY_INJECTED")
+  testthat::expect_error(singleCellTK:::.sctkLoadNpyStrings(path), "refusing")
+  testthat::expect_identical(Sys.getenv("SCTK_NPY_INJECTED", "unset"), "unset")
+})
+
+test_that("A covariate's name does not change DE results", {
+  data(sceBatches, package = "singleCellTK")
+  logcounts(sceBatches) <- log1p(counts(sceBatches))
+  sce <- subsetSCECols(sceBatches, colData = "batch == 'w'")
+  set.seed(1)
+  covValues <- stats::rnorm(ncol(sce))
+  # The same values under an ordinary name, under the name "condition"
+  # (which the DE functions also use for the groups), and a crafted name.
+  for (nm in c("othercov", "condition", .injPayload)) {
+    sce[[nm]] <- covValues
+  }
+  args <- list(class = "cell_type", classGroup1 = "alpha",
+               classGroup2 = "beta", groupName1 = "a", groupName2 = "b")
+  for (fn in c("runANOVA", "runLimmaDE")) {
+    res <- lapply(c("othercov", "condition", .injPayload), function(nm) {
+      out <- do.call(fn, c(list(inSCE = sce, covariates = nm,
+                                analysisName = "x"), args))
+      metadata(out)$diffExp$x$result
+    })
+    testthat::expect_equal(res[[2]], res[[1]], info = fn)
+    testthat::expect_equal(res[[3]], res[[1]], info = fn)
+  }
 })

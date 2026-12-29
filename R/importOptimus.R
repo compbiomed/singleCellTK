@@ -34,11 +34,12 @@
 
   error <- try({
     mat <- sparse$load_npz(matrixLocation)
-    # allow_pickle = FALSE: loading a .npy with allow_pickle = TRUE executes
-    # arbitrary code from a crafted (object-dtype) array. Optimus index files
-    # are plain integer/string arrays, which load without pickling.
-    colIndex <- as.vector(numpy$load(colIndexLocation, allow_pickle = FALSE))
-    rowIndex <- as.vector(numpy$load(rowIndexLocation, allow_pickle = FALSE))
+    # Optimus writes these index files as object arrays, which numpy reads
+    # only by unpickling, and numpy.load(allow_pickle = TRUE) runs any code
+    # a crafted file names. .sctkLoadNpyStrings() unpickles them with a
+    # restricted loader that accepts only arrays of strings.
+    colIndex <- .sctkLoadNpyStrings(colIndexLocation)
+    rowIndex <- .sctkLoadNpyStrings(rowIndexLocation)
     colnames(mat) <- colIndex
     rownames(mat) <- rowIndex
     mat <- t(mat)
