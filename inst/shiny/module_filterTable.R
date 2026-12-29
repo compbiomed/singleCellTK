@@ -19,14 +19,14 @@ filterTableUI <- function(id){
 .numericOperators <- c("<", ">", "=", "<=", ">=", "extremes", "range")
 .textOperators <- c("=", "!=")
 
-# Buttons to choose the operator for one column. Only one can be chosen, and
-# none is at first: a column with an operator is a column that is filtered.
+# Buttons to choose the operator for one column. Only one can be chosen. They
+# start on "none", which leaves the column out when the filter is applied.
 .operatorButtons <- function(inputId, label, choices) {
   radioGroupButtons(
     inputId = inputId,
     label = label,
-    choices = choices,
-    selected = character(0),
+    choices = c("none", choices),
+    selected = "none",
     justified = FALSE,
     individual = FALSE,
     size = "xs",
@@ -557,6 +557,9 @@ filterTableServer <- function(input, output, session, dataframe,
     for(i in seq(length(colnamesDF))){
       # The buttons send one operator, but a client could send more
       operator <- input[[option[i]]][1]
+      if (identical(operator, "none")) {
+        operator <- NULL
+      }
       if (is.null(operator)) {
         parameters$operators[i] <- "NULL"
       }
