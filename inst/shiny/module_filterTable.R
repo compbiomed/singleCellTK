@@ -16,6 +16,24 @@ filterTableUI <- function(id){
   )
 }
 
+.numericOperators <- c("<", ">", "=", "<=", ">=", "extremes", "range")
+.textOperators <- c("=", "!=")
+
+# Buttons to choose the operator for one column. Only one can be chosen, and
+# none is at first: a column with an operator is a column that is filtered.
+.operatorButtons <- function(inputId, label, choices) {
+  radioGroupButtons(
+    inputId = inputId,
+    label = label,
+    choices = choices,
+    selected = character(0),
+    justified = FALSE,
+    individual = FALSE,
+    size = "xs",
+    status = "primary"
+  )
+}
+
 #server
 filterTableServer <- function(input, output, session, dataframe,
                               defaultFilterColumns = NULL,
@@ -54,16 +72,8 @@ filterTableServer <- function(input, output, session, dataframe,
       if(i == 1){
         output[[paste0("filterOutput",i)]] <- renderUI({
           div(class = class[i], wellPanel(style='border:1;',
-                                                 checkboxGroupButtons(
-                                                   inputId = ns(option[i]),
-                                                   label = colnamesDF[i],
-                                                   choices = c("<", ">", "=", "<=", ">=",
-                                                               "extremes", "range"),
-                                                   justified = FALSE,
-                                                   individual = FALSE,
-                                                   size = "xs",
-                                                   status = "primary"
-                                                 ),
+                                                 .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                   .numericOperators),
                                           conditionalPanel(
                                             condition = paste0("input['", option[i], "'] == 'extremes'"),
                                             ns = ns,
@@ -107,16 +117,8 @@ filterTableServer <- function(input, output, session, dataframe,
       else{
         output[[paste0("filterOutput",i)]] <- renderUI({
           hidden(div(class = class[i], wellPanel(style='border:1;',
-                                                 checkboxGroupButtons(
-                                                   inputId = ns(option[i]),
-                                                   label = colnamesDF[i],
-                                                   choices = c("<", ">", "=", "<=", ">=",
-                                                               "extremes", "range"),
-                                                   justified = FALSE,
-                                                   individual = FALSE,
-                                                   size = "xs",
-                                                   status = "primary"
-                                                 ),
+                                                 .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                   .numericOperators),
                                                  conditionalPanel(
                                                    condition = paste0("input['", option[i], "'] == 'extremes'"),
                                                    ns = ns,
@@ -163,14 +165,8 @@ filterTableServer <- function(input, output, session, dataframe,
       if(i == 1){
         output[[paste0("filterOutput",i)]] <- renderUI({
             div(class = class[i], wellPanel(style='border:0;',
-                                            checkboxGroupButtons(
-                                              inputId = ns(option[i]), label = colnamesDF[i],
-                                              choices = c("=", "!="),
-                                              justified = FALSE,
-                                              individual = FALSE,
-                                              size = "xs",
-                                              status = "primary"
-                                            ),
+                                            .operatorButtons(ns(option[i]), colnamesDF[i],
+                                              .textOperators),
                                             selectizeInput(
                                               inputId = ns(inputFirst[i]),
                                               choices = unique(dataframe[, colnamesDF[i]]),
@@ -184,14 +180,8 @@ filterTableServer <- function(input, output, session, dataframe,
         output[[paste0("filterOutput",i)]] <- renderUI({
           hidden(
             div(class = class[i], wellPanel(style='border:0;',
-                                            checkboxGroupButtons(
-                                              inputId = ns(option[i]), label = colnamesDF[i],
-                                              choices = c("=", "!="),
-                                              justified = FALSE,
-                                              individual = FALSE,
-                                              size = "xs",
-                                              status = "primary"
-                                            ),
+                                            .operatorButtons(ns(option[i]), colnamesDF[i],
+                                              .textOperators),
                                             selectizeInput(
                                               inputId = ns(inputFirst[i]),
                                               choices = unique(dataframe[, colnamesDF[i]]),
@@ -409,16 +399,8 @@ filterTableServer <- function(input, output, session, dataframe,
         if(input$seuratFindMarkerSelectFilter == colnamesDF[i]){
           output[[paste0("filterOutput",i)]] <- renderUI({
             div(class = class[i], wellPanel(style='border:1;',
-                                                   checkboxGroupButtons(
-                                                     inputId = ns(option[i]),
-                                                     label = colnamesDF[i],
-                                                     choices = c("<", ">", "=", "<=", ">=",
-                                                                 "extremes", "range"),
-                                                     justified = FALSE,
-                                                     individual = FALSE,
-                                                     size = "xs",
-                                                     status = "primary"
-                                                   ),
+                                                   .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                     .numericOperators),
                                             conditionalPanel(
                                               condition = paste0("input['", option[i], "'] == 'extremes'"),
                                               ns = ns,
@@ -462,16 +444,8 @@ filterTableServer <- function(input, output, session, dataframe,
         else{
           output[[paste0("filterOutput",i)]] <- renderUI({
             hidden(div(class = class[i], wellPanel(style='border:1;',
-                                                   checkboxGroupButtons(
-                                                     inputId = ns(option[i]),
-                                                     label = colnamesDF[i],
-                                                     choices = c("<", ">", "=", "<=", ">=",
-                                                                 "extremes", "range"),
-                                                     justified = FALSE,
-                                                     individual = FALSE,
-                                                     size = "xs",
-                                                     status = "primary"
-                                                   ),
+                                                   .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                     .numericOperators),
                                                    conditionalPanel(
                                                      condition = paste0("input['", option[i], "'] == 'extremes'"),
                                                      ns = ns,
@@ -518,14 +492,8 @@ filterTableServer <- function(input, output, session, dataframe,
         if(input$seuratFindMarkerSelectFilter == colnamesDF[i]){
           output[[paste0("filterOutput",i)]] <- renderUI({
               div(class = class[i], wellPanel(style='border:0;',
-                                              checkboxGroupButtons(
-                                                inputId = ns(option[i]), label = colnamesDF[i],
-                                                choices = c("=", "!="),
-                                                justified = FALSE,
-                                                individual = FALSE,
-                                                size = "xs",
-                                                status = "primary"
-                                              ),
+                                              .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                .textOperators),
                                               selectizeInput(
                                                 inputId = ns(inputFirst[i]),
                                                 choices = unique(dataframe[, colnamesDF[i]]),
@@ -539,14 +507,8 @@ filterTableServer <- function(input, output, session, dataframe,
           output[[paste0("filterOutput",i)]] <- renderUI({
             hidden(
               div(class = class[i], wellPanel(style='border:0;',
-                                              checkboxGroupButtons(
-                                                inputId = ns(option[i]), label = colnamesDF[i],
-                                                choices = c("=", "!="),
-                                                justified = FALSE,
-                                                individual = FALSE,
-                                                size = "xs",
-                                                status = "primary"
-                                              ),
+                                              .operatorButtons(ns(option[i]), colnamesDF[i],
+                                                .textOperators),
                                               selectizeInput(
                                                 inputId = ns(inputFirst[i]),
                                                 choices = unique(dataframe[, colnamesDF[i]]),
@@ -569,18 +531,20 @@ filterTableServer <- function(input, output, session, dataframe,
     parameters$operators <- list()
     parameters$values <- list()
     for(i in seq(length(colnamesDF))){
-      if(is.null(input[[option[i]]])){
+      # The buttons send one operator, but a client could send more
+      operator <- input[[option[i]]][1]
+      if(is.null(operator)){
         parameters$operators[i] <- "NULL"
       }
       else{
-        parameters$operators[i] <- input[[option[i]]]
+        parameters$operators[i] <- operator
       }
       if(is.null(input[[inputFirst[i]]])){
         parameters$values[i] <- "NULL"
       }
       else{
-        if(!is.null(input[[option[i]]])){
-          if(input[[option[i]]] == "range" || input[[option[i]]] == "extremes"){
+        if(!is.null(operator)){
+          if(operator == "range" || operator == "extremes"){
             parameters$values[i] <- paste0(input[[inputFirst[i]]], ",", input[[inputSecond[i]]])
           }
           else{

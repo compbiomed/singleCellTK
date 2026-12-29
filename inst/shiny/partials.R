@@ -300,12 +300,10 @@ showQCResTabs <- function(obj, algoList, statuses, plotIds) {
 }
 
 
-filteringModal <- function(failed=FALSE, colNames) {
+filteringModal <- function(colNames) {
   modalDialog(
     h3("Select an Annotation"),
     selectInput("filterColSelect", "", colNames),
-    if (failed)
-      div(tags$b("Please fill out all the required fields", style = "color: red;")),
     shinyjs::hidden(
       tags$div(id = "convertFilterType",
                # checkboxInput("convertToCat", "Convert to categorical filter?"),
