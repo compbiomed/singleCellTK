@@ -820,15 +820,15 @@ qcInputProcess <- function(preproc,
 
     if (preproc == "CountMatrix") {
         if (dataType == "Both") {
-            dropletMM <- data.table::fread(rawFile)
+            dropletMM <- data.table::fread(file = rawFile)
             dropletSCE <- constructSCE(data = dropletMM, samplename = samplename)
-            cellMM <- data.table::fread(filFile)
+            cellMM <- data.table::fread(file = filFile)
             cellSCE <- constructSCE(data = cellMM, samplename = samplename)
         } else if (dataType == "Cell") {
-            cellMM <- data.table::fread(filFile)
+            cellMM <- data.table::fread(file = filFile)
             cellSCE <- constructSCE(data = cellMM, samplename = samplename)
         } else if (dataType == "Droplet") {
-            dropletMM <- data.table::fread(rawFile)
+            dropletMM <- data.table::fread(file = rawFile)
             dropletSCE <- constructSCE(data = dropletMM, samplename = samplename)
         }
         return(list(dropletSCE, cellSCE))

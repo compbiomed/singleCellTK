@@ -144,7 +144,8 @@ runComBatSeq <- function(inSCE, useAssay = "counts", batch = 'batch',
     stop("Only one of 'covariates' and 'useSVA' can be specified.")
   }
   # Modeling
-  annot <- data.frame(SummarizedExperiment::colData(inSCE))
+  annot <- data.frame(SummarizedExperiment::colData(inSCE),
+                      check.names = FALSE)
   if (!is.null(covariates)) {
     # Do ComBat-Cell-Seq. Covariate names can come from user-supplied data,
     # so build the model from safe placeholder names (see .sctkSafeTerms).

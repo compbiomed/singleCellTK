@@ -7,16 +7,22 @@ Changes in Version 2.24.2 (2026-12-28)
   `runANOVA()`, `runMAST()`) and batch correction (`runComBatSeq()`) now
   build model formulas from safe internal placeholder names instead of
   pasting user-supplied names into a formula string; the design matrices
-  they produce are unchanged. Plotting functions
-  (`plotSCEViolinAssayData()` and related dimension-reduction and DE plots)
-  now reference columns by name through `.data[[...]]` rather than parsing
-  them with the deprecated `aes_string()`.
+  they produce are unchanged. As a side effect, covariate and batch columns
+  whose names contain spaces or other non-syntactic characters now work in
+  these functions instead of failing. `plotSCEScatter()`,
+  `plotSCEDimReduceColData()` and `plotSCEDimReduceFeatures()` (used by
+  the Cell Viewer and by many QC and analysis plots), `plotPCA()`,
+  `plotUMAP()`, `plotTSNE()`, `plotDEGViolin()` and `plotDEGRegression()`
+  now reference columns through `.data[[...]]` rather than parsing names
+  and axis labels with the deprecated `aes_string()`.
 * Data import no longer lets a file path be interpreted as a shell command:
-  `importCellRanger*()`, `importSEQC()`, `importOptimusSCE()` and
-  `readSingleCellMatrix()` now call `data.table::fread(file = ...)` so the
-  path is always read as a file. `importOptimusSCE()` also loads its `.npy`
-  index arrays with `allow_pickle = FALSE`, which blocks arbitrary code
-  execution through a crafted NumPy file.
+  `importCellRanger*()` (and `importBUStools()`, which uses the same
+  readers), `importSEQC()`, `importOptimusSCE()`, `readSingleCellMatrix()`
+  and the count-matrix input of the command-line QC pipeline now call
+  `data.table::fread(file = ...)` so the path is always read as a file.
+  `importOptimusSCE()` also loads its `.npy` index arrays with
+  `allow_pickle = FALSE`, which blocks arbitrary code execution through a
+  crafted NumPy file.
 * The Shiny directory browser rejects `..` path segments, so a selection
   sent by the browser can no longer escape the configured root. A new
   `allowLocalFileAccess` argument to `singleCellTK()` (default `TRUE`,
