@@ -40,7 +40,7 @@ reports.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 1 | Bug and security fixes | No known bug gives wrong results or ends the app session |
+| 1 | Open PRs, issues, and security fixes | Every PR and issue listed here is finished or closed with a reason |
 | 2 | Cleanup | Files are named consistently; no R file has 0% coverage |
 | 3 | Data object and provenance | One object holds several subsets, and every analysis step is recorded |
 | 4 | Core R functions | Every operation has complete, tested run, plot, and summary functions |
@@ -55,19 +55,62 @@ before the next begins. The exception is a small
 [agent trial](#agent-trial-during-phase-2) during phase 2. Bug fixes and
 Bioconductor release work always take priority over the current phase.
 
-## Phase 1: Bug and security fixes
+## Phase 1: Open PRs, issues, and security fixes
 
-- [ ] Shiny filters: only the last gene filter on an assay is applied (#820),
-      and choosing two operators ends the session (#816).
-- [ ] Seurat feature selection: two of three methods fail with Seurat 5
-      (#804), and the Celda tab uses normalized data instead of raw counts
-      (#805).
-- [ ] Finish the security follow-ups (#818, #817).
+This covers every PR and issue open on 2026-12-29. Reproduce older issues on
+the current version first, since some may already be fixed. Within each
+group, wrong results and crashes come first.
+
+**Shiny app**
+
+- [ ] Only the last gene filter on an assay is applied (#820).
+- [ ] Choosing two operators in a table filter ends the session (#816).
+- [ ] The Celda tab selects variable features from normalized data instead
+      of raw counts (#805).
+- [ ] The Normalize tab of the Seurat workflow fails with "'meta.data' is not
+      a slot in class 'Assay'" (#775).
+- [ ] Changed filter settings aren't picked up (#615), and an error can't be
+      cleared without restarting the app (#617). Fix the filtering cases now;
+      resetting any step comes with the modules in phase 5.
+
+**R functions**
+
+- [ ] Seurat 5: two of three variable-feature methods fail (#804).
+- [ ] `seuratUMAP` can't find the reductions (#774).
+- [ ] `convertSeuratToSCE()` can't choose the assay, so SCTransform results
+      are missed (#785).
 - [ ] SoupX error handling (#797, #798).
-- [ ] Triage the older open issues: fix, or close with a reason.
+- [ ] `importCellRanger()` finds `metrics_summary.csv` only in the standard
+      folder layout (#773).
+- [ ] `runBBKNN()` doesn't find an installed bbknn (#702).
+- [ ] Support alevin-fry import (#579). `fishpond::loadFry()` already reads
+      it into a `SingleCellExperiment`, so a thin wrapper may be enough.
+
+**Reports and documentation**
+
+- [ ] `reportCellQC()` ignores its `sample` argument in places (#778) and
+      fails on some data (#751). The two may share a cause.
+- [ ] The Celda article calls `plotRPC()` with an argument it doesn't have
+      (#810).
+
+**Open pull requests**
+
+- [ ] #747, rename clusters from the app: update it to the current `devel`,
+      then export, document, and test `renameClusters()`.
+- [ ] #779, website menu: keep the `_pkgdown.yml` and README changes and drop
+      the `docs/` files, which only the site owner rebuilds. The new menu
+      leaves out the a la carte tutorial, so add it back.
+- [ ] #812, CI on Bioconductor 3.25: waiting for packages (see phase 2).
+
+**Security and checks**
+
+- [ ] Finish the security follow-ups (#818, #817).
 - [ ] Clear `R CMD check` and BiocCheck ERRORs and WARNINGs.
 - [ ] **After the Shiny fixes:** rebuild the `sctk_shiny` Docker image so the
       maintainer can deploy it. Its Dockerfile isn't in this repo, so add it.
+
+The remaining open issues (#801, #802, #803) are about testing the app and
+are in phase 2.
 
 ## Phase 2: Cleanup
 
