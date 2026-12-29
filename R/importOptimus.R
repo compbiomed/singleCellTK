@@ -34,8 +34,12 @@
 
   error <- try({
     mat <- sparse$load_npz(matrixLocation)
-    colIndex <- as.vector(numpy$load(colIndexLocation, allow_pickle = TRUE))
-    rowIndex <- as.vector(numpy$load(rowIndexLocation, allow_pickle = TRUE))
+    # Optimus writes these index files as object arrays, which numpy reads
+    # only by unpickling, and numpy.load(allow_pickle = TRUE) runs any code
+    # a crafted file names. .sctkLoadNpyStrings() unpickles them with a
+    # restricted loader that accepts only arrays of strings.
+    colIndex <- .sctkLoadNpyStrings(colIndexLocation)
+    rowIndex <- .sctkLoadNpyStrings(rowIndexLocation)
     colnames(mat) <- colIndex
     rownames(mat) <- rowIndex
     mat <- t(mat)
@@ -80,13 +84,13 @@
 
 
 .readMetricsOptimus <- function(path) {
-  metrics <- data.table::fread(path)
+  metrics <- data.table::fread(file = path)
   return(metrics)
 }
 
 
 .readEmptyDrops <- function(path) {
-  emptyDrops <- data.table::fread(path)
+  emptyDrops <- data.table::fread(file = path)
   colnames(emptyDrops) <- paste0("dropletUtils_emptyDrops_",
     colnames(emptyDrops))
   return(emptyDrops)

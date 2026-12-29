@@ -3,7 +3,7 @@
     colname = "cell_barcode",
     colClasses = "character") {
 
-    res <- data.table::fread(path, header = header, colClasses = colClasses)
+    res <- data.table::fread(file = path, header = header, colClasses = colClasses)
     if (ncol(res) == 1) {
         colnames(res) <- colname
     } else {
@@ -19,7 +19,7 @@
     colnames = c("feature_ID", "feature_name", "feature_type"),
     colClasses = "character") {
 
-    res <- data.table::fread(path, header = header)
+    res <- data.table::fread(file = path, header = header)
     if (ncol(res) == 1) {
         colnames(res) <- colnames[1]
     } else if (ncol(res) == 2) {
