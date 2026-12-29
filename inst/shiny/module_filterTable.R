@@ -20,7 +20,8 @@ filterTableUI <- function(id){
 .textOperators <- c("=", "!=")
 
 # Buttons to choose the operator for one column. Only one can be chosen. They
-# start on "none", which leaves the column out when the filter is applied.
+# start on "none", which adds no filter for the column when "Apply Filter" is
+# clicked. A filter that is already active stays until "Remove Filter".
 .operatorButtons <- function(inputId, label, choices) {
   radioGroupButtons(
     inputId = inputId,

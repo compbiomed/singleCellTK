@@ -13,7 +13,8 @@ Changes in Version 2.24.3 (2026-12-29)
 * "Clear Filters" for feature filters now works; before, it did nothing.
 * In the filters on result tables (Find Marker, differential expression and
   similar), only one operator can be chosen for a column. Choosing two ended
-  the session (#816). A new "none" button leaves a column out again.
+  the session (#816). A new "none" button takes back a choice that has not
+  been applied yet; "Remove Filter" still removes an active filter.
 * Feature filters now accept fractions such as 0.5 as a threshold, which
   caused an error before.
 
