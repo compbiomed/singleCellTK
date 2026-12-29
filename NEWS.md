@@ -18,7 +18,9 @@ Changes in Version 2.24.2 (2026-12-28)
   analysis plots), `plotPCA()`, `plotUMAP()`, `plotTSNE()`,
   `plotDEGViolin()`, `plotDEGRegression()` and the TSCAN trajectory plots
   now reference columns through `.data[[...]]` instead of parsing column
-  names and axis labels with the deprecated `aes_string()`.
+  names and axis labels with the deprecated `aes_string()`. The density
+  plots (`plotSCEDensity()` and the QC density plots built on it) no
+  longer parse the plotted values, which ran a single text value as code.
 * Data import no longer lets a file path be interpreted as a shell command:
   `importCellRanger*()` (and `importBUStools()`, which uses the same
   readers), `importSEQC()`, `importOptimus()`, `readSingleCellMatrix()`
