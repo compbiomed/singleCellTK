@@ -127,16 +127,20 @@ plotDEGViolin <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
   }
   flatDat <- methods::as(sca, "data.table")
   flatDat$primerid <- factor(flatDat$primerid, levels = replGeneName)
-  names(flatDat)[5] <- useMat
+  # useMat is an assay name and may come from user-supplied data; use a safe
+  # internal column name in the mapping (and keep the label via ylab) so the
+  # name is never parsed as code.
+  names(flatDat)[5] <- ".sctkExpr"
   # Plot
   violinplot <- ggplot2::ggplot(flatDat,
-                                ggplot2::aes_string(x = 'condition',
-                                                    y = useMat,
-                                                    color = 'condition')) +
+                                ggplot2::aes(x = .data[["condition"]],
+                                             y = .data[[".sctkExpr"]],
+                                             colour = .data[["condition"]])) +
     ggplot2::geom_jitter() +
     ggplot2::facet_wrap(~primerid, scale = "free_y",
                         ncol = ncol) +
     ggplot2::geom_violin() +
+    ggplot2::ylab(useMat) +
     ggplot2::ggtitle(paste0("Violin Plot for ", useResult))
   if(isTRUE(defaultTheme)){
     violinplot <- .ggSCTKTheme(violinplot)
@@ -242,13 +246,16 @@ plotDEGRegression <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
   }
   flatDat <- methods::as(sca, "data.table")
   flatDat$primerid <- factor(flatDat$primerid, levels = replGeneName)
-  names(flatDat)[6] <- useMat
+  # useMat is an assay name and may come from user-supplied data; use a safe
+  # internal column name in the model and mapping (keeping the label via
+  # ylab) so the name is never parsed as code.
+  names(flatDat)[6] <- ".sctkExpr"
   # Calculate
   resData <- NULL
   for (i in unique(flatDat$primerid)){
     resdf <- flatDat[flatDat$primerid == i, ]
     resdf$lmPred <- stats::lm(
-      stats::as.formula(paste0(useMat, "~cngeneson+", 'condition')),
+      stats::as.formula(paste0(".sctkExpr", "~cngeneson+", 'condition')),
       data = flatDat[flatDat$primerid == i, ])$fitted
     if (is.null(resData)){
       resData <- resdf
@@ -257,17 +264,18 @@ plotDEGRegression <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
     }
   }
   # Plot
-  ggbase <- ggplot2::ggplot(resData, ggplot2::aes_string(
-    x = 'condition',
-    y = useMat,
-    color = 'condition')) +
+  ggbase <- ggplot2::ggplot(resData, ggplot2::aes(
+    x = .data[["condition"]],
+    y = .data[[".sctkExpr"]],
+    colour = .data[["condition"]])) +
     ggplot2::geom_jitter() +
     ggplot2::facet_wrap(~primerid, scale = "free_y",
                         ncol = ncol)
   regressionplot <- ggbase +
-    ggplot2::aes_string(x = "cngeneson") +
-    ggplot2::geom_line(ggplot2::aes_string(y = "lmPred"),
+    ggplot2::aes(x = .data[["cngeneson"]]) +
+    ggplot2::geom_line(ggplot2::aes(y = .data[["lmPred"]]),
                        lty = 1) +
+    ggplot2::ylab(useMat) +
     ggplot2::xlab("Standardized Cellular Detection Rate") +
     ggplot2::ggtitle(paste0("Linear Model Plot for ",
                             useResult))

@@ -50,7 +50,7 @@
 
 
 .readBarcodesSEQC <- function(path) {
-    res <- data.table::fread(path, header = FALSE, sep=",", colClasses = "character")
+    res <- data.table::fread(file = path, header = FALSE, sep=",", colClasses = "character")
     res <- res[,-1,drop = FALSE]
     colnames(res) <- "cell_barcode"
     return(res)
@@ -58,7 +58,7 @@
 
 
 .readFeaturesSEQC <- function(path) {
-    res <- data.table::fread(path, header = FALSE, sep=",", colClasses = "character")
+    res <- data.table::fread(file = path, header = FALSE, sep=",", colClasses = "character")
     res <- res[,-1,drop = FALSE]
     colnames(res) <- "feature_name"
     return(res)

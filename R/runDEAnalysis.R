@@ -303,7 +303,12 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -324,7 +329,7 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
     }
     dds <- DESeq2::DESeqDataSetFromMatrix(
         countData = mat, colData = annotData,
-        design = stats::as.formula(paste0("~", c('condition', covariates),
+        design = stats::as.formula(paste0("~", c('condition', covSafe$terms),
                                           collapse = "+"))
     )
     if(isTRUE(fullReduced)){
@@ -332,7 +337,7 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
     } else {
         dds <- DESeq2::DESeq(
             dds, test = "LRT",
-            reduced = stats::as.formula(paste0('~condition', covariates,
+            reduced = stats::as.formula(paste0('~condition', covSafe$terms,
                                                collapse = '+')),
             quiet = !verbose
         )
@@ -388,7 +393,12 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -408,7 +418,7 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
               analysisName)
     }
     design <- stats::model.matrix(
-        stats::as.formula(paste0("~", paste0(c('condition', covariates),
+        stats::as.formula(paste0("~", paste0(c('condition', covSafe$terms),
                                              collapse = "+"))),
         data = annotData)
     fit <- limma::lmFit(mat, design)
@@ -465,17 +475,22 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (is.null(covariates)) {
       mod <- stats::model.matrix(~condition, annotData)
       mod0 <- stats::model.matrix(~1, annotData)
     } else {
       mod <- stats::model.matrix(
-        stats::as.formula(paste0("~", paste0(c("condition", covariates),
+        stats::as.formula(paste0("~", paste0(c("condition", covSafe$terms),
                                              collapse = "+"))),
         data = annotData)
       mod0 <- stats::model.matrix(
-        stats::as.formula(paste0("~", paste0(covariates, collapse = "+"))),
+        stats::as.formula(paste0("~", paste0(covSafe$terms, collapse = "+"))),
         data = annotData)
     }
     if (!is.null(useAssay)) {
@@ -592,6 +607,14 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       data.frame(SummarizedExperiment::colData(inSCE[,subsetIdx])[,
                                                                   covariates,
                                                                   drop = FALSE])
+    # Covariate names can come from user-supplied data. Rename the covariate
+    # columns to safe placeholders so they are never parsed as code when
+    # built into the zlm() model formula below.
+    covSafe <- character(0)
+    if (!is.null(covariates) && length(covariates) > 0) {
+      covSafe <- paste0(".sctkVar", seq_along(covariates))
+      names(covariateDat) <- covSafe
+    }
     cdat <- cbind(cdat, covariateDat)
     sca <- MAST::FromMatrix(mat, cdat, check_sanity = check_sanity)
     cdr2 <- colSums(SummarizedExperiment::assay(sca) > 0)
@@ -614,7 +637,7 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     }
     zlmCond <- MAST::zlm(
         stats::as.formula(
-            paste0("~", paste(c("condition", "cngeneson", covariates),
+            paste0("~", paste(c("condition", "cngeneson", covSafe),
                               collapse = '+'))),
         sca)
     summaryCond <- MAST::summary(zlmCond, doLRT = "conditionc1")

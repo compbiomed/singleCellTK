@@ -449,10 +449,25 @@ shinyServer(function(input, output, session) {
   
   allImportEntries <- reactiveValues(samples=list(), id_count=0)
   
-  shinyDirChoose(input, "bDirectory", roots = roots)
-  shinyDirChoose(input, "sDirectory", roots = roots)
-  shinyDirChoose(input, 'directory', roots = roots)
-  
+  # Only expose the server-side directory browser when local file access is
+  # allowed (see singleCellTK(allowLocalFileAccess=) and the
+  # SCTK_ALLOW_LOCAL_FILE_ACCESS environment variable). When it is off, the
+  # directory buttons do nothing, so an anonymous visitor cannot browse the
+  # server's filesystem.
+  allowLocalFileAccess <- singleCellTK:::.sctkAllowLocalFileAccess()
+  if (allowLocalFileAccess) {
+    shinyDirChoose(input, "bDirectory", roots = roots)
+    shinyDirChoose(input, "sDirectory", roots = roots)
+    shinyDirChoose(input, 'directory', roots = roots)
+  } else {
+    # No directory can be chosen, so the import handlers' OK buttons show
+    # their "no directory selected" message instead of using the app's
+    # working directory.
+    dirPaths$bDirectory <- character(0)
+    dirPaths$sDirectory <- character(0)
+    dirPaths$directory <- character(0)
+  }
+
   output$bDirectoryPath <- renderText({
     dirPaths$bDirectory
   })
@@ -471,15 +486,14 @@ shinyServer(function(input, output, session) {
       input$bDirectory
     },
     handlerExpr = {
-      if ("path" %in% names(input$bDirectory)) {
+      if (allowLocalFileAccess && "path" %in% names(input$bDirectory)) {
         # condition prevents handler execution on initial app launch
         #path = choose.dir(default = readDirectoryInput(session, 'bDirectory'),
         #                  caption="Choose a directory")
         #updateDirectoryInput(session, 'bDirectory', value = path)
         
-        vol <- roots[[input$bDirectory$root]]
-        dirPaths$bDirectory <- paste0(vol, paste(unlist(input$bDirectory$path[-1]),
-                                                 collapse = .Platform$file.sep))
+        dirPaths$bDirectory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$bDirectory, allowed = allowLocalFileAccess)
         path <- dirPaths$bDirectory
         # clear the previous table of sample names
         prevPath <- path
@@ -545,10 +559,9 @@ shinyServer(function(input, output, session) {
       #    updateTextInput(session, "sSampleID", value = basename(path))
       #  }
       #}
-      if ("path" %in% names(input$sDirectory)) {
-        vol <- roots[[input$sDirectory$root]]
-        dirPaths$sDirectory <- paste0(vol, paste(unlist(input$sDirectory$path[-1]),
-                                                 collapse = .Platform$file.sep))
+      if (allowLocalFileAccess && "path" %in% names(input$sDirectory)) {
+        dirPaths$sDirectory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$sDirectory, allowed = allowLocalFileAccess)
         path <- dirPaths$sDirectory
         if (!is.na(path)) {
           if (input$uploadChoice == "cellRanger2") {
@@ -584,10 +597,9 @@ shinyServer(function(input, output, session) {
       #                    caption="Choose a directory")
       #  updateDirectoryInput(session, 'directory', value = path)
       #}
-      if ("path" %in% names(input$directory)) {
-        vol <- roots[[input$directory$root]]
-        dirPaths$directory <- paste0(vol, paste(unlist(input$directory$path[-1]),
-                                                collapse = .Platform$file.sep))
+      if (allowLocalFileAccess && "path" %in% names(input$directory)) {
+        dirPaths$directory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$directory, allowed = allowLocalFileAccess)
       }
     }
   )

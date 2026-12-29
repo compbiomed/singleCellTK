@@ -144,17 +144,22 @@ runComBatSeq <- function(inSCE, useAssay = "counts", batch = 'batch',
     stop("Only one of 'covariates' and 'useSVA' can be specified.")
   }
   # Modeling
-  annot <- data.frame(SummarizedExperiment::colData(inSCE))
+  annot <- data.frame(SummarizedExperiment::colData(inSCE),
+                      check.names = FALSE)
   if (!is.null(covariates)) {
-    # Do ComBat-Cell-Seq
+    # Do ComBat-Cell-Seq. Covariate names can come from user-supplied data,
+    # so build the model from safe placeholder names (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(annot, covariates)
     mod <- stats::model.matrix(
-      stats::as.formula(paste0("~", paste0(covariates, collapse = "+"))),
-      data = annot)
+      stats::as.formula(paste0("~", paste0(covSafe$terms, collapse = "+"))),
+      data = covSafe$data)
   } else if (isTRUE(useSVA)) {
-    # Do ComBat-SVA-Seq
+    # Do ComBat-SVA-Seq. 'batch' is a user-chosen colData name; build the
+    # model from a safe placeholder name.
+    batchSafe <- .sctkSafeTerms(annot, batch)
     mod.batch = stats::model.matrix(
-      stats::as.formula(paste0("~", batch)),
-      data = annot)
+      stats::as.formula(paste0("~", batchSafe$terms)),
+      data = batchSafe$data)
     mod0 = stats::model.matrix(~1, data = annot)
     svobj_filt = sva::svaseq(as.matrix(assay(inSCE, useAssay) + 2.5),
                              mod.batch, mod0)
@@ -916,9 +921,15 @@ runZINBWaVE <- function(inSCE, useAssay = 'counts', batch = 'batch',
     hvgs <- rownames(inSCE)
   }
   epsilon <- min(nrow(inSCE), epsilon)
+  # The batch name can come from user-supplied data. Passing "~<batch>" as X
+  # would make zinbwave parse it as a formula, so build the same design
+  # matrix from a safe placeholder name instead (see .sctkSafeTerms).
+  batchSafe <- .sctkSafeTerms(SummarizedExperiment::colData(inSCE), batch)
+  batchDesign <- stats::model.matrix(
+    stats::as.formula(paste0("~", batchSafe$terms)), data = batchSafe$data)
   inSCE <- zinbwave::zinbwave(inSCE, K = nComponents, epsilon = epsilon,
                                which_assay = useAssay, which_genes = hvgs,
-                               X = paste('~', batch, sep = ''),
+                               X = batchDesign,
                                maxiter.optimize = nIter, verbose = TRUE,
                               BPPARAM = BPPARAM)
   reddimName <- reducedDimNames(inSCE)
