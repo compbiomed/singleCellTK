@@ -303,7 +303,12 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -322,10 +327,6 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
       message(date(), " ... Running DE with DESeq2. Analysis name: ",
               analysisName)
     }
-    # Covariate names can come from user-supplied data, so rename those
-    # columns to safe placeholders before building any formula from them.
-    covSafe <- .sctkSafeTerms(annotData, covariates)
-    annotData <- covSafe$data
     dds <- DESeq2::DESeqDataSetFromMatrix(
         countData = mat, colData = annotData,
         design = stats::as.formula(paste0("~", c('condition', covSafe$terms),
@@ -392,7 +393,12 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -411,13 +417,10 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       message(date(), " ... Running DE with limma, Analysis name: ",
               analysisName)
     }
-    # Covariate names can come from user-supplied data; build the model from
-    # safe placeholder names (see .sctkSafeTerms).
-    covSafe <- .sctkSafeTerms(annotData, covariates)
     design <- stats::model.matrix(
         stats::as.formula(paste0("~", paste0(c('condition', covSafe$terms),
                                              collapse = "+"))),
-        data = covSafe$data)
+        data = annotData)
     fit <- limma::lmFit(mat, design)
     ebayes <- limma::eBayes(fit)
     coef <- seq(ncol(ebayes))[-1]
@@ -472,21 +475,23 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                             row.names = colnames(inSCE)[subsetIdx])
     cov <- SummarizedExperiment::colData(inSCE)[subsetIdx, covariates,
                                                 drop = FALSE]
-    annotData <- cbind(annotData, cov)
+    # Covariate names can come from user-supplied data. Rename only the
+    # covariate columns to safe placeholders, before they join the condition
+    # column, so no name is parsed as code and a covariate that is itself
+    # called "condition" cannot replace the groups (see .sctkSafeTerms).
+    covSafe <- .sctkSafeTerms(cov, covariates)
+    annotData <- cbind(annotData, covSafe$data)
     if (is.null(covariates)) {
       mod <- stats::model.matrix(~condition, annotData)
       mod0 <- stats::model.matrix(~1, annotData)
     } else {
-      # Covariate names can come from user-supplied data; build the models
-      # from safe placeholder names (see .sctkSafeTerms).
-      covSafe <- .sctkSafeTerms(annotData, covariates)
       mod <- stats::model.matrix(
         stats::as.formula(paste0("~", paste0(c("condition", covSafe$terms),
                                              collapse = "+"))),
-        data = covSafe$data)
+        data = annotData)
       mod0 <- stats::model.matrix(
         stats::as.formula(paste0("~", paste0(covSafe$terms, collapse = "+"))),
-        data = covSafe$data)
+        data = annotData)
     }
     if (!is.null(useAssay)) {
       dat <- expData(inSCE[,subsetIdx], useAssay)

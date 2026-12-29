@@ -479,14 +479,14 @@ shinyServer(function(input, output, session) {
       input$bDirectory
     },
     handlerExpr = {
-      if ("path" %in% names(input$bDirectory)) {
+      if (allowLocalFileAccess && "path" %in% names(input$bDirectory)) {
         # condition prevents handler execution on initial app launch
         #path = choose.dir(default = readDirectoryInput(session, 'bDirectory'),
         #                  caption="Choose a directory")
         #updateDirectoryInput(session, 'bDirectory', value = path)
         
-        dirPaths$bDirectory <- .resolveShinyDirSelection(roots,
-                                                         input$bDirectory)
+        dirPaths$bDirectory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$bDirectory, allowed = allowLocalFileAccess)
         path <- dirPaths$bDirectory
         # clear the previous table of sample names
         prevPath <- path
@@ -552,9 +552,9 @@ shinyServer(function(input, output, session) {
       #    updateTextInput(session, "sSampleID", value = basename(path))
       #  }
       #}
-      if ("path" %in% names(input$sDirectory)) {
-        dirPaths$sDirectory <- .resolveShinyDirSelection(roots,
-                                                         input$sDirectory)
+      if (allowLocalFileAccess && "path" %in% names(input$sDirectory)) {
+        dirPaths$sDirectory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$sDirectory, allowed = allowLocalFileAccess)
         path <- dirPaths$sDirectory
         if (!is.na(path)) {
           if (input$uploadChoice == "cellRanger2") {
@@ -590,9 +590,9 @@ shinyServer(function(input, output, session) {
       #                    caption="Choose a directory")
       #  updateDirectoryInput(session, 'directory', value = path)
       #}
-      if ("path" %in% names(input$directory)) {
-        dirPaths$directory <- .resolveShinyDirSelection(roots,
-                                                        input$directory)
+      if (allowLocalFileAccess && "path" %in% names(input$directory)) {
+        dirPaths$directory <- singleCellTK:::.sctkResolveDirSelection(
+          roots, input$directory, allowed = allowLocalFileAccess)
       }
     }
   )
