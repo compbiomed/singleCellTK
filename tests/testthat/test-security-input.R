@@ -85,3 +85,18 @@ test_that("A crafted covariate name does not execute code in Limma DE", {
   testthat::expect_null(getOption("sctk.injtest"))
   testthat::expect_true("injLimma" %in% names(metadata(sceBatches)$diffExp))
 })
+
+test_that("A crafted covariate name does not execute code in ComBat-Seq", {
+  .clearInj()
+  on.exit(.clearInj(), add = TRUE)
+
+  data(sceBatches, package = "singleCellTK")
+  sceBatches[[.injPayload]] <- rep(c("u", "v"), length.out = ncol(sceBatches))
+
+  sceBatches <- runComBatSeq(sceBatches, useAssay = "counts", batch = "batch",
+                             covariates = .injPayload, assayName = "injCB")
+
+  testthat::expect_null(getOption("sctk.injtest"))
+  outAssays <- SummarizedExperiment::assayNames(sceBatches)
+  testthat::expect_true("injCB" %in% outAssays)
+})
