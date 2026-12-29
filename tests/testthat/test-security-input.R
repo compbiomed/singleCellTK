@@ -264,3 +264,22 @@ test_that("A covariate's name does not change DE results", {
     testthat::expect_equal(res[[3]], res[[1]], info = fn)
   }
 })
+
+test_that("Density plot values are not parsed as code", {
+  data("scExample", package = "singleCellTK", envir = environment())
+  .clearInj()
+  on.exit(.clearInj(), add = TRUE)
+  sce <- sce[, 1:2]
+  # One cell per sample, so each panel gets a single text value.
+  SummarizedExperiment::colData(sce)$crafted <- .injPayload
+  plots <- tryCatch(
+    plotSCEDensity(sce, slotName = "colData", itemName = "crafted",
+                   sample = c("a", "b"), combinePlot = "none"),
+    error = function(e) NULL
+  )
+  if (inherits(plots, "ggplot")) plots <- list(plots)
+  # Drawing the plot is where a parsed value would run. Text cannot be
+  # drawn as a density, so an error here is fine; running it is not.
+  for (p in plots) try(ggplot2::ggplot_build(p), silent = TRUE)
+  testthat::expect_null(getOption("sctk.injtest"))
+})

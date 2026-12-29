@@ -1765,7 +1765,9 @@ plotSCEViolin <- function(inSCE,
   groupBy <- factor(groupBy, levels = unique(groupBy))
   df <- data.frame(x = groupBy, y = value)
 
-  p <- ggplot2::ggplot(df, ggplot2::aes_string(x = value)) +
+  # Map the column, not the values: aes_string() would parse a single text
+  # value as R code.
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[["y"]])) +
     ggplot2::geom_density() +
     ggplot2::facet_grid(. ~ x)
 

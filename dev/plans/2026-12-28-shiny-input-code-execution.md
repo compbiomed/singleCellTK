@@ -23,6 +23,9 @@ a shared instance).
    Sites where the string comes from an axis label, dimension name, or assay
    name: `.ggScatter()` (`R/ggPlotting.R`), `plotPCA()`, `plotUMAP()`,
    `plotTSNE()`, and the regression/violin plots in `R/plotDEAnalysis.R`.
+   Also `.ggDensity()`, which passed the plotted *values* to `aes_string()`:
+   a single text value (one cell per sample) was parsed and run when the
+   plot was drawn; it now maps the data frame column.
    `.data[[x]]` is a pure column lookup and never parses `x`. `aes_string`
    with a *literal constant* (e.g. `"color"`) is not a vulnerability and is
    left for a separate deprecation cleanup.
