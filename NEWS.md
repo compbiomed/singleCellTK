@@ -28,6 +28,9 @@ Changes in Version 2.25.3 (2026-12-28)
   `allowLocalFileAccess` argument to `singleCellTK()` (default `TRUE`,
   preserving current behaviour) gates the server-side directory browser so
   a shared deployment can turn off browsing of the host filesystem.
+  Deployments that run the app folder directly, such as Shiny Server, can
+  set the environment variable `SCTK_ALLOW_LOCAL_FILE_ACCESS=false`
+  instead. The browser is off if either setting turns it off.
 
 Changes in Version 2.25.2 (2026-12-17)
 ================================================================================

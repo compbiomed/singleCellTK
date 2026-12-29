@@ -100,3 +100,37 @@ test_that("A crafted covariate name does not execute code in ComBat-Seq", {
   outAssays <- SummarizedExperiment::assayNames(sceBatches)
   testthat::expect_true("injCB" %in% outAssays)
 })
+
+test_that("Local file access is off when the option or the variable says so", {
+  allow <- singleCellTK:::.sctkAllowLocalFileAccess
+  # Defaults: option unset (TRUE) and variable unset.
+  testthat::expect_true(allow(option = TRUE, envValue = ""))
+  for (v in c("true", "TRUE", "1", "yes", " on ")) {
+    testthat::expect_true(allow(option = TRUE, envValue = v))
+  }
+  for (v in c("false", "FALSE", "0", "no", "off")) {
+    testthat::expect_false(allow(option = TRUE, envValue = v))
+  }
+  # A value it does not recognise turns access off rather than on.
+  testthat::expect_false(allow(option = TRUE, envValue = "disabled"))
+  # singleCellTK(allowLocalFileAccess = FALSE) wins over the variable.
+  testthat::expect_false(allow(option = FALSE, envValue = "true"))
+  testthat::expect_false(allow(option = FALSE, envValue = ""))
+  testthat::expect_false(allow(option = NULL, envValue = ""))
+})
+
+test_that("Local file access reads the environment variable by default", {
+  old <- Sys.getenv("SCTK_ALLOW_LOCAL_FILE_ACCESS", unset = NA)
+  on.exit({
+    if (is.na(old)) {
+      Sys.unsetenv("SCTK_ALLOW_LOCAL_FILE_ACCESS")
+    } else {
+      Sys.setenv(SCTK_ALLOW_LOCAL_FILE_ACCESS = old)
+    }
+  }, add = TRUE)
+
+  Sys.setenv(SCTK_ALLOW_LOCAL_FILE_ACCESS = "false")
+  testthat::expect_false(singleCellTK:::.sctkAllowLocalFileAccess(TRUE))
+  Sys.unsetenv("SCTK_ALLOW_LOCAL_FILE_ACCESS")
+  testthat::expect_true(singleCellTK:::.sctkAllowLocalFileAccess(TRUE))
+})
