@@ -1,3 +1,20 @@
+Changes in Version 2.25.4 (2026-12-29)
+================================================================================
+* Fixed filters in the Shiny app that gave wrong results. Filter a dataset
+  again if you used one of these on the QC & Filtering tab:
+    * With several feature filters on the same assay, only the last one was
+      applied. Features now have to pass all of them (#820).
+    * A numeric cell filter added after a categorical one was compared with
+      the categories of the earlier filter, which could remove every cell.
+    * Adding a filter again on the same annotation or assay showed no
+      threshold boxes and silently used the earlier threshold (#615).
+    * A cell filter with neither "Greater than" nor "Less than" ticked was
+      listed as a filter but not applied. The app now asks for a threshold.
+* "Clear Filters" for feature filters now works; before, it did nothing.
+* In the filters on result tables (Find Marker, differential expression and
+  similar), only one operator can be chosen for a column. Choosing two ended
+  the session (#816).
+
 Changes in Version 2.25.3 (2026-12-28)
 ================================================================================
 * Further security fixes for the Shiny app, continuing the work in 2.25.1.

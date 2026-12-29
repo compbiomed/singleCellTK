@@ -301,3 +301,156 @@ test_that("filterSCE applies feature filters", {
   expect_equal(rownames(res), rownames(cellsSCE)[keep])
   expect_true("counts_filter" %in% colnames(rowData(res)))
 })
+
+test_that("filterSCE applies every feature filter on the same assay", {
+  countsMat <- as.matrix(assay(cellsSCE, "counts"))
+  strict <- rowSums(countsMat > 0) > 8
+  lenient <- rowSums(countsMat > 5) > 1
+  both <- strict & lenient
+  # each filter must remove features that the other one keeps
+  expect_true(sum(both) > 0 && sum(both) < min(sum(strict), sum(lenient)))
+  thresholds <- list(c(0, 8), c(5, 1))
+  for (order in list(1:2, 2:1)) {
+    params <- .filterParams()
+    for (i in order) {
+      shinyEnv$addToRowFilterParams("counts", thresholds[[i]][1],
+                                    thresholds[[i]][2], paste0("r", i),
+                                    params)
+    }
+    res <- shiny::isolate(shinyEnv$filterSCE(cellsSCE, NULL, params))
+    expect_equal(rownames(res), rownames(cellsSCE)[both])
+    expect_true(all(rowData(res)$counts_filter))
+  }
+})
+
+test_that("filterSCE applies feature filters on different assays", {
+  twoSCE <- cellsSCE
+  assay(twoSCE, "doubled") <- assay(twoSCE, "counts") * 2
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams("counts", 0, 8, "r0", params)
+  shinyEnv$addToRowFilterParams("doubled", 10, 1, "r1", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(twoSCE, NULL, params))
+  keep <- rowSums(assay(twoSCE, "counts") > 0) > 8 &
+    rowSums(assay(twoSCE, "doubled") > 10) > 1
+  expect_equal(rownames(res), rownames(twoSCE)[keep])
+})
+
+test_that("filterSCE ignores the result of an earlier feature filter", {
+  earlierSCE <- cellsSCE
+  rowData(earlierSCE)$counts_filter <- FALSE
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams("counts", 0, 8, "r0", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(earlierSCE, NULL, params))
+  keep <- rowSums(assay(cellsSCE, "counts") > 0) > 8
+  expect_equal(rownames(res), rownames(cellsSCE)[keep])
+})
+
+# Choices as the cell filter dialog sends them. An input keeps its last value
+# after the dialog closes, so a test can pass left-over values too.
+.readChoices <- function(x, convertToCat = NULL, criteria = NULL,
+                         useGT = FALSE, criteriaGT = 0, useLT = FALSE,
+                         criteriaLT = 0) {
+  shinyEnv$.readColFilterChoices(x, convertToCat, criteria, useGT,
+                                 criteriaGT, useLT, criteriaLT)
+}
+
+test_that("a numeric cell filter ignores values left from another column", {
+  choices <- .readChoices(1:50 / 10, convertToCat = TRUE, criteria = "x",
+                          useLT = TRUE, criteriaLT = 2)
+  expect_false(choices$categorical)
+  expect_null(choices$criteria)
+  expect_null(choices$criteriaGT)
+  expect_equal(choices$criteriaLT, 2)
+})
+
+test_that("a categorical cell filter ignores left-over thresholds", {
+  choices <- .readChoices(c("x", "y"), criteria = "x", useGT = TRUE,
+                          criteriaGT = 2)
+  expect_true(choices$categorical)
+  expect_equal(choices$criteria, "x")
+  expect_null(choices$criteriaGT)
+})
+
+test_that("a numeric column with few values can be filtered as categories", {
+  choices <- .readChoices(c(1, 2, 1), convertToCat = TRUE, criteria = "1")
+  expect_true(choices$categorical)
+  expect_equal(choices$criteria, "1")
+  choices <- .readChoices(c(1, 2, 1), convertToCat = FALSE, criteria = "1",
+                          useGT = TRUE, criteriaGT = 1)
+  expect_false(choices$categorical)
+  expect_equal(choices$criteriaGT, 1)
+})
+
+test_that("an incomplete cell filter is refused with a message", {
+  scores <- 1:50 / 10
+  expect_match(.readChoices(scores)$error, "Greater than")
+  expect_match(.readChoices(scores, useLT = TRUE, criteriaLT = NA)$error,
+               "number")
+  expect_match(.readChoices(scores, useGT = TRUE, criteriaGT = NULL)$error,
+               "number")
+  expect_match(.readChoices(scores, useGT = TRUE, criteriaGT = 3,
+                            useLT = TRUE, criteriaLT = 2)$error,
+               "valid range")
+  expect_match(.readChoices(c("x", "y"))$error, "at least one value")
+  expect_null(.readChoices(scores, useGT = TRUE, criteriaGT = 1,
+                           useLT = TRUE, criteriaLT = 2)$error)
+})
+
+# The table module calls functions of the packages that the app attaches.
+.moduleEnv <- function() {
+  appPackages <- c("shiny", "shinyjs", "shinyWidgets", "shinycssloaders")
+  for (package in appPackages) {
+    skip_if_not_installed(package)
+  }
+  env <- new.env(parent = asNamespace("singleCellTK"))
+  for (package in appPackages) {
+    exported <- getNamespaceExports(package)
+    list2env(mget(exported, envir = asNamespace(package), inherits = TRUE),
+             envir = env)
+  }
+  shinyDir <- system.file("shiny", package = "singleCellTK")
+  sys.source(file.path(shinyDir, "module_filterTable.R"), envir = env)
+  env
+}
+
+.testFilterTable <- function(expr) {
+  env <- .moduleEnv()
+  server <- function(id) {
+    shiny::moduleServer(id, function(input, output, session) {
+      env$filterTableServer(input, output, session, dataframe = markerTable)
+    })
+  }
+  suppressMessages(shiny::testServer(server, {{ expr }}))
+}
+
+test_that("the table filter uses one operator when two are sent", {
+  .testFilterTable({
+    session$setInputs(seuratFindMarkerSelectFilter = "FDR",
+                      option_FDR = c("<", "range"),
+                      inputFirst_FDR = 0.05, inputSecond_FDR = 1)
+    session$setInputs(seuratFindMarkerFilterRun = 1)
+    expect_equal(session$returned$data$Gene, c("a", "c"))
+    expect_equal(session$returned$parameters$operators[[3]], "<")
+  })
+})
+
+test_that("the table filter applies a range", {
+  .testFilterTable({
+    session$setInputs(seuratFindMarkerSelectFilter = "FDR",
+                      option_FDR = "range",
+                      inputFirst_FDR = 0.03, inputSecond_FDR = 0.3)
+    session$setInputs(seuratFindMarkerFilterRun = 1)
+    expect_equal(session$returned$data$Gene, c("b", "c"))
+  })
+})
+
+test_that("operator buttons allow one choice and start with none", {
+  .testFilterTable({
+    for (outputName in c("filterOutput1", "filterOutput2")) {
+      html <- as.character(output[[outputName]]$html)
+      expect_match(html, 'type="radio"', fixed = TRUE)
+      expect_no_match(html, 'type="checkbox"', fixed = TRUE)
+      expect_no_match(html, "checked", fixed = TRUE)
+    }
+  })
+})
