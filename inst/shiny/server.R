@@ -459,8 +459,15 @@ shinyServer(function(input, output, session) {
     shinyDirChoose(input, "bDirectory", roots = roots)
     shinyDirChoose(input, "sDirectory", roots = roots)
     shinyDirChoose(input, 'directory', roots = roots)
+  } else {
+    # No directory can be chosen, so the import handlers' OK buttons show
+    # their "no directory selected" message instead of using the app's
+    # working directory.
+    dirPaths$bDirectory <- character(0)
+    dirPaths$sDirectory <- character(0)
+    dirPaths$directory <- character(0)
   }
-  
+
   output$bDirectoryPath <- renderText({
     dirPaths$bDirectory
   })

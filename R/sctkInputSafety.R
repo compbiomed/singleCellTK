@@ -96,8 +96,9 @@
 
 # Python source for .sctkLoadNpyStrings(). An object-dtype .npy file stores
 # a pickle, and numpy.load(allow_pickle = TRUE) would run any code a crafted
-# pickle names. This unpickler allows only the three numpy names that a
-# pickled object array needs, and the result must be an array of strings.
+# pickle names. This unpickler allows only the numpy names that a pickled
+# object array of strings needs (scalar() rebuilds numpy string items), and
+# the result must be an array of strings. A bytes array is decoded.
 .sctkNpyLoaderPy <- paste(
   "def load_strings(path):",
   "    import pickle",
@@ -105,6 +106,8 @@
   "    from numpy.lib import format as npformat",
   "    allowed = {('numpy.core.multiarray', '_reconstruct'),",
   "               ('numpy._core.multiarray', '_reconstruct'),",
+  "               ('numpy.core.multiarray', 'scalar'),",
+  "               ('numpy._core.multiarray', 'scalar'),",
   "               ('numpy', 'ndarray'), ('numpy', 'dtype')}",
   "    class SafeUnpickler(pickle.Unpickler):",
   "        def find_class(self, module, name):",
@@ -132,7 +135,8 @@
   "        if not all(isinstance(v, str) for v in values):",
   "            raise ValueError('the .npy object array is not all strings')",
   "        return values",
-  "    return [str(v) for v in values]",
+  "    return [v.decode('utf-8') if isinstance(v, bytes) else str(v)",
+  "            for v in values]",
   sep = "\n"
 )
 

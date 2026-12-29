@@ -62,8 +62,9 @@ a shared instance).
    its index files as object arrays (the shipped example is `'|O'`), so
    `allow_pickle = FALSE` cannot read them. New internal
    `.sctkLoadNpyStrings()` reads them with a restricted unpickler that
-   allows only numpy's `_reconstruct`, `ndarray` and `dtype`, and requires
-   an array of strings. Tested on the shipped example (numpy 2.6); the full
+   allows only numpy's `_reconstruct`, `scalar`, `ndarray` and `dtype`
+   (`scalar` rebuilds numpy string items), and requires an array of
+   strings; a bytes array is decoded, as a full load would give. Tested on the shipped example (numpy 2.6); the full
    `importOptimus()` run needs scipy, which this dev env lacks.
 
 ### inst/shiny
@@ -74,7 +75,10 @@ a shared instance).
    in R/ so it is tested) splits each segment on `/` and `\`, rejects any
    `..` part and any unknown root, and refuses outright when the browser is
    turned off; used at the three sites in `server.R`, whose observers also
-   skip work when the browser is off.
+   skip work when the browser is off. With the browser off, the three
+   directory paths start empty, so the import OK buttons show their
+   "no directory selected" message instead of using the app's working
+   directory.
 
 6. **`allowLocalFileAccess` switch (defense-in-depth, default `TRUE`).**
    New `singleCellTK(allowLocalFileAccess = TRUE)` argument, passed as a
@@ -97,7 +101,8 @@ in every form tried, unknown roots, and any selection when the browser is
 off; `.sctkSafeTerms()` must keep non-syntactic `DataFrame` names. The
 A covariate's name must not change DE results (ANOVA, limma); the
 restricted `.npy` loader must match a full load of the shipped Optimus
-files and refuse a crafted file. The ZINBWaVE, plot and import fixes were checked by
+files, of an object array of numpy string items and of a bytes array, and
+refuse a crafted file. The ZINBWaVE, plot and import fixes were checked by
 running proofs of concept against the unfixed and fixed trees.
 
 ## Checks / release

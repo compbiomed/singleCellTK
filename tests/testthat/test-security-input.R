@@ -188,6 +188,35 @@ test_that("Optimus index files load without unrestricted unpickling", {
   }
 })
 
+test_that("Other harmless string .npy layouts load as before", {
+  testthat::skip_if_not(reticulate::py_module_available("numpy"),
+                        "numpy not available")
+  numpy <- reticulate::import("numpy")
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  # An object array of numpy string scalars pickles each item through
+  # numpy's scalar(); a fixed-width bytes array needs no pickle at all.
+  writer <- paste(
+    "def write(dir):",
+    "    import os",
+    "    import numpy as np",
+    "    u = np.array(['AAAC', 'GGGT'])",
+    "    np.save(os.path.join(dir, 'scalars.npy'),",
+    "            np.array([x for x in u], dtype=object), allow_pickle=True)",
+    "    np.save(os.path.join(dir, 'bytes.npy'),",
+    "            np.array([b'ENSG01', b'ENSG02']))",
+    sep = "\n"
+  )
+  py <- reticulate::py_run_string(writer, local = TRUE)
+  py[["write"]](dir)
+  for (f in c("scalars.npy", "bytes.npy")) {
+    path <- file.path(dir, f)
+    ref <- as.character(as.vector(numpy$load(path, allow_pickle = TRUE)))
+    testthat::expect_identical(singleCellTK:::.sctkLoadNpyStrings(path), ref)
+  }
+})
+
 test_that("A crafted .npy file is refused, not run", {
   testthat::skip_if_not(reticulate::py_module_available("numpy"),
                         "numpy not available")
