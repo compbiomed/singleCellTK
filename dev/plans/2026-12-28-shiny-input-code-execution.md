@@ -36,10 +36,14 @@ a shared instance).
    term (`R/runBatchCorrection.R`), and in `runDESeq2`/`runLimmaDE`/
    `runANOVA`/`runMAST` (`R/runDEAnalysis.R`). The DESeq2 reduced-model
    string shape is preserved exactly (safe tokens only) so results do not
-   change.
+   change. `runComBatSeq()` builds its annotation table with
+   `check.names = FALSE`, so non-syntactic names are found (before, they
+   were rewritten and the call failed).
 
-3. **`data.table::fread(path)` → `fread(file = path)`** in the CellRanger,
-   SEQC, and Optimus importers, and conditionally in `readSingleCellMatrix()`.
+3. **`data.table::fread(path)` → `fread(file = path)`** in the CellRanger
+   (and so BUStools), SEQC, and Optimus importers, the count-matrix input of
+   the command-line QC pipeline (`qcInputProcess()` in `R/sctkQCUtils.R`),
+   and conditionally in `readSingleCellMatrix()`.
    Passing a path positionally lets `fread` run a missing path that contains
    a space as a shell command; `file=` disables that heuristic.
 
@@ -57,20 +61,28 @@ a shared instance).
 
 6. **`allowLocalFileAccess` switch (defense-in-depth, default `TRUE`).**
    New `singleCellTK(allowLocalFileAccess = TRUE)` argument, passed as a
-   shiny option. When `FALSE`, the server-directory browser and the
-   arbitrary-RDS/serialized-object importers refuse, for shared/public
-   deployments. Default preserves current behavior.
+   shiny option, and the `SCTK_ALLOW_LOCAL_FILE_ACCESS` environment
+   variable for deployments that run the app folder directly (Shiny
+   Server). The server-directory browser is off if either turns it off; an
+   unrecognised variable value turns it off. Decided by the internal helper
+   `.sctkAllowLocalFileAccess()`. Default preserves current behavior.
+   The RDS upload handler is deliberately not gated: it is an upload, not
+   server-file access, and plain `readRDS()` does not run code on load.
 
 ## Tests
 
-`tests/testthat/test-security-input.R`: each asserts a crafted input does
-**not** execute (writes a marker file that must be absent afterwards) and
-that legitimate input still produces the expected result. Written to fail
-on the current code.
+`tests/testthat/test-security-input.R`: crafted covariate names (Limma DE,
+ComBat-Seq) must not execute (the payload would set an R option, which must
+stay unset) and the analysis must still complete; `.sctkSafeTerms()` must
+give the same design matrix as a benign column; `.sctkAllowLocalFileAccess()`
+must honour both settings. The plot and import fixes were checked by
+running proofs of concept against the unfixed and fixed trees.
 
 ## Checks / release
 
-- Version bump 2.25.2 → 2.25.3.
-- NEWS entry under the new version.
+- Version bump 2.25.2 → 2.25.3 (devel) and 2.24.1 → 2.24.2 (release port
+  of the same commits to `RELEASE_3_24`, branch
+  `fix/shiny-input-code-execution-3.24`).
+- NEWS entry under the new version on each branch.
 - `make docs` after editing `R/singleCellTK.R` roxygen.
 - Hand off before any push; push path is the advisory fork, not `devel`.
