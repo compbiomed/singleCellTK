@@ -345,6 +345,13 @@ test_that("filterSCE ignores the result of an earlier feature filter", {
   expect_equal(rownames(res), rownames(cellsSCE)[keep])
 })
 
+test_that("a feature filter label shows its thresholds as entered", {
+  expect_equal(shinyEnv$.rowFilterLabel(0.5, 10),
+               "> 0.5 counts in > 10 cells")
+  expect_equal(shinyEnv$.rowFilterLabel(100000, 0),
+               "> 100000 counts in > 0 cells")
+})
+
 # Choices as the cell filter dialog sends them. An input keeps its last value
 # after the dialog closes, so a test can pass left-over values too.
 .readChoices <- function(x, convertToCat = NULL, criteria = NULL,
@@ -444,13 +451,27 @@ test_that("the table filter applies a range", {
   })
 })
 
-test_that("operator buttons allow one choice and start with none", {
+test_that("the table filter ignores a column set back to none", {
+  .testFilterTable({
+    session$setInputs(seuratFindMarkerSelectFilter = "FDR",
+                      option_Gene = "none", inputFirst_Gene = "a",
+                      option_Log2_FC = "none", inputFirst_Log2_FC = 0,
+                      option_FDR = "<", inputFirst_FDR = 0.05)
+    session$setInputs(seuratFindMarkerFilterRun = 1)
+    expect_equal(session$returned$data$Gene, c("a", "c"))
+    expect_equal(unlist(session$returned$parameters$operators),
+                 c("NULL", "NULL", "<"))
+  })
+})
+
+test_that("operator buttons allow one choice and start on none", {
   .testFilterTable({
     for (outputName in c("filterOutput1", "filterOutput2")) {
       html <- as.character(output[[outputName]]$html)
       expect_match(html, 'type="radio"', fixed = TRUE)
       expect_no_match(html, 'type="checkbox"', fixed = TRUE)
-      expect_no_match(html, "checked", fixed = TRUE)
+      expect_match(html, 'value="none" checked', fixed = TRUE)
+      expect_length(gregexpr(" checked=", html, fixed = TRUE)[[1]], 1)
     }
   })
 })

@@ -416,6 +416,13 @@ findOverlapping <- function(arr1, arr2) {
   is.numeric(value) && length(value) == 1 && !is.na(value)
 }
 
+# Text shown for a feature filter in the list of filters. Thresholds may be
+# fractions, for example on a normalized assay.
+.rowFilterLabel <- function(minCounts, minCells) {
+  asText <- function(value) format(value, scientific = FALSE, digits = 15)
+  paste(">", asText(minCounts), "counts in >", asText(minCells), "cells")
+}
+
 # Turns the choices in the "Add a Filter" dialog for cells into a filter.
 # Shiny keeps the last value of an input after it is removed from the page, so
 # the column itself decides which choices count. Returns a list with either

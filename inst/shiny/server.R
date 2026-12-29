@@ -2422,7 +2422,7 @@ shinyServer(function(input, output, session) {
     } else {
       id <- paste0("rowFilteringParam", rowFilteringParams$id_count)
       # new row in parameters table
-      threshStr <- sprintf("> %i counts in > %i cells", input$filterThreshX, input$filterThreshY)
+      threshStr <- .rowFilterLabel(input$filterThreshX, input$filterThreshY)
       
       addToRowFilterParams(input$filterAssaySelect, input$filterThreshX, input$filterThreshY, id, rowFilteringParams)
       make3ColTableRow("#newRowFilteringParams", id, input$filterAssaySelect, threshStr)
