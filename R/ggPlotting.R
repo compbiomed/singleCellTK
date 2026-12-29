@@ -177,11 +177,12 @@
       dataframe$shape <- factor(SingleCellExperiment::colData(inSCESub)[[shape]])
     }
     dataframe$Sample <- colnames(inSCESub)
-    g <- ggplot2::ggplot(dataframe, ggplot2::aes_string(xdim, ydim,
-                                                        label = "Sample")) +
+    g <- ggplot2::ggplot(dataframe,
+                         ggplot2::aes(x = .data[[xdim]], y = .data[[ydim]],
+                                      label = .data[["Sample"]])) +
       ggplot2::geom_point(size = dotSize, alpha = transparency)
     if (!is.null(colorBySub)) {
-      g <- g + ggplot2::aes_string(color = "color")
+      g <- g + ggplot2::aes(colour = .data[["color"]])
     }
     if (inherits(colorBySub, "numeric")){
       g <- g + ggplot2::scale_color_gradient2(
@@ -198,7 +199,7 @@
       }
     }
     if (!is.null(shape)) {
-      g <- g + ggplot2::aes_string(shape = "shape") +
+      g <- g + ggplot2::aes(shape = .data[["shape"]]) +
         ggplot2::labs(shape = shape)
     }
     if (defaultTheme == TRUE) {
@@ -262,13 +263,13 @@
       colnames(centroid)[seq_len(2)] <- c(xdim, ydim)
       g <- g + ggplot2::geom_point(
         data = centroid,
-        mapping = ggplot2::aes_string(x = xdim, y = ydim),
+        mapping = ggplot2::aes(x = .data[[xdim]], y = .data[[ydim]]),
         size = 0,
         alpha = 0
       ) +
         ggrepel::geom_text_repel(
           data = centroid,
-          mapping = ggplot2::aes_string(label = "color"),
+          mapping = ggplot2::aes(label = .data[["color"]]),
           show.legend = FALSE,
           color = "black",
           size = clusterLabelSize
@@ -1764,7 +1765,9 @@ plotSCEViolin <- function(inSCE,
   groupBy <- factor(groupBy, levels = unique(groupBy))
   df <- data.frame(x = groupBy, y = value)
 
-  p <- ggplot2::ggplot(df, ggplot2::aes_string(x = value)) +
+  # Map the column, not the values: aes_string() would parse a single text
+  # value as R code.
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[["y"]])) +
     ggplot2::geom_density() +
     ggplot2::facet_grid(. ~ x)
 

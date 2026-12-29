@@ -255,9 +255,9 @@ plotTSCANResults <- function(inSCE, useReducedDim = "UMAP") {
                            text_by = "TSCAN_clusters", text_colour = "black") +
         suppressMessages(ggplot2::scale_colour_viridis_c(name = "Pseudotime")) +
         ggplot2::geom_path(data = line.data,
-                           ggplot2::aes_string(x = names(line.data)[2],
-                                               y = names(line.data)[3],
-                                               group = 'edge'))
+                           ggplot2::aes(x = .data[[names(line.data)[2]]],
+                                        y = .data[[names(line.data)[3]]],
+                                        group = .data[["edge"]]))
 }
 
 ###################################################
@@ -666,9 +666,10 @@ plotTSCANClusterPseudo <- function(inSCE, useCluster, useReducedDim = "UMAP",
                                                 text_by = "TSCAN_clusters",
                                                 text_colour = "black") +
             ggplot2::geom_line(data = line.data.sub,
-                               ggplot2::aes_string(x = colnames(line.data.sub)[2],
-                                                   y = colnames(line.data.sub)[3],
-                                                   group = "edge"))
+                               ggplot2::aes(
+                                 x = .data[[colnames(line.data.sub)[2]]],
+                                 y = .data[[colnames(line.data.sub)[3]]],
+                                 group = .data[["edge"]]))
     }
     if (combinePlot == "all") {
         plotList <- cowplot::plot_grid(plotlist = plotList)
@@ -820,9 +821,10 @@ plotTSCANDimReduceFeatures <- function(
                                       reducedDimName = useReducedDim,
                                       title = f) +
             ggplot2::geom_line(data = line.data,
-                               ggplot2::aes_string(x = colnames(line.data)[2],
-                                                   y = colnames(line.data)[3],
-                                                   group = "edge"),
+                               ggplot2::aes(
+                                 x = .data[[colnames(line.data)[2]]],
+                                 y = .data[[colnames(line.data)[3]]],
+                                 group = .data[["edge"]]),
                                inherit.aes = FALSE)
         # Text labeling code credit: scater
         reddim <- as.data.frame(SingleCellExperiment::reducedDim(inSCE,

@@ -44,15 +44,16 @@ plotTSNE <- function(inSCE, colorBy = NULL, shape = NULL,
     tsneDf$shape <- factor(SingleCellExperiment::colData(inSCE)[, shape])
   }
   tsneDf$Sample <- colnames(inSCE)
-  g <- ggplot2::ggplot(tsneDf, ggplot2::aes_string(xdim, ydim,
-                                                   label = "Sample")) +
+  g <- ggplot2::ggplot(tsneDf,
+                       ggplot2::aes(x = .data[[xdim]], y = .data[[ydim]],
+                                    label = .data[["Sample"]])) +
     ggplot2::geom_point()
   if (!is.null(colorBy)){
-    g <- g + ggplot2::aes_string(color = "color") +
+    g <- g + ggplot2::aes(colour = .data[["color"]]) +
       ggplot2::labs(color = colorBy)
   }
   if (!is.null(shape)){
-    g <- g + ggplot2::aes_string(shape = "shape") +
+    g <- g + ggplot2::aes(shape = .data[["shape"]]) +
       ggplot2::labs(shape = shape)
   }
   return(g)
