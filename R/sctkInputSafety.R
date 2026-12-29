@@ -41,3 +41,27 @@
   colnames(data)[idx] <- safe
   list(data = data, terms = safe)
 }
+
+#' Decide whether the Shiny app may browse the server's filesystem
+#'
+#' @param option The \code{allowLocalFileAccess} Shiny option, set by
+#'   \code{singleCellTK()}. Read from Shiny when missing.
+#' @param envValue The value of the \code{SCTK_ALLOW_LOCAL_FILE_ACCESS}
+#'   environment variable. Read from the environment when missing.
+#' @return \code{TRUE} if the server-side directory browser may be used.
+#'   Access is off if either setting turns it off. The variable is for
+#'   deployments that run the app folder directly (such as Shiny Server)
+#'   and so never call \code{singleCellTK()}. A value it does not recognise
+#'   turns access off.
+#' @noRd
+.sctkAllowLocalFileAccess <- function(option, envValue) {
+  if (missing(option)) {
+    option <- shiny::getShinyOption("allowLocalFileAccess", default = TRUE)
+  }
+  if (missing(envValue)) {
+    envValue <- Sys.getenv("SCTK_ALLOW_LOCAL_FILE_ACCESS", unset = "")
+  }
+  envValue <- tolower(trimws(envValue))
+  envAllows <- envValue %in% c("", "true", "t", "1", "yes", "on")
+  isTRUE(option) && envAllows
+}

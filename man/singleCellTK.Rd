@@ -20,13 +20,15 @@ default is TRUE.}
 \item{theme}{The bootswatch theme to use for the singleCellTK UI. The default
 is 'flatly'.}
 
-\item{allowLocalFileAccess}{Logical scalar. Whether the app may read files
-from the server it runs on: the server-side directory browser used to import
-preprocessing output, and the import of serialized objects (\code{.rds})
-uploaded by the user. Keep the default \code{TRUE} for the usual single-user
-or local use. Set to \code{FALSE} for a shared or public deployment, where
-an anonymous visitor should not be able to browse the server's filesystem or
-have the server load arbitrary serialized objects.}
+\item{allowLocalFileAccess}{Logical scalar. Whether the app offers the
+server-side directory browser, used to import preprocessing output from
+folders on the machine the app runs on. Keep the default \code{TRUE} for
+the usual single-user or local use. Set to \code{FALSE} for a shared or
+public deployment, so that visitors cannot browse the server's files.
+Deployments that run the app folder directly (such as Shiny Server) and
+never call \code{singleCellTK()} can instead set the environment variable
+\code{SCTK_ALLOW_LOCAL_FILE_ACCESS=false}. The browser is off if either
+setting turns it off.}
 }
 \value{
 The shiny app will open

@@ -450,11 +450,11 @@ shinyServer(function(input, output, session) {
   allImportEntries <- reactiveValues(samples=list(), id_count=0)
   
   # Only expose the server-side directory browser when local file access is
-  # allowed (see singleCellTK(allowLocalFileAccess=)). When it is off, the
+  # allowed (see singleCellTK(allowLocalFileAccess=) and the
+  # SCTK_ALLOW_LOCAL_FILE_ACCESS environment variable). When it is off, the
   # directory buttons do nothing, so an anonymous visitor cannot browse the
   # server's filesystem.
-  allowLocalFileAccess <- isTRUE(getShinyOption("allowLocalFileAccess",
-                                                default = TRUE))
+  allowLocalFileAccess <- singleCellTK:::.sctkAllowLocalFileAccess()
   if (allowLocalFileAccess) {
     shinyDirChoose(input, "bDirectory", roots = roots)
     shinyDirChoose(input, "sDirectory", roots = roots)
