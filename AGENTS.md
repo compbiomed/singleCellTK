@@ -104,10 +104,9 @@ No classes of its own. Everything is built on `SingleCellExperiment`:
 
 ## Overrides
 
-- **Shiny app:** whether agents may change `inst/shiny/` is undecided
-  (see `dev/ROADMAP.md`). Until the maintainer decides, propose app changes
-  in the plan rather than making them. Reason: the app has almost no test
-  coverage, so unreviewed changes there are hard to catch.
+None. Agents may change `inst/shiny/` (maintainer decision, 2026-12-29),
+following the shared Shiny rules. The app has almost no test coverage, so
+every change there needs a test, or a note in the hand-off saying why not.
 
 ## Package notes
 
