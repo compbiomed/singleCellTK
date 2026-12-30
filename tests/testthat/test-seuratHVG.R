@@ -94,3 +94,17 @@ test_that("the Seurat tab lists the top variable genes", {
   # Nothing to list before variable genes have been selected
   expect_length(.seuratGetVariableFeatures(sce, 10), 0)
 })
+
+test_that("the Shiny app uses raw counts for vst only", {
+  shinyEnv <- new.env(parent = asNamespace("singleCellTK"))
+  sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
+             envir = shinyEnv)
+  expect_equal(shinyEnv$.seuratHVGAssay("vst", "counts"), "counts")
+  for (method in c("vst", names(dispersionMethods))) {
+    useAssay <- shinyEnv$.seuratHVGAssay(method, "counts")
+    res <- .findHVG(sce, useAssay, method)
+    skip_if(packageVersion("SeuratObject") < "5.0")
+    expect_setequal(gsub("_", "-", rownames(res)[rowData(res)$hvf]),
+                    .seuratReference(method)$genes)
+  }
+})
