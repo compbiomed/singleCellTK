@@ -85,6 +85,25 @@ test_that("dispersion methods reject an assay that is not log-normalized", {
   }
 })
 
+test_that("getTopHVG returns only genes when fewer qualify than requested", {
+  # mean.var.plot selects by cutoffs, so it can find fewer than hvgNumber
+  res <- .findHVG(sce, "seuratNormData", "mean.var.plot")
+  nSelected <- sum(rowData(res)$hvf)
+  expect_lt(nSelected, 50)
+  ranked <- getTopHVG(res, "mean.var.plot", hvgNumber = 50,
+                      useFeatureSubset = NULL)
+  expect_false(anyNA(ranked))
+  expect_length(ranked, nSelected)
+  expect_equal(metadata(res)$sctk$featureSubsets$hvf$number, nSelected)
+  # Genes without a scaled dispersion don't take up places in the ranking
+  expect_equal(getTopHVG(res, "mean.var.plot", hvgNumber = nSelected - 1,
+                         useFeatureSubset = NULL),
+               head(ranked, nSelected - 1))
+  stored <- getTopHVG(res, "mean.var.plot", hvgNumber = 500,
+                      useFeatureSubset = "hvf")
+  expect_setequal(stored, ranked)
+})
+
 test_that("the Seurat tab lists the top variable genes", {
   res <- .findHVG(sce, "counts", "vst")
   top <- head(getSeuratVariableFeatures(res), 10)
