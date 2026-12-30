@@ -1,14 +1,9 @@
-# Helper functions to get Seurat object or package version numbers
+# Helper function to get the Seurat object version number
 .getSeuratObjectMajorVersion <- function(seuratObject){
     if(!methods::is(seuratObject, "Seurat")) {
         stop("The object was not a 'Seurat' object but was of class: ", class(seuratObject))
     }
     v <- slot(seuratObject, "version")$major
-    return(v)
-}
-
-.getSeuratPackageVersion <- function(){
-    v <- packageVersion(pkg = "SeuratObject")$major
     return(v)
 }
 
@@ -237,15 +232,16 @@ runSeuratScaleData <- function(inSCE,
   if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
     return(invisible(NULL))
   }
-  mat <- assay(inSCE, useAssay)
+  mat <- .convertToMatrix(assay(inSCE, useAssay))
   # '!=' keeps sparse matrices sparse
   isWhole <- !any(mat != round(mat), na.rm = TRUE)
   overflows <- max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
   if (isWhole || overflows) {
     stop("'useAssay' must be a log-normalized assay for method '", method,
          "', but '", useAssay, "' looks like raw or unlogged counts. ",
-         "Run runSeuratNormalizeData() first and use its output assay, ",
-         "or use method 'vst' for raw counts.")
+         "Use the output of runSeuratNormalizeData() with ",
+         "normalizationMethod 'LogNormalize', or use method 'vst' for raw ",
+         "counts.")
   }
   invisible(NULL)
 }
@@ -316,6 +312,13 @@ runSeuratFindHVG <- function(inSCE,
                              altExp = FALSE,
                              verbose = TRUE) {
   method <- match.arg(method)
+  # Drop the results of an earlier run. convertSCEToSeurat() copies rowData, so
+  # they would come back below and replace the new results.
+  prefix <- paste0("seurat_variableFeatures_",
+                   switch(method, mean.var.plot = "mvp", method), "_")
+  isOld <- startsWith(colnames(rowData(inSCE)), prefix)
+  rowData(inSCE) <- rowData(inSCE)[, !isOld, drop = FALSE]
+
   if (method == "vst") {
     seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
   } else {
@@ -395,9 +398,6 @@ runSeuratFindHVG <- function(inSCE,
       )
   } else {
     metrics <- .getSeuratDispersionMetrics(seuratObject, method)
-    prefix <- switch(method,
-                     dispersion = "seurat_variableFeatures_dispersion_",
-                     mean.var.plot = "seurat_variableFeatures_mvp_")
     metricNames <- paste0(prefix, colnames(metrics))
     rowData(inSCE)[, metricNames] <- metrics
     if (seurat.version >= 5.0) {

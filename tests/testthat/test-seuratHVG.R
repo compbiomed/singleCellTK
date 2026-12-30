@@ -85,6 +85,43 @@ test_that("dispersion methods reject an assay that is not log-normalized", {
   }
 })
 
+test_that("running a method again replaces the results of the first run", {
+  # Reversing the genes gives an assay with different variable genes
+  other <- sce
+  for (name in c("counts", "seuratNormData")) {
+    reversed <- assay(sce, name)[rev(seq_len(nrow(sce))), ]
+    rownames(reversed) <- rownames(sce)
+    assay(other, paste0(name, "Reversed")) <- reversed
+  }
+  for (method in c("vst", names(dispersionMethods))) {
+    useAssay <- if (method == "vst") "counts" else "seuratNormData"
+    first <- .findHVG(other, useAssay, method)
+    fresh <- .findHVG(other, paste0(useAssay, "Reversed"), method)
+    again <- .findHVG(first, paste0(useAssay, "Reversed"), method)
+    stored <- metadata(fresh)$sctk$runFeatureSelection[[method]]$rowData
+    expect_false(identical(rowData(first)$hvf, rowData(fresh)$hvf))
+    expect_equal(rowData(again)[stored], rowData(fresh)[stored])
+    expect_equal(rowData(again)$hvf, rowData(fresh)$hvf)
+  }
+})
+
+test_that("dispersion methods accept a sparse DelayedArray assay", {
+  delayed <- sce
+  assay(delayed, "seuratNormData") <-
+    DelayedArray::DelayedArray(assay(sce, "seuratNormData"))
+  assay(delayed, "counts") <- DelayedArray::DelayedArray(counts(sce))
+  for (method in names(dispersionMethods)) {
+    res <- try(.findHVG(delayed, "seuratNormData", method), silent = TRUE)
+    expect_s4_class(res, "SingleCellExperiment")
+    if (is(res, "SingleCellExperiment")) {
+      expect_equal(rowData(res)$hvf,
+                   rowData(.findHVG(sce, "seuratNormData", method))$hvf)
+    }
+    expect_error(.findHVG(delayed, "counts", method),
+                 regexp = "log-normalized")
+  }
+})
+
 test_that("getTopHVG returns only genes when fewer qualify than requested", {
   # mean.var.plot selects by cutoffs, so it can find fewer than hvgNumber
   res <- .findHVG(sce, "seuratNormData", "mean.var.plot")
@@ -125,5 +162,71 @@ test_that("the Shiny app uses raw counts for vst only", {
     skip_if(packageVersion("SeuratObject") < "5.0")
     expect_setequal(gsub("_", "-", rownames(res)[rowData(res)$hvf]),
                     .seuratReference(method)$genes)
+  }
+})
+
+# Runs the code behind one button of the app. It is taken from server.R, since
+# the whole server needs every tab's inputs and packages to start. Functions
+# that only update the page or run Celda are replaced.
+.clickButton <- function(button, inputs) {
+  shinyDir <- system.file("shiny", package = "singleCellTK")
+  env <- new.env(parent = asNamespace("singleCellTK"))
+  sys.source(file.path(shinyDir, "helpers.R"), envir = env)
+  doNothing <- function(...) NULL
+  for (name in c("removeTab", "appendTab", "updateCollapse", "renderPlotly",
+                 "updateNumericInput", "recursiveSplitModule", "modsplit")) {
+    env[[name]] <- doNothing
+  }
+  env$selectFeatures <- celda::selectFeatures
+  env$withConsoleMsgRedirect <- function(expr, msg) expr
+  handler <- NULL
+  findHandler <- function(code) {
+    if (identical(code[[1]], quote(observeEvent)) &&
+          identical(code[[2]], call("$", quote(input), as.name(button)))) {
+      handler <<- code
+    }
+    for (part in Filter(is.call, as.list(code))) findHandler(part)
+  }
+  for (code in Filter(is.call, as.list(parse(file.path(shinyDir,
+                                                       "server.R"))))) {
+    findHandler(code)
+  }
+  result <- NULL
+  server <- function(input, output, session) {
+    start <- sce
+    metadata(start)$sctk$seuratUseAssay <- "counts"
+    vals <- shiny::reactiveValues(counts = start)
+    env$observeEvent <- shiny::observeEvent
+    env$req <- shiny::req
+    for (name in c("input", "output", "session", "vals")) {
+      env[[name]] <- get(name)
+    }
+    eval(handler, env)
+  }
+  suppressMessages(suppressWarnings(shiny::testServer(server, {
+    do.call(session$setInputs, inputs)
+    do.call(session$setInputs, stats::setNames(list(1), button))
+    result <<- vals$counts
+  })))
+  result
+}
+
+test_that("the Celda and Seurat tabs give the same genes as Seurat", {
+  skip_if(packageVersion("SeuratObject") < "5.0")
+  for (method in c("vst", names(dispersionMethods))) {
+    celdaTab <- .clickButton("celdamodsplit", list(
+      celdafeatureselect = "SeuratFindHVG", celdaassayselect = "counts",
+      celdaseurathvgmethod = method, celdafeaturenum = 50,
+      celdarowcountsmin = 1, celdacolcountsmin = 1,
+      celdaLinit = 3, celdaLmax = 5
+    ))
+    seuratTab <- .clickButton("find_hvg_button", list(
+      hvg_method = method, hvg_no_features = "50", hvg_no_features_view = 10
+    ))
+    genes <- .seuratReference(method)$genes
+    for (res in list(celdaTab, seuratTab)) {
+      hvg <- rownames(res)[rowData(res)$hvf]
+      expect_setequal(gsub("_", "-", hvg), genes)
+    }
   }
 })
