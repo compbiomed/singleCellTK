@@ -172,7 +172,7 @@ sce <- runSeuratNormalizeData(inSCE = sce, useAssay = "decontXcounts", normAssay
 
 **2. Highly Variable Genes** <br>
 Highly variable genes can be identified by first using the `runSeuratFindHVG()` function that computes that statistics against a selected HVG method in the rowData of input object. The genes can be identified by using the `getTopHVG()` function. The variable genes can be visualized using the `plotSeuratHVG()` method. <br> 
-Parameters for `runSeuratFindHVG()` include `useAssay` (specify the name of the assay to use), `method` (specify the method to use for variable genes computation, defaults to `"vst"`), `hvgNumber` (number of variable features to identify, defaults) and `createFeatureSubset` (define a name for the subset of selected top variable features). 
+Parameters for `runSeuratFindHVG()` include `useAssay` (specify the name of the assay to use: raw counts for `"vst"`, log-normalized data for `"mean.var.plot"` and `"dispersion"`), `method` (specify the method to use for variable genes computation, defaults to `"vst"`), `hvgNumber` (number of variable features to identify, defaults) and `createFeatureSubset` (define a name for the subset of selected top variable features). 
 
 ```{r "seurat_hvg", warning=FALSE, message=FALSE}
 sce <- runSeuratFindHVG(inSCE = sce, useAssay = "decontXcounts", method = "vst", hvgNumber = 2000, createFeatureSubset = "hvf")

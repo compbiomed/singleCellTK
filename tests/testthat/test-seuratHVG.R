@@ -1,0 +1,86 @@
+# Variable feature selection with Seurat: runSeuratFindHVG(), the list of
+# genes shown on the Seurat tab, and how the Shiny app picks the assay.
+context("Testing Seurat variable feature selection")
+
+data(scExample, package = "singleCellTK")
+sce <- subsetSCECols(sce, colData = "type != 'EmptyDroplet'")
+sce <- suppressMessages(runSeuratNormalizeData(sce, useAssay = "counts",
+                                               verbose = FALSE))
+
+.findHVG <- function(inSCE, useAssay, method) {
+  suppressMessages(suppressWarnings(
+    runSeuratFindHVG(inSCE, useAssay = useAssay, method = method,
+                     hvgNumber = 50, verbose = FALSE)
+  ))
+}
+
+# The same analysis run with Seurat alone, starting from the raw counts.
+.seuratReference <- function(method) {
+  suppressMessages(suppressWarnings({
+    obj <- Seurat::CreateSeuratObject(counts(sce))
+    obj <- Seurat::NormalizeData(obj, verbose = FALSE)
+    obj <- Seurat::FindVariableFeatures(obj, selection.method = method,
+                                        nfeatures = 50, verbose = FALSE)
+    list(info = Seurat::HVFInfo(obj, method = method),
+         genes = Seurat::VariableFeatures(obj))
+  }))
+}
+
+.expectDispersionMetrics <- function(res, method, prefix) {
+  ref <- .seuratReference(method)
+  metrics <- rowData(res)[paste0(prefix, c("mean", "dispersion",
+                                           "dispersionScaled"))]
+  expect_equal(unname(as.list(metrics)), unname(as.list(ref$info)))
+  hvg <- rownames(res)[rowData(res)$hvf]
+  expect_setequal(gsub("_", "-", hvg), ref$genes)
+}
+
+dispersionMethods <- c(
+  dispersion = "seurat_variableFeatures_dispersion_",
+  mean.var.plot = "seurat_variableFeatures_mvp_"
+)
+
+test_that("dispersion methods match Seurat on a new object", {
+  skip_if(packageVersion("SeuratObject") < "5.0")
+  for (method in names(dispersionMethods)) {
+    res <- try(.findHVG(sce, "seuratNormData", method), silent = TRUE)
+    expect_s4_class(res, "SingleCellExperiment")
+    if (is(res, "SingleCellExperiment")) {
+      .expectDispersionMetrics(res, method, dispersionMethods[[method]])
+    }
+  }
+})
+
+test_that("dispersion methods do not reuse the results of an earlier vst", {
+  skip_if(packageVersion("SeuratObject") < "5.0")
+  afterVst <- .findHVG(sce, "counts", "vst")
+  for (method in names(dispersionMethods)) {
+    res <- .findHVG(afterVst, "seuratNormData", method)
+    .expectDispersionMetrics(res, method, dispersionMethods[[method]])
+  }
+})
+
+test_that("vst matches Seurat run on the raw counts", {
+  skip_if(packageVersion("SeuratObject") < "5.0")
+  ref <- .seuratReference("vst")
+  res <- .findHVG(sce, "counts", "vst")
+  metrics <- rowData(res)
+  expect_equal(unname(metrics$seurat_variableFeatures_vst_mean),
+               ref$info$mean)
+  expect_equal(
+    unname(metrics$seurat_variableFeatures_vst_varianceStandardized),
+    ref$info$variance.standardized
+  )
+  expect_setequal(gsub("_", "-", rownames(res)[metrics$hvf]), ref$genes)
+})
+
+test_that("dispersion methods reject an assay that is not log-normalized", {
+  tooLarge <- sce
+  assay(tooLarge, "scaled") <- assay(sce, "counts") * 1.5
+  for (method in names(dispersionMethods)) {
+    expect_error(.findHVG(sce, "counts", method),
+                 regexp = "'useAssay'.*log-normalized.*'counts'")
+    expect_error(.findHVG(tooLarge, "scaled", method),
+                 regexp = "'useAssay'.*log-normalized.*'scaled'")
+  }
+})
