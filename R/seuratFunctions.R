@@ -1101,24 +1101,7 @@ runSeuratUMAP <- function(inSCE,
 #' @return list() of variable feature names
 #' @noRd
 .seuratGetVariableFeatures <- function(inSCE, numberOfFeatures) {
-  seuratObject <- convertSCEToSeurat(inSCE)
-
-  # Get version number of object
-  seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
-
-  if(seurat.version >= 5.0){
-    if (length(SeuratObject::Features(seuratObject)) > 0) {
-      return(SeuratObject::Features(seuratObject)[seq(numberOfFeatures)])
-    }
-    #if (length(seuratObject@assays$RNA@misc$var.features) > 0) {
-    #  return(seuratObject@assays$RNA@misc$var.features[seq(numberOfFeatures)])
-    #}
-  }
-  else{
-    if (length(seuratObject@assays$RNA@meta.data$var.features) > 0) {
-      return(seuratObject@assays$RNA@meta.data$var.features[seq(numberOfFeatures)])
-    }
-  }
+  utils::head(getSeuratVariableFeatures(inSCE), numberOfFeatures)
 }
 
 #' plotSeuratElbow
