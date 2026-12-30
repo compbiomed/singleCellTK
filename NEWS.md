@@ -10,6 +10,9 @@ Changes in Version 2.25.5 (2026-12-30)
     * On the Celda tab of the Shiny app, the "vst" method used normalized
       data. It now uses the raw counts of the chosen assay, like the Seurat
       tab (#805).
+* `getTopHVG()` no longer adds missing values (`NA`) to its result when fewer
+  genes are available than requested. These could make later steps fail, for
+  example on the Celda tab with "mean.var.plot".
 * `runSeuratFindHVG()` now stops with a clear message if "dispersion" or
   "mean.var.plot" is used with raw counts. These methods need log-normalized
   data, such as the output of `runSeuratNormalizeData()`.
