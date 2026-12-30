@@ -735,3 +735,9 @@ passQCVar <- function(sce.original, sce.counts, algoList) {
   colData(sce.counts)[vars] <- colData(sce.original)[vars]
   return(sce.counts)
 }
+
+# The assay to pass to runSeuratFindHVG(). Seurat's "vst" method models raw
+# counts; "dispersion" and "mean.var.plot" need log-normalized values.
+.seuratHVGAssay <- function(method, rawAssay, normAssay = "seuratNormData") {
+  if (method == "vst") rawAssay else normAssay
+}
