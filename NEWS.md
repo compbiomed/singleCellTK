@@ -7,6 +7,8 @@ Changes in Version 2.25.5 (2026-12-30)
       selected". If "vst" had been run first, there was no error, but the
       "vst" values were stored as the dispersion and used to select the
       genes. Both methods now give the same results as Seurat (#804).
+    * Running any of the three Seurat methods again on the same object, for
+      example with another assay, kept the results of the first run.
     * On the Celda tab of the Shiny app, the "vst" method used normalized
       data. It now uses the raw counts of the chosen assay, like the Seurat
       tab (#805).
