@@ -84,3 +84,13 @@ test_that("dispersion methods reject an assay that is not log-normalized", {
                  regexp = "'useAssay'.*log-normalized.*'scaled'")
   }
 })
+
+test_that("the Seurat tab lists the top variable genes", {
+  res <- .findHVG(sce, "counts", "vst")
+  top <- head(getSeuratVariableFeatures(res), 10)
+  expect_false(identical(top, head(rownames(res), 10)))
+  expect_equal(.seuratGetVariableFeatures(res, 10), top)
+  expect_length(.seuratGetVariableFeatures(res, 1000), 50)
+  # Nothing to list before variable genes have been selected
+  expect_length(.seuratGetVariableFeatures(sce, 10), 0)
+})
