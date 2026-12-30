@@ -2259,7 +2259,10 @@ shinyServer(function(input, output, session) {
   
   observeEvent(input$addFilteringParam, {
     if (!is.null(vals$original)) {
-      showModal(filteringModal(colNames = names(colData(vals$original))))
+      colNames <- names(colData(vals$original))
+      showModal(filteringModal(colNames = colNames))
+      # The dialog opens on the first annotation
+      showColFilterInputs(colNames[1])
     }
   })
   
@@ -2267,22 +2270,27 @@ shinyServer(function(input, output, session) {
     if (!is.null(vals$original) &&
         !is.null(names(assays(vals$original)))) {
       showModal(rowFilteringModal(assayInput = names(assays(vals$original))))
+      showRowFilterInputs()
     }
   })
   
-  observeEvent(input$filterColSelect, {
+  # Draws the inputs for one annotation in the cell filter dialog. Also called
+  # when the dialog opens: input$filterColSelect keeps its value from the last
+  # time, so observing it alone misses a dialog that opens on the same column.
+  showColFilterInputs <- function(colName) {
     # prep the modal - remove the threshold div and hide the categorical option
     shinyjs::hide("convertFilterType")
     removeUI(selector = "#newThresh")
+    removeUI(selector = "#filterCrMessage")
     removeUI(selector = "div:has(>> #convertToCat)")
     # check if column contains numerical values
-    isNum <- is.numeric(vals$original[[input$filterColSelect]][0])
-    if (length(vals$original[[input$filterColSelect]]) > 0) {
+    isNum <- is.numeric(vals$original[[colName]][0])
+    if (length(vals$original[[colName]]) > 0) {
       if (isTRUE(isNum)) {
         # (from partials) insertUI for choosing greater than and less than params
-        addFilteringThresholdOptions(vals$original[[input$filterColSelect]])
+        addFilteringThresholdOptions(vals$original[[colName]])
         # if less than 25 unique categories, give categorical option
-        if (length(unique(vals$original[[input$filterColSelect]])) < 25) {
+        if (.hasFewValues(vals$original[[colName]])) {
           insertUI(
             selector = "#convertFilterType",
             ui = checkboxInput("convertToCat", "Convert to categorical filter?")
@@ -2295,7 +2303,9 @@ shinyServer(function(input, output, session) {
           selector = "#filterCriteria",
           ui = tags$div(id="newThresh",
                         checkboxGroupInput("filterThresh", "Please select which columns to keep:",
-                                           choices = as.vector(unique(vals$original[[input$filterColSelect]])),
+                                           choices = as.vector(
+                                             unique(vals$original[[colName]])
+                                           ),
                         ),
           )
         )
@@ -2306,6 +2316,10 @@ shinyServer(function(input, output, session) {
         ui = tags$div(id="newThresh", tags$b("This column does not have any filtering criteria", style = "color: red;"))
       )
     }
+  }
+
+  observeEvent(input$filterColSelect, {
+    showColFilterInputs(input$filterColSelect)
   })
   
   observeEvent(input$convertToCat, {
@@ -2322,14 +2336,15 @@ shinyServer(function(input, output, session) {
         )
       } else {
         addFilteringThresholdOptions(vals$original[[input$filterColSelect]])
-        if (length(unique(vals$original[[input$filterColSelect]])) < 25) {
+        if (.hasFewValues(vals$original[[input$filterColSelect]])) {
           shinyjs::show("convertFilterType")
         }
       }
     }
   })
   
-  observeEvent(input$filterAssaySelect, {
+  # Draws the inputs in the feature filter dialog; see showColFilterInputs()
+  showRowFilterInputs <- function() {
     removeUI(selector = "#newThresh")
     insertUI(
       selector = "#rowFilterCriteria",
@@ -2338,57 +2353,46 @@ shinyServer(function(input, output, session) {
                     numericInput("filterThreshY", "In at least this many cells:", 0),
       )
     )
-    
+  }
+
+  observeEvent(input$filterAssaySelect, {
+    showRowFilterInputs()
   })
   
   observeEvent(input$filtModalOK, {
-    if (is.null(input$filterThresh) && is.null(input$filterThreshGT) && is.null(input$filterThreshLT)) {
-      showModal(filteringModal(failed=TRUE, colNames = names(colData(vals$original))))
+    choices <- .readColFilterChoices(x = vals$original[[input$filterColSelect]],
+                                     convertToCat = input$convertToCat,
+                                     criteria = input$filterThresh,
+                                     useGT = input$colGT,
+                                     criteriaGT = input$filterThreshGT,
+                                     useLT = input$colLT,
+                                     criteriaLT = input$filterThreshLT)
+    removeUI(selector = "#filterCrMessage")
+    if (!is.null(choices$error)) {
+      insertUI(
+        selector = "#filterCrErrors",
+        ui = wellPanel(id = "filterCrMessage",
+                       tags$b(choices$error, style = "color: red;"))
+      )
     } else {
       id <- paste0("filteringParam", filteringParams$id_count)
-      # figure out which options the user selected
-      criteriaGT <- NULL
-      criteriaLT <- NULL
-      categoricalCol = FALSE
-      if (isTRUE(input$colGT)) {
-        criteriaGT = input$filterThreshGT
-      }
-      if (isTRUE(input$colLT)) {
-        criteriaLT = input$filterThreshLT
-      }
-      if (!is.null(input$filterThresh)) {
-        categoricalCol = TRUE
-      }
-      if (isTRUE(input$colLT) && isTRUE(input$colGT)) {
-        if (criteriaGT > criteriaLT) {
-          insertUI(
-            selector = "#filterCrErrors",
-            ui = wellPanel(id = "voidRange",
-                           tags$b("Please set a valid range.",
-                                  style = "color: red;"))
-          )
-          return()
-        }
-      }
       # new row in parameters table
       addToColFilterParams(name = input$filterColSelect,
-                           categorial = categoricalCol,
-                           criteria = input$filterThresh,
-                           criteriaGT = criteriaGT,
-                           criteriaLT = criteriaLT,
+                           categorial = choices$categorical,
+                           criteria = choices$criteria,
+                           criteriaGT = choices$criteriaGT,
+                           criteriaLT = choices$criteriaLT,
                            id = id,
                            paramsReactive = filteringParams)
-      threshStr <- ""
-      if (isTRUE(categoricalCol)) {
-        threshStr <- paste(input$filterThresh, collapse = ', ')
+      if (choices$categorical) {
+        threshStr <- paste(choices$criteria, collapse = ", ")
+      } else if (is.null(choices$criteriaGT)) {
+        threshStr <- sprintf("< %.5f", choices$criteriaLT)
+      } else if (is.null(choices$criteriaLT)) {
+        threshStr <- sprintf("> %.5f", choices$criteriaGT)
       } else {
-        if (is.null(criteriaGT)) {
-          threshStr <- sprintf("< %.5f", input$filterThreshLT)
-        } else if (is.null(criteriaLT)) {
-          threshStr <- sprintf("> %.5f", input$filterThreshGT)
-        } else {
-          threshStr <- sprintf("> %.5f & < %.5f", input$filterThreshGT, input$filterThreshLT)
-        }
+        threshStr <- sprintf("> %.5f & < %.5f",
+                             choices$criteriaGT, choices$criteriaLT)
       }
       make3ColTableRow("#newFilteringParams", id, input$filterColSelect, threshStr)
       observeEvent(input[[paste0("remove", id)]],{
@@ -2410,12 +2414,15 @@ shinyServer(function(input, output, session) {
   })
   
   observeEvent(input$rowFiltModalOK, {
-    if ((is.null(input$filterThreshX)) || (is.null(input$filterThreshY)) || (is.null(input$filterAssaySelect))) {
+    if (!.isSingleNumber(input$filterThreshX) ||
+        !.isSingleNumber(input$filterThreshY) ||
+        is.null(input$filterAssaySelect)) {
       showModal(rowFilteringModal(failed=TRUE, assayInput = names(assays(vals$original))))
+      showRowFilterInputs()
     } else {
       id <- paste0("rowFilteringParam", rowFilteringParams$id_count)
       # new row in parameters table
-      threshStr <- sprintf("> %i counts in > %i cells", input$filterThreshX, input$filterThreshY)
+      threshStr <- .rowFilterLabel(input$filterThreshX, input$filterThreshY)
       
       addToRowFilterParams(input$filterAssaySelect, input$filterThreshX, input$filterThreshY, id, rowFilteringParams)
       make3ColTableRow("#newRowFilteringParams", id, input$filterAssaySelect, threshStr)
@@ -2444,7 +2451,7 @@ shinyServer(function(input, output, session) {
     filteringParams$params <- list()
   })
   
-  observeEvent(input$clearAllRowParams, {
+  observeEvent(input$clearAllRowFilters, {
     for (entry in rowFilteringParams$params) {
       removeUI(selector = paste0("#", entry$id))
     }

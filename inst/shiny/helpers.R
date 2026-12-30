@@ -406,6 +406,55 @@ findOverlapping <- function(arr1, arr2) {
   return(arr1[filter])
 }
 
+# A numeric column with this few distinct values may stand for categories, so
+# the app offers to filter it as such.
+.hasFewValues <- function(x) {
+  length(unique(x)) < 25
+}
+
+.isSingleNumber <- function(value) {
+  is.numeric(value) && length(value) == 1 && !is.na(value)
+}
+
+# Text shown for a feature filter in the list of filters. Thresholds may be
+# fractions, for example on a normalized assay.
+.rowFilterLabel <- function(minCounts, minCells) {
+  asText <- function(value) format(value, scientific = FALSE, digits = 15)
+  paste(">", asText(minCounts), "counts in >", asText(minCells), "cells")
+}
+
+# Turns the choices in the "Add a Filter" dialog for cells into a filter.
+# Shiny keeps the last value of an input after it is removed from the page, so
+# the column itself decides which choices count. Returns a list with either
+# `error`, a message for the user, or `categorical`, `criteria`, `criteriaGT`
+# and `criteriaLT`.
+.readColFilterChoices <- function(x, convertToCat, criteria, useGT,
+                                  criteriaGT, useLT, criteriaLT) {
+  if (!is.numeric(x) || (.hasFewValues(x) && isTRUE(convertToCat))) {
+    if (length(criteria) == 0) {
+      return(list(error = "Please select at least one value to keep."))
+    }
+    return(list(categorical = TRUE, criteria = criteria,
+                criteriaGT = NULL, criteriaLT = NULL))
+  }
+  useGT <- isTRUE(useGT)
+  useLT <- isTRUE(useLT)
+  if (!useGT && !useLT) {
+    return(list(error = "Please tick 'Greater than', 'Less than' or both."))
+  }
+  badGT <- useGT && !.isSingleNumber(criteriaGT)
+  badLT <- useLT && !.isSingleNumber(criteriaLT)
+  if (badGT || badLT) {
+    return(list(error = "Please enter a number for each ticked option."))
+  }
+  if (useGT && useLT && criteriaGT > criteriaLT) {
+    return(list(error = "Please set a valid range."))
+  }
+  list(categorical = FALSE, criteria = NULL,
+       criteriaGT = if (useGT) criteriaGT,
+       criteriaLT = if (useLT) criteriaLT)
+}
+
 addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteriaLT, id, paramsReactive) {
   # Store the choices as data; .colFilterKeep() applies them.
   entry <- list(col = name, categorical = isTRUE(categorial),
@@ -465,12 +514,21 @@ addToRowFilterParams <- function(name, X, Y, id, paramsReactive) {
 }
 
 
+# Stores one logical rowData column per filtered assay, named
+# "<assay>_filter": whether a feature passes every filter on that assay.
 addRowFiltersToSCE <- function(inSCE, paramsReactive) {
+  passes <- list()
   for (entry in paramsReactive$params) {
     rowName <- paste0(entry$row, "_filter")
     a <- assay(inSCE, entry$row)
     vec <- rowSums(a > entry$X) > entry$Y
-    rowData(inSCE)[[rowName]] <- vec
+    if (!is.null(passes[[rowName]])) {
+      vec <- passes[[rowName]] & vec
+    }
+    passes[[rowName]] <- vec
+  }
+  for (rowName in names(passes)) {
+    rowData(inSCE)[[rowName]] <- passes[[rowName]]
   }
   return(inSCE)
 }
@@ -488,7 +546,7 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
   }
   if (!is.null(rowFilter) && length(rowFilter$params) > 0) {
     # handle row filtering: addRowFiltersToSCE() stores one logical rowData
-    # column per filter; keep the features that pass all of them. The assay
+    # column per assay; keep the features that pass all of them. The assay
     # name comes from the client, so it is only used to look up columns.
     inSCE <- addRowFiltersToSCE(inSCE, rowFilter)
     keep <- rep(TRUE, nrow(inSCE))
