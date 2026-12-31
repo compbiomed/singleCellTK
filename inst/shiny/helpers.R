@@ -377,6 +377,15 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
 }
 
 
+# If SoupX fails, runCellQC() keeps the results of an earlier run. Without this,
+# the app would plot them as if they came from the new run.
+.dropSoupXRun <- function(inSCE, algoList) {
+  if ("soupX" %in% algoList) {
+    S4Vectors::metadata(inSCE)$sctk$runSoupX <- NULL
+  }
+  inSCE
+}
+
 # Remembers which QC tabs the page has, so that they aren't added again.
 # `statuses` has a list for each tool, with the labels of its sample tabs.
 # For the tools in `failed`, no tabs were added for the samples.

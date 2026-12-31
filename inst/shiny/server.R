@@ -2197,7 +2197,8 @@ shinyServer(function(input, output, session) {
           }
         }
         # run selected cell QC algorithms
-        vals$original <- runCellQC(inSCE = vals$original,
+        vals$original <- runCellQC(inSCE = .dropSoupXRun(vals$original,
+                                                         algoList),
                                    algorithms = algoList,
                                    sample = qcSample,
                                    collectionName = qcCollName,
