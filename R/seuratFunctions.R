@@ -1336,15 +1336,61 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   }
   colnames(temp.matrix) <- colnames(inSCE)
 
-  if (seuratDataSlot == "scale.data" || assaySlotSCE == "SCTCounts") {
+  if (seuratDataSlot == "scale.data") {
     altExp(inSCE, assaySlotSCE) <-
       SingleCellExperiment(list(counts = temp.matrix))
   }
   else{
-    rownames(temp.matrix) <- rownames(inSCE)
+    temp.matrix <- .fillDroppedGenes(temp.matrix,
+                                     rownames(seuratObject[["RNA"]]),
+                                     rownames(inSCE))
     assay(inSCE, assaySlotSCE) <- temp.matrix
   }
   return(inSCE)
+}
+
+#' .fillDroppedGenes
+#' Adds genes that a Seurat method dropped back to its result, filled with
+#' zeros, so that the result has the same genes as the input
+#' @param mat Matrix with genes in rows, named as in the Seurat object
+#' @param seuratGenes Character vector. All genes of the input, as named in the
+#' Seurat object
+#' @param genes Character vector. The same genes, as named in the input
+#' @return Matrix with one row for each of \code{genes}, in that order
+#' @noRd
+.fillDroppedGenes <- function(mat, seuratGenes, genes) {
+  isDropped <- !seuratGenes %in% rownames(mat)
+  if (any(isDropped)) {
+    dropped <- genes[isDropped]
+    message(length(dropped), " gene(s) were dropped by Seurat, for ",
+            "example because they were found in too few cells. Their values ",
+            "are set to 0: ", paste(utils::head(dropped, 5), collapse = ", "),
+            if (length(dropped) > 5) ", ...")
+    zeros <- Matrix::Matrix(0, nrow = length(dropped), ncol = ncol(mat),
+                            sparse = TRUE,
+                            dimnames = list(seuratGenes[isDropped],
+                                            colnames(mat)))
+    mat <- rbind(mat, zeros)
+  }
+  if (!identical(rownames(mat), seuratGenes)) {
+    mat <- mat[seuratGenes, , drop = FALSE]
+  }
+  rownames(mat) <- genes
+  mat
+}
+
+#' .removeOldSCTCounts
+#' Earlier versions stored SCTransform results named "SCTCounts" as an altExp.
+#' expData() looks there first, so an old result would hide the new assay.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param assayName Name of the assay that is about to be stored
+#' @return \code{inSCE} without an altExp "SCTCounts", if that is the name
+#' @noRd
+.removeOldSCTCounts <- function(inSCE, assayName) {
+  if (assayName == "SCTCounts" && assayName %in% altExpNames(inSCE)) {
+    altExp(inSCE, assayName) <- NULL
+  }
+  inSCE
 }
 
 #' convertSeuratToSCE
@@ -1741,6 +1787,11 @@ convertSCEToSeurat <-
 #' runSeuratSCTransform
 #' Runs the \link[Seurat]{SCTransform} function to transform/normalize the input
 #' data
+#' @details The output assay is the \code{data} layer of Seurat's SCTransform
+#' assay: the log1p of the counts after correction for sequencing depth.
+#' SCTransform drops genes that are found in fewer than 5 cells. These genes
+#' are kept in the output with a value of 0 in every cell, and a message says
+#' how many there are.
 #' @param inSCE Input SingleCellExperiment object
 #' @param normAssayName Name for the output data assay. Default
 #' \code{"SCTCounts"}.
@@ -1748,6 +1799,7 @@ convertSCEToSeurat <-
 #' @param verbose Logical value indicating if informative messages should
 #'  be displayed. Default is \code{TRUE}.
 #' @return Updated SingleCellExperiment object containing the transformed data
+#' in the assay \code{normAssayName}
 #' @export
 #' @examples
 #' data("mouseBrainSubsetSCE", package = "singleCellTK")
@@ -1756,12 +1808,12 @@ runSeuratSCTransform <- function(inSCE,
                                  normAssayName = "SCTCounts",
                                  useAssay = "counts",
                                  verbose = TRUE) {
+  inSCE <- .removeOldSCTCounts(inSCE, normAssayName)
   seuratObject <- base::suppressWarnings(
     Seurat::SCTransform(
       object = convertSCEToSeurat(inSCE, useAssay),
       assay = "RNA",
       new.assay.name = "SCTransform",
-      do.correct.umi = FALSE,
       verbose = verbose
     )
   )
