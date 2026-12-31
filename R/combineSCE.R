@@ -102,9 +102,72 @@
     return(newFe)
 }
 
+.isTable <- function(x) length(dim(x)) == 2
+
+# Give one colData column the same form in all objects, so that they can be
+# combined. `values` has the column of each object, or NULL if an object doesn't
+# have it, and `nCells` their numbers of cells. Matrices and nested DataFrames
+# get the union of their columns, matched by name. What is missing becomes NA.
+.alignColData <- function(values, nCells, name) {
+  present <- values[!vapply(values, is.null, logical(1))]
+  template <- present[[1]]
+  tables <- vapply(present, .isTable, logical(1))
+  frames <- vapply(present, function(x) {
+    methods::is(x, "DataFrame") || is.data.frame(x)
+  }, logical(1))
+  if (length(unique(tables)) > 1 || length(unique(frames)) > 1) {
+    stop("The colData variable '", name, "' is a table in some objects, but ",
+         "not of the same type in the others. Rename or remove it first.")
+  }
+  if (!tables[1]) {
+    return(Map(function(x, n) {
+      if (is.null(x)) template[rep(NA_integer_, n)] else x
+    }, values, nCells))
+  }
+  columns <- lapply(present, colnames)
+  if (frames[1]) {
+    parts <- lapply(stats::setNames(nm = unique(unlist(columns))), function(v) {
+      .alignColData(lapply(values, function(x) x[[v]]), nCells,
+                    paste0(name, "$", v))
+    })
+    return(lapply(seq_along(values), function(i) {
+      res <- S4Vectors::make_zero_col_DFrame(nCells[i])
+      for (v in names(parts)) res[[v]] <- parts[[v]][[i]]
+      res
+    }))
+  }
+  same <- length(unique(columns)) == 1 &&
+    length(unique(vapply(present, ncol, integer(1)))) == 1
+  unnamed <- vapply(columns, function(x) {
+    is.null(x) || anyDuplicated(x) > 0
+  }, logical(1))
+  if (!same && any(unnamed)) {
+    stop("The columns of the colData variable '", name, "' can't be matched ",
+         "between the objects, because they don't have unique names.")
+  }
+  allColumns <- if (same) columns[[1]] else unique(unlist(columns))
+  nColumns <- if (same) ncol(template) else length(allColumns)
+  Map(function(x, n) {
+    if (same && !is.null(x)) return(x)
+    res <- matrix(template[NA_integer_], nrow = n, ncol = nColumns,
+                  dimnames = list(NULL, allColumns))
+    if (!is.null(x)) res[, colnames(x)] <- as.matrix(x)
+    res
+  }, values, nCells)
+}
+
 .mergeColDataSCE <- function(sceList, by.c) {
+  # merge() can't handle matrices and nested DataFrames, so they are set apart
+  # here and added at the end
+  tableNames <- unique(unlist(lapply(sceList, function(x) {
+    cD <- SummarizedExperiment::colData(x)
+    names(cD)[vapply(as.list(cD), .isTable, logical(1))]
+  })))
+  by.c <- setdiff(by.c, tableNames)
+  if (length(by.c) == 0) by.c <- NULL
   cbList <- lapply(sceList, function(x) {
     cD <- SummarizedExperiment::colData(x)
+    cD <- cD[, !names(cD) %in% tableNames, drop = FALSE]
     cD[['rownames']] <- rownames(cD)
     return(cD)
   })
@@ -122,6 +185,11 @@
   newCbList <- list()
   for (i in seq_along(sceList)) {
     newCbList[[i]] <- unionCb[colnames(sceList[[i]]), , drop=FALSE]
+  }
+  for (v in tableNames) {
+    aligned <- .alignColData(lapply(sceList, function(x) x[[v]]),
+                             vapply(sceList, ncol, integer(1)), v)
+    for (i in seq_along(sceList)) newCbList[[i]][[v]] <- aligned[[i]]
   }
   return(newCbList)
 }
