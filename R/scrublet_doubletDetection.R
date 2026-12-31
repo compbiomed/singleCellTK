@@ -114,16 +114,7 @@ runScrublet <- function(inSCE,
                         verbose = TRUE,
                         seed = 12345) {
   
-  if (!reticulate::py_module_available(module = "scrublet")) {
-    warning("Cannot find python module 'scrublet', please install Conda and",
-            " run sctkPythonInstallConda() or run sctkPythonInstallVirtualEnv().",
-            "If one of these have been previously run to install the modules,",
-            "make sure to run selectSCTKConda() or selectSCTKVirtualEnvironment(),",
-            " respectively, if R has been restarted since the module installation.",
-            " Alternatively, Scrublet can be installed on the local machine",
-            "with pip (e.g. pip install scrublet) and then the 'use_python()'",
-            " function from the 'reticulate' package can be used to select the",
-            " correct Python environment.")
+  if (!.checkPythonModule("scrublet")) {
     return(inSCE)
   }
   

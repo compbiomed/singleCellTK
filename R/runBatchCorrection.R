@@ -30,17 +30,7 @@
 #' }
 runBBKNN <-function(inSCE, useAssay = 'logcounts', batch = 'batch',
                     reducedDimName = 'BBKNN', nComponents = 50L){
-  if(!reticulate::py_module_available(module = "bbknn")){
-    warning("Cannot find python module 'bbknn', please install Conda and",
-            " run sctkPythonInstallConda() or run ",
-            "sctkPythonInstallVirtualEnv(). If one of these have been ",
-            "previously run to install the modules, make sure to run ",
-            "selectSCTKConda() or selectSCTKVirtualEnvironment(),",
-            " respectively, if R has been restarted since the module ",
-            "installation. Alternatively, bbknn can be installed on the local ",
-            "machine with pip (e.g. pip install bbknn) and then the ",
-            "'use_python()' function from the 'reticulate' package can be used",
-            " to select the correct Python environment.")
+  if (!.checkPythonModule("bbknn")) {
     return(inSCE)
   }
   useAssay <- .selectSCEMatrix(inSCE, useAssay = useAssay,
@@ -690,17 +680,7 @@ runSCANORAMA <- function(inSCE, useAssay = 'logcounts', batch = 'batch',
                          assayName = 'SCANORAMA', SIGMA = 15, ALPHA = 0.1,
                          KNN = 20, approx = TRUE){
   ## Input check
-  if(!reticulate::py_module_available(module = "scanorama")){
-    warning("Cannot find python module 'scanorama', please install Conda and",
-            " run sctkPythonInstallConda() or run ",
-            "sctkPythonInstallVirtualEnv(). If one of these have been ",
-            "previously run to install the modules, make sure to run ",
-            "selectSCTKConda() or selectSCTKVirtualEnvironment(), ",
-            "respectively, if R has been restarted since the module ",
-            "installation. Alternatively, scanorama can be installed on the ",
-            "local machine with pip (e.g. pip install scanorama) and then the ",
-            "'use_python()' function from the 'reticulate' package can be used",
-            " to select the correct Python environment.")
+  if (!.checkPythonModule("scanorama")) {
     return(inSCE)
   }
   useMat <- .selectSCEMatrix(inSCE, useAssay = useAssay)
