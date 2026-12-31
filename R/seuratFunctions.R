@@ -173,7 +173,13 @@ runSeuratNormalizeData <- function(inSCE,
 #' runSeuratScaleData
 #' Scales the input sce object according to the input parameters
 #' @param inSCE (sce) object to scale
-#' @param useAssay Assay containing normalized counts to scale.
+#' @param useAssay Assay containing log-normalized values to scale, such as the
+#' output of \code{\link{runSeuratNormalizeData}}. Default
+#' \code{"seuratNormData"}. Raw counts are also accepted: they are
+#' log-normalized with Seurat's default settings first, and a message says so.
+#' An assay is treated as raw counts if it is tagged as "raw", has only whole
+#' numbers, or has values too large to be on a log scale. Other corrected counts
+#' that have fractions can't be recognized, so normalize them first.
 #' @param scaledAssayName Name of new assay containing scaled data. Default
 #' \code{seuratScaledData}.
 #' @param model selected model to use for scaling data. Default \code{"linear"}.
@@ -188,7 +194,7 @@ runSeuratNormalizeData <- function(inSCE,
 #' \dontrun{
 #' sce <- runSeuratNormalizeData(sce, useAssay = "counts")
 #' sce <- runSeuratFindHVG(sce, useAssay = "counts")
-#' sce <- runSeuratScaleData(sce, useAssay = "counts")
+#' sce <- runSeuratScaleData(sce, useAssay = "seuratNormData")
 #' }
 #' @return Scaled \code{SingleCellExperiment} object
 #' @export
@@ -200,7 +206,14 @@ runSeuratScaleData <- function(inSCE,
                                center = TRUE,
                                scaleMax = 10,
                                verbose = TRUE) {
-  seuratObject <- convertSCEToSeurat(inSCE, useAssay)
+  if (.isRawAssay(inSCE, useAssay)) {
+    message("'", useAssay, "' looks like raw or unlogged counts. It is ",
+            "log-normalized before scaling.")
+    seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
+  } else {
+    # With 'countsAssay', convertSCEToSeurat() would normalize the values again
+    seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
+  }
   seuratObject <- Seurat::ScaleData(
     seuratObject,
     features = getSeuratVariableFeatures(inSCE),
@@ -219,6 +232,36 @@ runSeuratScaleData <- function(inSCE,
   return(inSCE)
 }
 
+#' Check whether a matrix can't be log-normalized data
+#' @param mat Matrix of expression values
+#' @return \code{TRUE} if all values are whole numbers, or if some are too
+#' large to be on a log scale
+#' @noRd
+.isUnlogged <- function(mat) {
+  mat <- .convertToMatrix(mat)
+  # '!=' keeps sparse matrices sparse
+  isWhole <- !any(mat != round(mat), na.rm = TRUE)
+  isWhole || max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
+}
+
+#' Check whether an assay holds raw or unlogged counts
+#' The tag is checked too, since corrected counts, such as those from decontX,
+#' can have fractions.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of the assay to check. A name that isn't an assay is
+#' left to \code{\link{convertSCEToSeurat}} to report.
+#' @return \code{TRUE} or \code{FALSE}
+#' @noRd
+.isRawAssay <- function(inSCE, useAssay) {
+  if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
+    return(FALSE)
+  }
+  tags <- S4Vectors::metadata(inSCE)$assayType
+  # Storing an assay again adds a tag and keeps the old one, so use the last
+  tag <- utils::tail(tags$assayTag[which(tags$assayName == useAssay)], 1)
+  identical(tag, "raw") || .isUnlogged(assay(inSCE, useAssay))
+}
+
 #' Stop if an assay can't be log-normalized data
 #' Seurat's \code{"dispersion"} and \code{"mean.var.plot"} methods take the
 #' exponential of the values, so raw counts give wrong results or overflow.
@@ -232,11 +275,7 @@ runSeuratScaleData <- function(inSCE,
   if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
     return(invisible(NULL))
   }
-  mat <- .convertToMatrix(assay(inSCE, useAssay))
-  # '!=' keeps sparse matrices sparse
-  isWhole <- !any(mat != round(mat), na.rm = TRUE)
-  overflows <- max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
-  if (isWhole || overflows) {
+  if (.isUnlogged(assay(inSCE, useAssay))) {
     stop("'useAssay' must be a log-normalized assay for method '", method,
          "', but '", useAssay, "' looks like raw or unlogged counts. ",
          "Use the output of runSeuratNormalizeData() with ",
