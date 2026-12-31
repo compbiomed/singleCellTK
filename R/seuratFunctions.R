@@ -743,6 +743,11 @@ runSeuratJackStraw <- function(inSCE,
   if (is.null(seuratObject@reductions[["pca"]])) {
     stop("'runSeuratPCA' must be run before JackStraw can be computed.")
   }
+  if (isTRUE(seuratObject@reductions[["pca"]]@misc$isSubset)) {
+    # JackStraw compares the PCA with PCAs of permuted current data
+    stop("Genes or cells were removed after the PCA was computed, so ",
+         "JackStraw can't use it. Run 'runSeuratPCA' again first.")
+  }
   if (is.null(dims)) {
     dims <- ncol(seuratObject@reductions[["pca"]])
   }
@@ -1496,6 +1501,40 @@ convertSeuratToSCE <-
     return(inSCE)
   }
 
+#' .matchReduction
+#' Limits a stored Seurat reduction to the given cells, in the given order, and
+#' its loadings to the given genes. If cells or loadings were removed, this is
+#' noted in the reduction for \code{runSeuratJackStraw()}.
+#' @param reduction A \code{DimReduc} object
+#' @param cells Character vector of cell names, with "-" instead of "_"
+#' @param genes Character vector of gene names, as named by Seurat
+#' @return The reduction for \code{cells}, or \code{NULL} if it doesn't have
+#' all of them
+#' @noRd
+.matchReduction <- function(reduction, cells, genes) {
+  embeddings <- reduction@cell.embeddings
+  index <- match(cells, gsub("_", "-", rownames(embeddings)))
+  if (anyNA(index)) {
+    return(NULL)
+  }
+  isSubset <- length(cells) < nrow(embeddings)
+  embeddings <- embeddings[index, , drop = FALSE]
+  rownames(embeddings) <- cells
+  reduction@cell.embeddings <- embeddings
+  for (name in c("feature.loadings", "feature.loadings.projected")) {
+    loadings <- methods::slot(reduction, name)
+    isPresent <- rownames(loadings) %in% genes
+    if (!all(isPresent)) {
+      methods::slot(reduction, name) <- loadings[isPresent, , drop = FALSE]
+      isSubset <- TRUE
+    }
+  }
+  if (isSubset) {
+    reduction@misc$isSubset <- TRUE
+  }
+  reduction
+}
+
 #' convertSCEToSeurat
 #' Converts sce object to seurat while retaining all assays and metadata
 #' @param inSCE A \code{SingleCellExperiment} object to convert to a Seurat
@@ -1681,23 +1720,26 @@ convertSCEToSeurat <-
     stored <- inSCE@metadata$seurat$obj
     if (!is.null(stored)) {
       isStoredAssay5 <- .isAssay5(stored@assays$RNA)
-      if (isAssay5 && isStoredAssay5 && nrow(stored@assays$RNA) > 0 &&
-            ncol(stored@assays$RNA) > 0) {
-        if (!is.null(stored@assays$RNA@meta.data$var.features)) {
-          seuratObject@assays$RNA@meta.data$var.features <-
-            stored@assays$RNA@meta.data$var.features
-        }
-        seuratObject@assays$RNA@meta.data <- stored@assays$RNA@meta.data
-      }
+      # The cells can be a subset of the stored ones, or in another order
+      cells <- colnames(seuratObject)
       for (name in c("pca", "ica", "tsne", "umap")) {
         if (!is.null(stored@reductions[[name]])) {
-          seuratObject@reductions[[name]] <- stored@reductions[[name]]
+          seuratObject@reductions[[name]] <-
+            .matchReduction(stored@reductions[[name]], cells,
+                            rownames(seuratObject))
         }
       }
-      storedMetaData <- stored@meta.data
-      storedMetaData <- storedMetaData[match(colnames(seuratObject),
-                                             rownames(storedMetaData)), ]
-      seuratObject <- SeuratObject::AddMetaData(seuratObject, storedMetaData)
+      # The new object has the totals of the current genes
+      isTotal <- colnames(stored@meta.data) %in% c("nCount_RNA",
+                                                   "nFeature_RNA")
+      storedMetaData <- stored@meta.data[, !isTotal, drop = FALSE]
+      storedCells <- gsub("_", "-", rownames(storedMetaData))
+      if (any(cells %in% storedCells)) {
+        storedMetaData <- storedMetaData[match(cells, storedCells), ,
+                                         drop = FALSE]
+        rownames(storedMetaData) <- cells
+        seuratObject <- SeuratObject::AddMetaData(seuratObject, storedMetaData)
+      }
       seuratObject@commands <- stored@commands
     }
     # Set colData from inSCE object if required
@@ -1755,7 +1797,7 @@ convertSCEToSeurat <-
     }
     # rowData holds the variable features only if both assays are an Assay5
     if (!is.null(stored) && !(isAssay5 && isStoredAssay5)) {
-      variableFeatures <- Seurat::VariableFeatures(stored)
+      variableFeatures <- getSeuratVariableFeatures(inSCE)
       if (length(variableFeatures) > 0) {
         Seurat::VariableFeatures(seuratObject) <- variableFeatures
       }
@@ -2389,7 +2431,9 @@ plotSeuratGenes <- function(inSCE,
 #'
 #' @param inSCE Input \code{SingleCellExperiment} object.
 #'
-#' @return A list of variable feature names.
+#' @return A character vector of the variable features that are still in
+#' \code{inSCE}, as named by Seurat (with "-" instead of "_" or "|"), or
+#' \code{NULL} if there are none.
 #' @export
 getSeuratVariableFeatures <- function(inSCE) {
   obj <- S4Vectors::metadata(inSCE)$seurat$obj
@@ -2401,6 +2445,11 @@ getSeuratVariableFeatures <- function(inSCE) {
     if (methods::is(obj, "Seurat")) {
       result <- Seurat::VariableFeatures(obj)
     }
+  }
+  # Leave out genes that were removed since
+  result <- result[result %in% .seuratGeneNames(inSCE)]
+  if (length(result) == 0) {
+    result <- NULL
   }
   return(result)
 }
