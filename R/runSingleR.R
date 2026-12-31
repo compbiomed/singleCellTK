@@ -8,7 +8,9 @@
 #' @param useAssay character. A string specifying which assay to use for
 #' expression profile identification. Required.
 #' @param useSCERef \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object. An
-#' optional customized reference dataset. Default \code{NULL}.
+#' optional customized reference dataset, with an assay named
+#' \code{"logcounts"}. It is used instead of \code{useBltinRef}. Default
+#' \code{NULL}.
 #' @param labelColName A single character. A string specifying the column in
 #' \code{colData(useSCERef)} that stores the cell type labeling. Default
 #' \code{NULL}.
@@ -27,7 +29,10 @@
 #' want to only label cells on cluster level, instead of performing calculation
 #' on each cell. Default \code{NULL}.
 #' @return Input SCE object with cell type labeling updated in
-#' \code{colData(inSCE)}, together with scoring metrics.
+#' \code{colData(inSCE)}, together with scoring metrics. The names of the new
+#' columns start with \code{"SingleR_<useBltinRef>_<level>_"}, or with
+#' \code{"SingleR_custom_<labelColName>_"} if \code{useSCERef} is given. With
+#' \code{labelByCluster}, each cell gets the results of its cluster.
 #' @export
 #' @examples
 #' data("sceBatches")
@@ -65,7 +70,8 @@ runSingleR <- function(inSCE,
         if (is.null(labelColName)) {
             stop("labelColName must be specified if given an SCE reference.")
         } else {
-            if (!labelColName %in% SummarizedExperiment::colData(ref)) {
+            refData <- SummarizedExperiment::colData(ref)
+            if (!labelColName %in% colnames(refData)) {
                 stop("Specified labelColName not found in given reference.")
             }
             message("Customized reference does not support level setting. ",
@@ -127,21 +133,18 @@ runSingleR <- function(inSCE,
                                     ref = ref, clusters = clusters,
                                     labels = ref[[labelColName]])
     predictions$tuning.scores <- NULL
-    if (is.null(clusters)) {
-        colnames(predictions) <- paste0("SingleR_", useBltinRef, "_", level,
-                                        "_", colnames(predictions))
-        for (n in colnames(predictions)) {
-            inSCE[[n]] <- predictions[[n]]
-        }
+    if (is.null(useSCERef)) {
+        prefix <- paste0("SingleR_", useBltinRef, "_", level, "_")
     } else {
-        colnames(predictions) <- paste0("SingleR_", useBltinRef, "_", level,
-                                        "_", colnames(predictions))
-        for (i in seq(nrow(predictions))) {
-            clusterLabel <- rownames(predictions)[i]
-            for (n in colnames(predictions)) {
-                inSCE[[n]][clusters == clusterLabel] <- predictions[[n]][i]
-            }
-        }
+        prefix <- paste0("SingleR_custom_", labelColName, "_")
+    }
+    if (!is.null(clusters)) {
+        # One row per cluster becomes one row per cell
+        clusterRow <- match(as.character(clusters), rownames(predictions))
+        predictions <- predictions[clusterRow, , drop = FALSE]
+    }
+    for (n in colnames(predictions)) {
+        inSCE[[paste0(prefix, n)]] <- predictions[[n]]
     }
 
     return(inSCE)

@@ -22,7 +22,9 @@ runSingleR(
 expression profile identification. Required.}
 
 \item{useSCERef}{\link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object. An
-optional customized reference dataset. Default \code{NULL}.}
+optional customized reference dataset, with an assay named
+\code{"logcounts"}. It is used instead of \code{useBltinRef}. Default
+\code{NULL}.}
 
 \item{labelColName}{A single character. A string specifying the column in
 \code{colData(useSCERef)} that stores the cell type labeling. Default
@@ -48,7 +50,10 @@ on each cell. Default \code{NULL}.}
 }
 \value{
 Input SCE object with cell type labeling updated in
-\code{colData(inSCE)}, together with scoring metrics.
+\code{colData(inSCE)}, together with scoring metrics. The names of the new
+columns start with \code{"SingleR_<useBltinRef>_<level>_"}, or with
+\code{"SingleR_custom_<labelColName>_"} if \code{useSCERef} is given. With
+\code{labelByCluster}, each cell gets the results of its cluster.
 }
 \description{
 SingleR works with a reference dataset where the cell type
