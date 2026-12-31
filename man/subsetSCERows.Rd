@@ -23,8 +23,8 @@ Default \code{NULL}.}
 
 \item{bool}{Boolean vector. Vector of \code{TRUE} or \code{FALSE}
 indicating which rows should be kept. Needs to be the same length as the
-number of rows in \code{inSCE}. If \code{NULL}, this will not be used
-for subsetting. Default \code{NULL}.}
+number of rows in \code{inSCE}. Rows with \code{NA} are not kept. If
+\code{NULL}, this will not be used for subsetting. Default \code{NULL}.}
 
 \item{rowData}{Character. An expression that will identify a subset of rows
 using variables found in the \code{rowData} of \code{inSCE}. For example,
@@ -33,8 +33,9 @@ return all rows with x less than 5. Single quotes should be used for
 character strings. For example, \code{"y == 'yes'"} will return all
 rows where y is "yes". Multiple expressions can be evaluated by placing them
 in a vector. For example \code{c("x < 5", "y =='yes'")} will apply both
-operations for subsetting. If \code{NULL}, this will not be used for
-subsetting. Default \code{NULL}.}
+operations for subsetting. Rows for which an expression gives \code{NA},
+because the variable is missing there, are not kept. If \code{NULL}, this
+will not be used for subsetting. Default \code{NULL}.}
 
 \item{returnAsAltExp}{Boolean. If \code{TRUE}, the subsetted
 \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object will be returned in the
