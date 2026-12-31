@@ -6741,7 +6741,7 @@ shinyServer(function(input, output, session) {
                                    analysisName = input$deAnalysisName,
                                    covariates = input$deCovar,
                                    fdrThreshold = input$deFDRThresh,
-                                   onlyPos = input$mastPosOnly,
+                                   onlyPos = input$dePosOnly,
                                    overwrite = overwrite)
     } else if(input$deCondMethod == 2){
       vals$counts <- runDEAnalysis(method = input$deMethod,
