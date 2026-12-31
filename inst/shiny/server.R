@@ -2088,12 +2088,14 @@ shinyServer(function(input, output, session) {
       # show the tabs for the result plots  output[[qc_plot_ids[[a]]]]
       
       showQCResTabs(vals, algoList, qc_algo_status, qc_plot_ids)
-      arrangeQCPlots(vals$original, input, output, algoList,
-                     colData(vals$original)[[input$qcSampleSelect]], qc_plot_ids,
-                     qc_algo_status, input$QCUMAPName)
+      failed <- arrangeQCPlots(
+        vals$original, input, output, algoList,
+        colData(vals$original)[[input$qcSampleSelect]], qc_plot_ids,
+        qc_algo_status, input$QCUMAPName
+      )
       
       uniqueSampleNames = unique(colData(vals$original)[[input$qcSampleSelect]])
-      .recordQCTabs(qc_algo_status, algoList, uniqueSampleNames)
+      .recordQCTabs(qc_algo_status, algoList, uniqueSampleNames, failed)
     }
   }
   

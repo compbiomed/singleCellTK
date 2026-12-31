@@ -289,6 +289,12 @@ combineQCMPlots <- function(input, output, combineP, sampleList, plots, plotIds,
   }
 }
 
+# Shown instead of the plots of a sample that a tool has no results for
+.noQCPlotsNote <- function() {
+  tags$p("There are no results to plot for this sample. ",
+         "The R console may say why.")
+}
+
 combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds, statuses) {
   # Plots are looked up by label. Factors and numbers would be used as positions
   sampleList <- as.character(sampleList)
@@ -299,6 +305,9 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
         subPlotID <- paste(c(algo, subScore), collapse="")
         plotOutput(subPlotID)
       })
+      if (length(plot_output_list) == 0) {
+        plot_output_list <- list(.noQCPlotsNote())
+      }
 
       # Convert the list to a tagList - this is necessary for the list of items
       # to display properly.
@@ -342,6 +351,9 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
             subPlotID <- paste(c(algo, s, subScore), collapse="")
             plotOutput(subPlotID)
           })
+          if (length(plot_output_list) == 0) {
+            plot_output_list <- list(.noQCPlotsNote())
+          }
 
           # Convert the list to a tagList - this is necessary for the list of items
           # to display properly.
@@ -367,19 +379,25 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
 
 # Remembers which QC tabs the page has, so that they aren't added again.
 # `statuses` has a list for each tool, with the labels of its sample tabs.
-.recordQCTabs <- function(statuses, algoList, sampleNames) {
+# For the tools in `failed`, no tabs were added for the samples.
+.recordQCTabs <- function(statuses, algoList, sampleNames,
+                          failed = character()) {
   sampleNames <- as.character(sampleNames)
   if (length(sampleNames) < 2) sampleNames <- character()
   for (algo in algoList) {
+    added <- if (algo %in% failed) character() else sampleNames
     known <- statuses[[algo]]$samples
-    statuses[[algo]] <- list(samples = union(known, sampleNames))
+    statuses[[algo]] <- list(samples = union(known, added))
   }
 }
 
+# Shows the plots of each tool. If one can't be plotted, the error is shown and
+# the others go on. Returns the names of the tools that failed.
 arrangeQCPlots <- function(inSCE, input, output, algoList, sampleList, plotIDs, statuses, redDimName) {
+  failed <- character()
   uniqueSampleNames <- unique(sampleList)
   combineP <- "none"
-  for (a in algoList) {
+  for (a in algoList) tryCatch({
     if (a == "scDblFinder") {
       dcPlots <- plotScDblFinderResults(inSCE, combinePlot = combineP, sample = sampleList,
                                          reducedDimName = redDimName)
@@ -412,14 +430,20 @@ arrangeQCPlots <- function(inSCE, input, output, algoList, sampleList, plotIDs, 
       sPlots <- plotScrubletResults(inSCE, combinePlot = combineP, sample = sampleList,
                                     reducedDimName = redDimName)
       combineQCSubPlots(output, combineP, a, uniqueSampleNames, sPlots, plotIDs, statuses)
-      return(sPlots)
 
     } else if (a == "doubletFinder") {
       dfPlots <- plotDoubletFinderResults(inSCE, combinePlot = combineP, sample = sampleList,
                                           reducedDimName = redDimName)
       combineQCSubPlots(output, combineP, a, uniqueSampleNames, dfPlots, plotIDs, statuses)
     }
-  }
+  }, error = function(e) {
+    text <- paste0("Could not plot the results of ", a, ": ",
+                   conditionMessage(e))
+    message(paste0(date(), " !!! ", text))
+    shinyalert("Error", text = text, type = "error")
+    failed <<- c(failed, a)
+  })
+  failed
 }
 
 
