@@ -22,8 +22,11 @@ provided against this parameter is scaled by the function and used
 for the computation of JackStraw scores along with the reduced dimensions
 specified by the \code{dims} parameter.}
 
-\item{dims}{Number of components to test in Jackstraw. If \code{NULL}, then
-all components are used. Default \code{NULL}.}
+\item{dims}{Number of components to test in Jackstraw, starting with the
+first. A vector is only accepted if it is \code{1:n}, because Seurat always
+tests the components from 1 to n. Components that the reduction doesn't have
+are left out, with a message. If \code{NULL}, then all components are used.
+Default \code{NULL}.}
 
 \item{numReplicate}{Numeric value indicating the number of replicate
 samplings to perform.

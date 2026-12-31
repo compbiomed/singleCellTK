@@ -16,7 +16,8 @@ plotSeuratHeatmap(plotObject, dims, ncol, labels)
 \item{ncol}{numerical value indicating that in how many columns should the
 heatmaps be distrbuted (default is 2)}
 
-\item{labels}{list() of labels to draw on heatmaps}
+\item{labels}{list() of labels to draw on heatmaps, such as \code{"PC2"}. The
+number in a label selects the component to plot.}
 }
 \value{
 modified plot object

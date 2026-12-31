@@ -36,7 +36,9 @@ to batch-correct.}
 \item{kWeight}{Number of neighbours to use when weigthing the anchors in the
 \link[Seurat]{IntegrateData} function.}
 
-\item{ndims}{Number of dimensions to use. Default \code{10}.}
+\item{ndims}{Dimensions to use. One number n means the dimensions 1 to n, and
+a vector such as \code{2:10} means exactly those dimensions. Default
+\code{10}.}
 }
 \value{
 A \code{SingleCellExperiment} object that contains the

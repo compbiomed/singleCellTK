@@ -31,7 +31,10 @@ of the heatmap.}
 \item{useReduction}{Reduction method to use for computing clusters. One of
 "pca" or "ica". Default \code{"pca"}.}
 
-\item{dims}{Number of components to generate heatmap plot objects. If
+\item{dims}{Components to generate heatmap plot objects for. One number n
+means the components 1 to n, and a vector such as \code{c(2, 5)} means
+exactly those components. One later component can't be chosen alone.
+Components that the reduction doesn't have are left out, with a message. If
 \code{NULL}, a heatmap will be generated for all components. Default
 \code{NULL}.}
 

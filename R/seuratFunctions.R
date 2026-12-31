@@ -633,8 +633,11 @@ runSeuratICA <-
 #'  provided against this parameter is scaled by the function and used
 #'  for the computation of JackStraw scores along with the reduced dimensions
 #'  specified by the \code{dims} parameter.
-#' @param dims Number of components to test in Jackstraw. If \code{NULL}, then
-#' all components are used. Default \code{NULL}.
+#' @param dims Number of components to test in Jackstraw, starting with the
+#' first. A vector is only accepted if it is \code{1:n}, because Seurat always
+#' tests the components from 1 to n. Components that the reduction doesn't have
+#' are left out, with a message. If \code{NULL}, then all components are used.
+#' Default \code{NULL}.
 #' @param numReplicate Numeric value indicating the number of replicate
 #' samplings to perform.
 #'  Default value is \code{100}.
@@ -712,18 +715,27 @@ runSeuratJackStraw <- function(inSCE,
     stop("Genes or cells were removed after the PCA was computed, so ",
          "JackStraw can't use it. Run 'runSeuratPCA' again first.")
   }
+  available <- ncol(seuratObject@reductions[["pca"]])
   if (is.null(dims)) {
-    dims <- ncol(seuratObject@reductions[["pca"]])
+    dims <- available
+  }
+  asked <- dims
+  dims <- .getDims(dims, available)
+  if (length(asked) > 1 && any(asked != seq_along(asked))) {
+    # ScoreJackStraw() would give the scores of other components
+    stop("JackStraw always tests the components from 1 to a number. Use ",
+         "'dims = ", max(dims), "', and choose the components to plot with ",
+         "'dims' in 'plotSeuratJackStraw'.")
   }
   seuratObject <-
     Seurat::JackStraw(
       seuratObject,
-      dims = as.double(dims),
+      dims = as.double(length(dims)),
       num.replicate = numReplicate,
       prop.freq = propFreq
     )
   seuratObject <-
-    Seurat::ScoreJackStraw(seuratObject, dims = seq(dims))
+    Seurat::ScoreJackStraw(seuratObject, dims = dims)
   inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
   return(inSCE)
 }
@@ -733,8 +745,12 @@ runSeuratJackStraw <- function(inSCE,
 #' sce object
 #' @param inSCE (sce) object from which to compute the jackstraw plot (pca
 #' should be computed)
-#' @param dims Number of components to plot in Jackstraw. If \code{NULL}, then
-#' all components are plotted Default \code{NULL}.
+#' @param dims Components to plot in Jackstraw. One number n means the
+#' components 1 to n, and a vector such as \code{2:8} means exactly those
+#' components. One later component can't be chosen alone. They must have been
+#' tested by \code{\link{runSeuratJackStraw}}. Components that the reduction
+#' doesn't have are left out, with a message. If \code{NULL}, then all
+#' components are plotted. Default \code{NULL}.
 #' @param xmax X-axis maximum on each QQ plot. Default \code{0.1}.
 #' @param ymax Y-axis maximum on each QQ plot. Default \code{0.3}.
 #' @param externalReduction Pass DimReduc object if PCA/ICA computed through
@@ -764,12 +780,13 @@ plotSeuratJackStraw <-
     if (is.null(seuratObject@reductions[["pca"]])) {
       stop("'runSeuratPCA' must be run before JackStraw can be computed.")
     }
+    available <- ncol(seuratObject@reductions[["pca"]])
     if (is.null(dims)) {
-      dims <- ncol(seuratObject@reductions[["pca"]])
+      dims <- available
     }
     return(Seurat::JackStrawPlot(
       seuratObject,
-      dims = seq(dims),
+      dims = .getDims(dims, available),
       xmax = xmax,
       ymax = ymax
     ))
@@ -896,8 +913,10 @@ plotSeuratReduction <-
 #' @param useAssay Assay containing scaled counts to use for clustering.
 #' @param useReduction Reduction method to use for computing clusters. One of
 #' "pca" or "ica". Default \code{"pca"}.
-#' @param dims numeric value of how many components to use for computing
-#' clusters. Default \code{10}.
+#' @param dims Components to use for computing clusters. One number n means the
+#' components 1 to n, and a vector such as \code{2:10} means exactly those
+#' components. Components that the reduction doesn't have are left out with a
+#' message. Default \code{10}.
 #' @param algorithm selected algorithm to compute clusters. One of "louvain",
 #' "multilevel", or "SLM". Use \code{louvain} for "original Louvain algorithm"
 #' and \code{multilevel} for "Louvain algorithm with multilevel refinement".
@@ -951,11 +970,12 @@ runSeuratFindClusters <- function(inSCE,
   # Get version number of object
   seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
 
+  dims <- .getDims(dims, ncol(seuratObject@reductions[[useReduction]]))
   seuratObject <- withr::with_seed(seed, {
     Seurat::FindNeighbors(
       seuratObject,
       reduction = useReduction,
-      dims = seq(dims),
+      dims = dims,
       verbose = verbose
     )
   })
@@ -993,25 +1013,39 @@ runSeuratFindClusters <- function(inSCE,
   return(inSCE)
 }
 
-#' .availableDims
-#' Limits the number of dimensions to use to those that a reduction has
-#' @param seuratObject Seurat object
-#' @param reduction Name of the reduction. One that doesn't exist is left to
-#' Seurat to report.
-#' @param dims Number of dimensions requested, or a vector with one element for
-#' each of them, such as \code{1:10}
-#' @return Integer vector with the dimensions to use
+#' .getDims
+#' Gets the components that a \code{dims} argument asks for
+#' @param dims One number n for the components 1 to n, or a vector with exactly
+#' the components to use
+#' @param available Number of components that exist. Others are left out with a
+#' message. \code{NULL} if not known.
+#' @param argName Name of the argument, used in messages
+#' @return Integer vector with the components to use
 #' @noRd
-.availableDims <- function(seuratObject, reduction, dims) {
-  dims <- seq(dims)
-  available <- ncol(seuratObject@reductions[[reduction]])
-  if (!is.null(available) && length(dims) > available) {
-    message("'dims' asks for ", length(dims), " components, but the ",
-            "reduction has only ", available, " components. Using all of ",
-            "them.")
-    dims <- seq_len(available)
+.getDims <- function(dims, available = NULL, argName = "dims") {
+  if (!is.numeric(dims) || length(dims) == 0 || !all(is.finite(dims)) ||
+        any(dims < 1 | dims != round(dims)) || anyDuplicated(dims) > 0) {
+    stop("'", argName, "' must be one number of components, such as 10, or a ",
+         "vector of different components, such as 2:10. Only whole numbers ",
+         "from 1 are possible.")
   }
-  dims
+  asked <- if (length(dims) == 1) dims else length(dims)
+  highest <- max(dims)
+  if (length(dims) == 1) {
+    dims <- seq_len(min(dims, available))
+  } else if (!is.null(available)) {
+    dims <- dims[dims <= available]
+  }
+  if (length(dims) == 0) {
+    stop("None of the components in '", argName, "' exist. The reduction has ",
+         "only ", available, " components.")
+  }
+  if (length(dims) < asked) {
+    message("'", argName, "' asks for components up to ", highest, ", but the ",
+            "reduction has only ", available, " components. Using ",
+            length(dims), " of the ", asked, " components.")
+  }
+  as.integer(dims)
 }
 
 #' runSeuratTSNE
@@ -1022,9 +1056,10 @@ runSeuratFindClusters <- function(inSCE,
 #' One of "pca" or "ica". Default \code{"pca"}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat tSNE
 #' Default \code{seuratTSNE}.
-#' @param dims Number of reduction components to use for tSNE computation,
-#' starting with the first. If the reduction has fewer, all are used. Of a
-#' vector, only the length is used. Default \code{10}.
+#' @param dims Reduction components to use for tSNE computation. One number n
+#' means the components 1 to n, and a vector such as \code{2:10} means exactly
+#' those components. Components that the reduction doesn't have are left out,
+#' with a message. Default \code{10}.
 #' @param perplexity Adjust the perplexity tuneable parameter for the underlying
 #' tSNE call. Default \code{30}.
 #' @param externalReduction Pass DimReduc object if PCA/ICA computed through
@@ -1053,7 +1088,7 @@ runSeuratTSNE <- function(inSCE,
     Seurat::RunTSNE(
       seuratObject,
       reduction = useReduction,
-      dims = .availableDims(seuratObject, useReduction, dims),
+      dims = .getDims(dims, ncol(seuratObject@reductions[[useReduction]])),
       perplexity = perplexity,
       check_duplicates = FALSE,
       seed.use = seed
@@ -1074,9 +1109,10 @@ runSeuratTSNE <- function(inSCE,
 #' "ica". Default is \code{"pca"}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat UMAP
 #' Default \code{seuratUMAP}.
-#' @param dims Numerical value of how many reduction components to use for UMAP
-#' computation, starting with the first. If the reduction has fewer, all are
-#' used. Of a vector, only the length is used. Default \code{10}.
+#' @param dims Reduction components to use for UMAP computation. One number n
+#' means the components 1 to n, and a vector such as \code{2:10} means exactly
+#' those components. Components that the reduction doesn't have are left out,
+#' with a message. Default \code{10}.
 #' @param minDist Sets the \code{"min.dist"} parameter to the underlying UMAP
 #' call. See \link[Seurat]{RunUMAP} for more information. Default \code{0.3}.
 #' @param nNeighbors Sets the \code{"n.neighbors"} parameter to the underlying
@@ -1124,7 +1160,7 @@ runSeuratUMAP <- function(inSCE,
   seuratObject <- Seurat::RunUMAP(
     seuratObject,
     reduction = useReduction,
-    dims = .availableDims(seuratObject, useReduction, dims),
+    dims = .getDims(dims, ncol(seuratObject@reductions[[useReduction]])),
     min.dist = minDist,
     n.neighbors = nNeighbors,
     spread = spread,
@@ -1246,7 +1282,10 @@ plotSeuratElbow <- function(inSCE,
 #'  of the heatmap.
 #' @param useReduction Reduction method to use for computing clusters. One of
 #' "pca" or "ica". Default \code{"pca"}.
-#' @param dims Number of components to generate heatmap plot objects. If
+#' @param dims Components to generate heatmap plot objects for. One number n
+#' means the components 1 to n, and a vector such as \code{c(2, 5)} means
+#' exactly those components. One later component can't be chosen alone.
+#' Components that the reduction doesn't have are left out, with a message. If
 #' \code{NULL}, a heatmap will be generated for all components. Default
 #' \code{NULL}.
 #' @param nfeatures Number of features to include in the heatmap. Default
@@ -1297,15 +1336,19 @@ runSeuratHeatmap <- function(inSCE,
     seuratObject@reductions <- list(pca = externalReduction)
     useReduction <- "pca"
   }
-  if (is.null(dims)) {
-    dims <- ncol(seuratObject@reductions[[useReduction]])
-  }
-
   # Only scale requested features
   featuresToScale <- NULL
   temp <-
     as.data.frame(seuratObject[[useReduction]]@feature.loadings)
-  for (i in seq(dims)) {
+  available <- ncol(seuratObject[[useReduction]])
+  if (is.null(dims)) {
+    dims <- available
+  }
+  # The ICA tab of the app passes its text input "20", which has always given
+  # only the first heatmap. Keep that. To draw all, use as.numeric(dims) here.
+  if (.isNumberAsText(dims)) dims <- 1
+  dims <- .getDims(dims, available)
+  for (i in dims) {
     featuresToScale <-
       c(featuresToScale, rownames(temp[order(-temp[[i]]),])[seq(nfeatures)])
     featuresToScale <-
@@ -1316,7 +1359,7 @@ runSeuratHeatmap <- function(inSCE,
 
   plotObject <- Seurat::DimHeatmap(
     seuratObject,
-    dims = seq(dims),
+    dims = dims,
     nfeatures = nfeatures,
     cells = cells,
     reduction = useReduction,
@@ -1326,7 +1369,20 @@ runSeuratHeatmap <- function(inSCE,
     raster = raster,
     balanced = balanced
   )
+  # Without names, plotSeuratHeatmap() takes the position as the component.
+  # With fast = TRUE there is no list, since Seurat draws the heatmaps itself.
+  if (!combine && !is.null(plotObject) && !identical(dims, seq_along(dims))) {
+    names(plotObject) <- dims
+  }
   return(plotObject)
+}
+
+#' .isNumberAsText
+#' @param x Any value
+#' @return \code{TRUE} for one text value that is a number, such as "20"
+#' @noRd
+.isNumberAsText <- function(x) {
+  is.character(x) && length(x) == 1 && !is.na(suppressWarnings(as.numeric(x)))
 }
 
 #' plotSeuratHeatmap
@@ -1336,11 +1392,22 @@ runSeuratHeatmap <- function(inSCE,
 #' @param dims numerical value of how many heatmaps to draw (default is 0)
 #' @param ncol numerical value indicating that in how many columns should the
 #' heatmaps be distrbuted (default is 2)
-#' @param labels list() of labels to draw on heatmaps
+#' @param labels list() of labels to draw on heatmaps, such as \code{"PC2"}. The
+#' number in a label selects the component to plot.
 #' @return modified plot object
 #' @export
 plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   componentsToPlot <- as.integer(gsub("[^0-9.]", "", labels))
+  if (inherits(plotObject, "list") && !is.null(names(plotObject))) {
+    # runSeuratHeatmap() names the heatmaps if they aren't 1 to n
+    notFound <- setdiff(componentsToPlot, names(plotObject))
+    if (length(notFound) > 0) {
+      stop("'plotObject' has no heatmap for component ",
+           paste(notFound, collapse = ", "), ". It has: ",
+           paste(names(plotObject), collapse = ", "), ".")
+    }
+    componentsToPlot <- as.character(componentsToPlot)
+  }
   return(cowplot::plot_grid(
     plotlist = plotObject[c(componentsToPlot)],
     ncol = ncol,
@@ -2066,7 +2133,9 @@ runSeuratSCTransform <- function(inSCE,
 #' \link[Seurat]{FindIntegrationAnchors} function.
 #' @param kWeight Number of neighbours to use when weigthing the anchors in the
 #' \link[Seurat]{IntegrateData} function.
-#' @param ndims Number of dimensions to use. Default \code{10}.
+#' @param ndims Dimensions to use. One number n means the dimensions 1 to n, and
+#' a vector such as \code{2:10} means exactly those dimensions. Default
+#' \code{10}.
 #'
 #' @return A \code{SingleCellExperiment} object that contains the
 #' batch-corrected assay inside the \code{altExp} slot of the object
@@ -2091,6 +2160,8 @@ runSeuratIntegration <- function(inSCE,
          "parameters.")
   }
 
+  dims <- .getDims(ndims, argName = "ndims")
+
   #create seurat object
   seuratObject <- convertSCEToSeurat(inSCE, useAssay)
   rownames(seuratObject@meta.data) <- gsub("_", "-",
@@ -2107,13 +2178,13 @@ runSeuratIntegration <- function(inSCE,
   seurat.anchors <-
     Seurat::FindIntegrationAnchors(
       object.list = seurat.list,
-      dims = seq(ndims),
+      dims = dims,
       k.anchor = kAnchor,
       k.filter = kFilter
     )
   seurat.integrated <-
     Seurat::IntegrateData(anchorset = seurat.anchors,
-                          dims = seq(ndims),
+                          dims = dims,
                           k.weight = kWeight)
   
   #store results back in altExp slot of sce object
