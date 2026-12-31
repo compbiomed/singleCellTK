@@ -26,7 +26,7 @@ test_that("quick clustering for SoupX recovers groups without deprecations", {
 
 test_that("quick clustering for SoupX stops on too few cells", {
   expect_error(.quickClusterRNA(counts[, 1:50]),
-               "fewer cells than the minimum cluster size")
+               "at least 100 cells.*Supply cluster labels")
 })
 
 test_that("small clusters merge into the neighbor that best keeps modularity", {
@@ -35,4 +35,46 @@ test_that("small clusters merge into the neighbor that best keeps modularity", {
   igraph::E(g)$weight <- 1
   merged <- .mergeSmallClusters(g, c(1, 1, 1, 2, 2, 2, 3), minSize = 2)
   expect_equal(merged, c(1L, 1L, 1L, 2L, 2L, 2L, 1L))
+})
+
+# Counts for four cell groups with known markers plus ambient RNA, on which
+# SoupX finds marker genes
+simulateSoup <- function(n, prefix, seed) {
+  withr::with_seed(seed, {
+    group <- rep(1:4, length.out = n)
+    expected <- matrix(0.5, 600, n)
+    for (k in 1:4) {
+      markers <- ((k - 1) * 12 + 1):(k * 12)
+      expected[markers, ] <- 0
+      expected[markers, group == k] <- 20
+    }
+    soup <- rowSums(expected) / sum(expected)
+    lambda <- expected + 0.03 * outer(soup, colSums(expected))
+    mat <- matrix(rpois(length(lambda), lambda), 600,
+                  dimnames = list(paste0("g", 1:600),
+                                  paste0(prefix, seq_len(n))))
+  })
+  sce <- SingleCellExperiment::SingleCellExperiment(
+    list(counts = methods::as(mat, "CsparseMatrix"))
+  )
+  sce$sample <- prefix
+  sce$group <- paste0("k", group)
+  sce
+}
+
+test_that("SoupX explains that it needs at least two clusters", {
+  small <- simulateSoup(120, "B", 2)
+  soupXDefaults <- as.list(formals(runSoupX))
+  runOne <- function(...) {
+    args <- list(inSCE = small, reducedDimName = "SoupX_UMAP_",
+                 contaminationRange = c(0.01, 0.8),
+                 adjustMethod = "subtraction", ...)
+    others <- setdiff(names(formals(.SoupXOneBatch)), names(args))
+    suppressWarnings(suppressMessages(
+      do.call(.SoupXOneBatch, c(args, soupXDefaults[others]))
+    ))
+  }
+  # Automatic clustering merges clusters below 100 cells into one
+  expect_error(runOne(cluster = NULL), "at least two cell clusters")
+  expect_error(runOne(cluster = rep("all", 120)), "at least two cell clusters")
 })
