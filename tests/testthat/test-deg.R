@@ -283,3 +283,29 @@ test_that(desc = "runWilcox runs without deprecations", {
     class = "deprecatedWarning"
   )
 })
+
+test_that("Wilcoxon DE by index works with the default arguments", {
+  alpha <- which(sceBatches$cell_type == "alpha")
+  beta <- which(sceBatches$cell_type == "beta")
+  .result <- function(...) {
+    res <- try(runDEAnalysis(sceBatches, groupName1 = "a", groupName2 = "b",
+                             analysisName = "aVSb", verbose = FALSE, ...),
+               silent = TRUE)
+    if (inherits(res, "try-error")) return(as.character(res))
+    metadata(res)$diffExp$aVSb$result
+  }
+  expect_equal(.result(index1 = alpha, index2 = beta),
+               .result(class = "cell_type", classGroup1 = "alpha",
+                       classGroup2 = "beta"))
+  # Without index2, all other cells are the control group.
+  expect_equal(.result(index1 = alpha),
+               .result(class = "cell_type", classGroup1 = "alpha",
+                       classGroup2 = NULL))
+  # Giving both ways to select cells is still an error.
+  expect_error(runDEAnalysis(sceBatches, index1 = alpha, class = "cell_type"),
+               regexp = "Only one of")
+  expect_error(runWilcox(sceBatches, index1 = alpha, class = "cell_type"),
+               regexp = "Only one of")
+  expect_error(runWilcox(sceBatches, index1 = alpha, classGroup1 = "alpha"),
+               regexp = "Only one of")
+})
