@@ -495,6 +495,8 @@ setMethod("getSoupX",
     }
     results <- all.results
     if (!is.null(sampleID)) {
+        # A factor or number would select results by position
+        sampleID <- as.character(sampleID)
         if (!all(sampleID  %in% names(all.results))) {
             stop("Sample(s) not found in the results for tool 'SoupX': ",
                  paste(sampleID[!sampleID %in% names(all.results)], 
@@ -514,6 +516,8 @@ setReplaceMethod("getSoupX",
                           sampleID,
                           background = FALSE,
                           value) {
+                     # A factor or number would set results by position
+                     sampleID <- as.character(sampleID)
                      if (isTRUE(background)) {
                          inSCE@metadata$sctk$runSoupX_bg[[sampleID]] <- value
                      } else {
@@ -521,6 +525,47 @@ setReplaceMethod("getSoupX",
                      }
                      return(inSCE)
                  })
+
+# The sample label of each cell and the results to plot for each sample. Results
+# of a run without 'sample' are saved as "all_cells", which users won't know.
+.getSoupXToPlot <- function(inSCE, sample, background) {
+  results <- getSoupX(inSCE, background = background)
+  # Objects from earlier versions can also hold "all_cells" from an older run
+  # next to the results of each sample. Don't use it for a skipped sample.
+  ranTogether <- identical(names(results), "all_cells")
+  if (is.null(sample)) {
+    if (!ranTogether) {
+      stop("runSoupX() was run separately for each sample. Supply 'sample' ",
+           "to plot the results.")
+    }
+    sample <- rep("all_cells", ncol(inSCE))
+  } else {
+    sample <- as.character(.manageCellVar(inSCE, var = sample))
+    if (anyNA(sample)) {
+      stop("'sample' must not have missing values")
+    }
+  }
+  samples <- unique(sample)
+  if (ranTogether) {
+    # The samples were run together, so each one shows its part of that run
+    results <- results[rep("all_cells", length(samples))]
+    names(results) <- samples
+  } else {
+    skipped <- setdiff(samples, names(results))
+    if (length(skipped) == length(samples)) {
+      stop("Sample(s) not found in the results for tool 'SoupX': ",
+           paste(samples, collapse = ", "))
+    }
+    results <- results[setdiff(samples, skipped)]
+    if (length(skipped) > 0) {
+      warning("SoupX has no results for sample(s) ",
+              paste0("'", skipped, "'", collapse = ", "),
+              ", so they are not plotted. runSoupX() skips samples on which ",
+              "SoupX fails.", call. = FALSE)
+    }
+  }
+  list(sample = sample, results = results)
+}
 
 #' Plot SoupX Result
 #' @description This function will generate a combination of plots basing on the
@@ -532,8 +577,11 @@ setReplaceMethod("getSoupX",
 #' input matrix, and then devided by the input.
 #' @param inSCE A \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object. With
 #' \code{\link{runSoupX}} already applied.
-#' @param sample Character vector. Indicates which sample each cell belongs to.
-#' Default \code{NULL}.
+#' @param sample A single character specifying a name that can be found in
+#' \code{colData(inSCE)}, or a vector with the sample of each cell. Use the same
+#' as for \code{\link{runSoupX}}. If that was run without \code{sample}, all
+#' cells are plotted together when this is \code{NULL}, or separately for each
+#' sample given here. Default \code{NULL}.
 #' @param background Logical. Whether \code{background} was applied when
 #' running \code{\link{runSoupX}}. Default \code{FALSE}.
 #' @param reducedDimName Character. The embedding to use for plotting. Leave it
@@ -570,7 +618,9 @@ setReplaceMethod("getSoupX",
 #' @param axisSize Numeric. Size of x/y-axis ticks. Default \code{NULL}.
 #' @param legendSize Numeric. Size of legend. Default \code{NULL}.
 #' @param legendTitleSize Numeric. Size of legend title. Default \code{NULL}.
-#' @return ggplot object of the combination of UMAPs. See description.
+#' @return ggplot object of the combination of UMAPs. See description. Samples
+#' that \code{\link{runSoupX}} skipped have no plots, with a warning that names
+#' them.
 #' @seealso runSoupX
 #' @export
 #' @examples
@@ -604,14 +654,13 @@ plotSoupXResults <- function(inSCE,
                             )
 {
     combinePlot <- match.arg(combinePlot)
-    sample <- .manageCellVar(inSCE, var = sample)
+    saved <- .getSoupXToPlot(inSCE, sample, background)
+    sample <- saved$sample
     samples <- unique(sample)
-    results <- getSoupX(inSCE, sampleID = samples, background = background)
-    # Doing this redundancy-like step because: If sample given NULL when running
-    # runSoupX(), the actual sample label saved will be "all_cells", which users
-    # won't know.
+    results <- saved$results
     samplePlots <- list()
-    for (s in samples) {
+    # Without the samples that have no results
+    for (s in names(results)) {
         param <- results[[s]]$param
         sampleIdx <- sample == s
         tmpSCE <- inSCE[,sampleIdx]
@@ -641,10 +690,16 @@ plotSoupXResults <- function(inSCE,
         if (is.null(reducedDimName)) {
             useRedDim <- param$reducedDimName
         }
+        clusterCol <- param$cluster
+        if (length(clusterCol) > 1) {
+            # A vector of labels. runSoupX() also saved them in colData.
+            clusterCol <- ifelse(isTRUE(background),
+                                 "soupX_bg_clusters", "soupX_clusters")
+        }
         plotList <- list(
             scatter_soupXClusters =
                 plotSCEDimReduceColData(tmpSCE,
-                                        param$cluster,
+                                        clusterCol,
                                         useRedDim,
                                         title = "Cluster",
                                         labelClusters = labelClusters,

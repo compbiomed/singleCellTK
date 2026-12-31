@@ -33,8 +33,11 @@ plotSoupXResults(
 \item{inSCE}{A \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object. With
 \code{\link{runSoupX}} already applied.}
 
-\item{sample}{Character vector. Indicates which sample each cell belongs to.
-Default \code{NULL}.}
+\item{sample}{A single character specifying a name that can be found in
+\code{colData(inSCE)}, or a vector with the sample of each cell. Use the same
+as for \code{\link{runSoupX}}. If that was run without \code{sample}, all
+cells are plotted together when this is \code{NULL}, or separately for each
+sample given here. Default \code{NULL}.}
 
 \item{background}{Logical. Whether \code{background} was applied when
 running \code{\link{runSoupX}}. Default \code{FALSE}.}
@@ -93,7 +96,9 @@ to 1. Default \code{1}.}
 \item{legendTitleSize}{Numeric. Size of legend title. Default \code{NULL}.}
 }
 \value{
-ggplot object of the combination of UMAPs. See description.
+ggplot object of the combination of UMAPs. See description. Samples
+that \code{\link{runSoupX}} skipped have no plots, with a warning that names
+them.
 }
 \description{
 This function will generate a combination of plots basing on the
