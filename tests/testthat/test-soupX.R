@@ -277,3 +277,114 @@ test_that("runSoupX stops on invalid arguments", {
   expect_error(run(sample = "sample", background = threeSamples,
                    bgBatch = withNA, cluster = "group"), "'bgBatch'")
 })
+
+test_that("plotSoupXResults works without 'sample'", {
+  one <- threeSamples[, threeSamples$sample == "A"]
+  sce <- quietly(runSoupX(one, cluster = "group"))
+  plots <- quietly(plotSoupXResults(sce, combinePlot = "none"))
+  # The clusters and five markers
+  expect_length(plots, 6)
+  clusterPlot <- plots$scatter_soupXClusters
+  expect_equal(as.character(clusterPlot$data$color), one$group)
+  expect_s3_class(quietly(plotSoupXResults(sce)), "ggplot")
+
+  bySample <- quietly(runSoupX(one, sample = "sample", cluster = "group"))
+  expect_error(plotSoupXResults(bySample), "Supply 'sample'")
+})
+
+test_that("plotSoupXResults splits a run without 'sample' by sample", {
+  sce <- quietly(runSoupX(threeSamples, cluster = "group"))
+  plots <- quietly(
+    plotSoupXResults(sce, sample = "sample", combinePlot = "none")
+  )
+  expect_setequal(names(plots$Sample), c("A", "B", "C"))
+  umap <- reducedDim(sce, "SoupX_UMAP_all_cells")
+  for (s in c("A", "B", "C")) {
+    clusterPlot <- plots$Sample[[s]]$scatter_soupXClusters
+    isS <- sce$sample == s
+    expect_equal(as.character(clusterPlot$data$color), sce$group[isS])
+    expect_equal(unname(clusterPlot$data[[1]]), unname(umap[isS, 1]))
+  }
+})
+
+test_that("plotSoupXResults plots the other samples when one was skipped", {
+  sce <- quietly(runSoupX(threeSamples, sample = "sample",
+                          cluster = "clusters"))
+  plotSoupX <- function(...) {
+    soupXWarnings(plotSoupXResults(..., sample = "sample"))
+  }
+  res <- plotSoupX(sce, combinePlot = "none")
+  expect_length(res$warnings, 1)
+  expect_match(res$warnings, "no results for.*'B'")
+  expect_setequal(names(res$value$Sample), c("A", "C"))
+  expect_equal(lengths(res$value$Sample, use.names = FALSE), c(6, 6))
+
+  res <- plotSoupX(sce, combinePlot = "sample")
+  expect_setequal(names(res$value$Sample), c("A", "C"))
+  res <- plotSoupX(sce, combinePlot = "all")
+  expect_s3_class(res$value, "ggplot")
+  expect_length(res$warnings, 1)
+
+  # With one sample left, the plots are still stored under its name
+  noC <- sce[, sce$sample != "C"]
+  for (combinePlot in c("none", "sample")) {
+    res <- plotSoupX(noC, combinePlot = combinePlot)
+    expect_named(res$value, "Sample")
+    expect_named(res$value$Sample, "A")
+  }
+})
+
+test_that("plotSoupXResults stops when it has nothing to plot", {
+  sce <- quietly(runSoupX(threeSamples, sample = "sample",
+                          cluster = "clusters"))
+  onlyB <- sce[, sce$sample == "B"]
+  expect_error(plotSoupXResults(onlyB, sample = "sample"), "not found.*B")
+
+  # Objects from earlier versions can also hold an older run on all cells
+  getSoupX(sce, sampleID = "all_cells") <- getSoupX(sce, sampleID = "A")[[1]]
+  onlyB <- sce[, sce$sample == "B"]
+  expect_error(plotSoupXResults(onlyB, sample = "sample"), "not found.*B")
+  expect_error(plotSoupXResults(sce), "Supply 'sample'")
+  res <- soupXWarnings(
+    plotSoupXResults(sce, sample = "sample", combinePlot = "none")
+  )
+  expect_match(res$warnings, "'B'")
+  expect_setequal(names(res$value$Sample), c("A", "C"))
+})
+
+test_that("plotSoupXResults stops on missing sample labels", {
+  one <- threeSamples[, threeSamples$sample == "A"]
+  sce <- quietly(runSoupX(one, cluster = "group"))
+  sce$sample[1] <- NA
+  expect_error(plotSoupXResults(sce, sample = "sample"), "'sample'")
+})
+
+test_that("SoupX results can be set with a number as the sample label", {
+  sce <- threeSamples
+  getSoupX(sce, sampleID = 2) <- list(rho = 0.1)
+  expect_named(getSoupX(sce), "2")
+  expect_equal(getSoupX(sce, sampleID = 2)[["2"]]$rho, 0.1)
+})
+
+test_that("plotSoupXResults uses a cluster vector and any sample label", {
+  # As a factor or number, these labels are not in the order of the results
+  labels <- c(A = 3, B = 2, C = 1)[threeSamples$sample]
+  threeSamples$number <- unname(labels)
+  threeSamples$factor <- factor(labels, levels = 0:3)
+  sce <- quietly(runSoupX(threeSamples, sample = "number",
+                          cluster = threeSamples$group))
+  for (column in c("number", "factor")) {
+    plots <- quietly(
+      plotSoupXResults(sce, sample = column, combinePlot = "none")
+    )
+    expect_setequal(names(plots$Sample), c("1", "2", "3"))
+    for (s in c("1", "2", "3")) {
+      isS <- sce$number == s
+      clusterPlot <- plots$Sample[[s]]$scatter_soupXClusters
+      expect_equal(as.character(clusterPlot$data$color),
+                   paste0(s, "-", sce$group[isS]))
+      markers <- getSoupX(sce, sampleID = sce$factor[isS][1])[[1]]$markersUsed
+      expect_true(all(names(plots$Sample[[s]])[-1] %in% markers$gene))
+    }
+  }
+})
