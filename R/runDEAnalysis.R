@@ -147,6 +147,18 @@
   return(deg)
 }
 
+# Stop if the covariates determine the condition. limma and MAST leave out a
+# design column that the others determine, and the condition coefficient then
+# compares other cells than the two groups. Covariates may repeat each other.
+.checkCondEstimable <- function(design, condColumn, covariates) {
+  covDesign <- design[, colnames(design) != condColumn, drop = FALSE]
+  if (qr(design)$rank == qr(covDesign)$rank) {
+    stop("The condition cannot be separated from the covariates: ",
+         paste(covariates, collapse = ", "),
+         ". Remove the covariate(s) that determine the group of a cell.")
+  }
+}
+
 # Calculate extra metrics for each deg
 # Including the mean expression value in group1,
 # Percentage of cells in group1 that express each gene
@@ -429,15 +441,7 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
         stats::as.formula(paste0("~", paste0(c('condition', covSafe$terms),
                                              collapse = "+"))),
         data = annotData)
-    # lmFit() leaves out a column that the others determine. If the covariates
-    # determine the condition, the condition coefficient then compares other
-    # cells than the two groups. Covariates may repeat each other.
-    covDesign <- design[, colnames(design) != "conditioncond2", drop = FALSE]
-    if (qr(design)$rank == qr(covDesign)$rank) {
-      stop("The condition cannot be separated from the covariates: ",
-           paste(covariates, collapse = ", "),
-           ". Remove the covariate(s) that determine the group of a cell.")
-    }
+    .checkCondEstimable(design, "conditioncond2", covariates)
     fit <- limma::lmFit(mat, design)
     ebayes <- limma::eBayes(fit)
     # Only the condition is tested; covariates are adjusted for. The columns
@@ -633,7 +637,14 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       covSafe <- paste0(".sctkVar", seq_along(covariates))
       names(covariateDat) <- covSafe
     }
-    cdat <- cbind(cdat, covariateDat)
+    # A level that no selected cell has cannot be estimated.
+    cdat <- cbind(cdat, droplevels(covariateDat))
+    if (length(covSafe) > 0) {
+      # Without cngeneson, which the user did not choose
+      design <- stats::model.matrix(
+        stats::reformulate(c("condition", covSafe)), data = cdat)
+      .checkCondEstimable(design, "conditionc2", covariates)
+    }
     sca <- MAST::FromMatrix(mat, cdat, check_sanity = check_sanity)
     cdr2 <- colSums(SummarizedExperiment::assay(sca) > 0)
     SummarizedExperiment::colData(sca)$cngeneson <- scale(cdr2)

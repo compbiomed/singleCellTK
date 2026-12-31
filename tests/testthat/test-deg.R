@@ -124,6 +124,60 @@ test_that(desc = "Testing MAST DE", {
   testthat::expect_true("aVSbMAST" %in% names(metadata(sceBatches)$diffExp))
 })
 
+# MAST on groups A and B of `cond`, returning the result table
+.runSimMAST <- function(sim, ...) {
+  res <- suppressMessages(
+    runMAST(sim, class = "cond", classGroup1 = "A", classGroup2 = "B",
+            groupName1 = "A", groupName2 = "B", analysisName = "sim",
+            verbose = FALSE, ...)
+  )
+  metadata(res)$diffExp$sim$result
+}
+
+test_that("MAST DE stops only if covariates determine the condition", {
+  set.seed(1)
+  cond <- rep(c("A", "B", "C"), each = 24)
+  # Each sample belongs to one condition. Cells of group C are not used, and
+  # only they have the first level of `batch`. Each batch is from one lab.
+  colData <- DataFrame(cond = cond,
+                       samp = paste0("s", rep(1:6, each = 12)),
+                       batch = factor(ifelse(cond == "C", "a",
+                                             rep(c("b", "c", "d"), 24))),
+                       lab = rep(c("l1", "l1", "l2"), 24),
+                       depth = stats::rnorm(72))
+  detected <- stats::rbinom(50 * 72, 1, 0.7)
+  mat <- matrix(detected * stats::rnorm(50 * 72, mean = 6), nrow = 50,
+                dimnames = list(paste0("g", 1:50), paste0("c", 1:72)))
+  sim <- SingleCellExperiment(list(logcounts = mat), colData = colData)
+  expect_error(suppressWarnings(.runSimMAST(sim, covariates = "samp")),
+               regexp = "cannot be separated from the covariates: samp")
+  expect_error(suppressWarnings(
+    .runSimMAST(sim, covariates = c("depth", "samp"))
+  ), regexp = "cannot be separated from the covariates: depth, samp")
+
+  # A level that no selected cell has is ignored.
+  expect_no_warning(res <- .runSimMAST(sim, covariates = "batch"))
+  used <- sim[, cond != "C"]
+  used$batch <- droplevels(used$batch)
+  expect_equal(res, .runSimMAST(used, covariates = "batch"))
+  # The lab adds nothing to the batch, which does not affect the condition.
+  res2 <- suppressWarnings(.runSimMAST(sim, covariates = c("batch", "lab")))
+  expect_equal(res2$Pvalue[match(res$Gene, res2$Gene)], res$Pvalue,
+               tolerance = 1e-4)
+
+  # The number of detected genes separates the groups, but no covariate does.
+  mat[] <- stats::rnorm(50 * 72, mean = 6)
+  for (cell in 1:72) {
+    genes <- sample(50, if (cond[cell] == "A") 10 else 20)
+    mat[genes, cell] <- 0
+  }
+  assay(sim, "logcounts") <- mat
+  for (covariates in list(NULL, character(0), "batch")) {
+    res <- suppressWarnings(.runSimMAST(sim, covariates = covariates))
+    expect_equal(nrow(res), 50)
+  }
+})
+
 test_that(desc = "Testing DESeq2 DE", {
   sceBatches <- runDESeq2(inSCE = sceBatches,
                           class = "cell_type",
