@@ -119,3 +119,77 @@ test_that(desc = "Testing Rtsne TSNE", {
     expect_is(p3, "ggplot")
     expect_is(p4, "ggplot")
 })
+
+# Seurat embeddings from a reducedDim that Seurat didn't make (#774)
+seuratEmbeddings <- c("seuratUMAP", "seuratTSNE")
+pcs <- stats::prcomp(t(as.matrix(assay(sce, "logcounts"))), rank. = 15)$x
+
+.embed <- function(method, reduction, name = "PCA", ...) {
+  reducedDim(sce, name) <- reduction
+  suppressMessages(suppressWarnings(
+    res <- runDimReduce(sce, method = method, useReducedDim = name,
+                        reducedDimName = "embedding", seed = 1, ...)
+  ))
+  unname(reducedDim(res, "embedding"))
+}
+
+test_that("Seurat embeddings use a PCA from another method", {
+  res <- runDimReduce(sce, method = "scaterPCA", useAssay = "logcounts",
+                      useFeatureSubset = "hvf", reducedDimName = "My_PCA")
+  for (method in seuratEmbeddings) {
+    fromScater <- suppressMessages(suppressWarnings(
+      runDimReduce(res, method = method, useReducedDim = "My_PCA",
+                   reducedDimName = "embedding", seed = 1)
+    ))
+    expect_equal(dim(reducedDim(fromScater, "embedding")), c(ncol(sce), 2))
+    # A PCA that Seurat stored earlier must not be used instead
+    withPCA <- suppressMessages(
+      runSeuratPCA(res, useAssay = "logcounts", verbose = FALSE)
+    )
+    again <- suppressMessages(suppressWarnings(
+      runDimReduce(withPCA, method = method, useReducedDim = "My_PCA",
+                   reducedDimName = "embedding", seed = 1)
+    ))
+    expect_equal(reducedDim(again, "embedding"),
+                 reducedDim(fromScater, "embedding"))
+  }
+})
+
+test_that("Seurat embeddings accept any reducedDim", {
+  for (method in seuratEmbeddings) {
+    ref <- .embed(method, pcs)
+    noNames <- unname(pcs)
+    rownames(noNames) <- rownames(pcs)
+    expect_equal(try(.embed(method, noNames), silent = TRUE), ref,
+                 info = paste(method, "without column names"))
+    expect_equal(try(.embed(method, as.data.frame(pcs)), silent = TRUE), ref,
+                 info = paste(method, "with a data.frame"))
+    expect_equal(try(.embed(method, pcs, "2D_My.PCA"), silent = TRUE), ref,
+                 info = paste(method, "with a name that starts with a digit"))
+  }
+})
+
+test_that("Seurat embeddings use all components if there are fewer", {
+  for (method in seuratEmbeddings) {
+    reducedDim(sce, "PCA5") <- pcs[, 1:5]
+    expect_equal(try(.embed(method, pcs[, 1:5]), silent = TRUE),
+                 .embed(method, pcs[, 1:5], dims = 5), info = method)
+    messages <- testthat::capture_messages(suppressWarnings(try(
+      runDimReduce(sce, method = method, useReducedDim = "PCA5",
+                   reducedDimName = "embedding", seed = 1), silent = TRUE
+    )))
+    expect_match(messages, "'dims' .*10.* only 5 components", all = FALSE)
+    # A missing reduction still gives Seurat's own error
+    run <- if (method == "seuratUMAP") runSeuratUMAP else runSeuratTSNE
+    expect_error(suppressWarnings(run(sce)), "pca.*not found")
+  }
+})
+
+test_that("Seurat embeddings accept 'dims' as a vector", {
+  for (method in seuratEmbeddings) {
+    expect_equal(try(.embed(method, pcs, dims = 1:8), silent = TRUE),
+                 .embed(method, pcs, dims = 8), info = method)
+    expect_equal(try(.embed(method, pcs[, 1:5], dims = 1:8), silent = TRUE),
+                 .embed(method, pcs[, 1:5], dims = 5), info = method)
+  }
+})

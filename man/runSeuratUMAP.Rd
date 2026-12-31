@@ -29,7 +29,8 @@ runSeuratUMAP(
 Default \code{seuratUMAP}.}
 
 \item{dims}{Numerical value of how many reduction components to use for UMAP
-computation. Default \code{10}.}
+computation, starting with the first. If the reduction has fewer, all are
+used. Of a vector, only the length is used. Default \code{10}.}
 
 \item{minDist}{Sets the \code{"min.dist"} parameter to the underlying UMAP
 call. See \link[Seurat]{RunUMAP} for more information. Default \code{0.3}.}

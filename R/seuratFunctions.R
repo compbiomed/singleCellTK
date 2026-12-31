@@ -993,6 +993,27 @@ runSeuratFindClusters <- function(inSCE,
   return(inSCE)
 }
 
+#' .availableDims
+#' Limits the number of dimensions to use to those that a reduction has
+#' @param seuratObject Seurat object
+#' @param reduction Name of the reduction. One that doesn't exist is left to
+#' Seurat to report.
+#' @param dims Number of dimensions requested, or a vector with one element for
+#' each of them, such as \code{1:10}
+#' @return Integer vector with the dimensions to use
+#' @noRd
+.availableDims <- function(seuratObject, reduction, dims) {
+  dims <- seq(dims)
+  available <- ncol(seuratObject@reductions[[reduction]])
+  if (!is.null(available) && length(dims) > available) {
+    message("'dims' asks for ", length(dims), " components, but the ",
+            "reduction has only ", available, " components. Using all of ",
+            "them.")
+    dims <- seq_len(available)
+  }
+  dims
+}
+
 #' runSeuratTSNE
 #' Computes tSNE from the given sce object and stores the tSNE computations back
 #' into the sce object
@@ -1001,8 +1022,9 @@ runSeuratFindClusters <- function(inSCE,
 #' One of "pca" or "ica". Default \code{"pca"}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat tSNE
 #' Default \code{seuratTSNE}.
-#' @param dims Number of reduction components to use for tSNE computation.
-#' Default \code{10}.
+#' @param dims Number of reduction components to use for tSNE computation,
+#' starting with the first. If the reduction has fewer, all are used. Of a
+#' vector, only the length is used. Default \code{10}.
 #' @param perplexity Adjust the perplexity tuneable parameter for the underlying
 #' tSNE call. Default \code{30}.
 #' @param externalReduction Pass DimReduc object if PCA/ICA computed through
@@ -1031,7 +1053,7 @@ runSeuratTSNE <- function(inSCE,
     Seurat::RunTSNE(
       seuratObject,
       reduction = useReduction,
-      dims = seq(dims),
+      dims = .availableDims(seuratObject, useReduction, dims),
       perplexity = perplexity,
       check_duplicates = FALSE,
       seed.use = seed
@@ -1053,7 +1075,8 @@ runSeuratTSNE <- function(inSCE,
 #' @param reducedDimName Name of new reducedDims object containing Seurat UMAP
 #' Default \code{seuratUMAP}.
 #' @param dims Numerical value of how many reduction components to use for UMAP
-#' computation. Default \code{10}.
+#' computation, starting with the first. If the reduction has fewer, all are
+#' used. Of a vector, only the length is used. Default \code{10}.
 #' @param minDist Sets the \code{"min.dist"} parameter to the underlying UMAP
 #' call. See \link[Seurat]{RunUMAP} for more information. Default \code{0.3}.
 #' @param nNeighbors Sets the \code{"n.neighbors"} parameter to the underlying
@@ -1101,7 +1124,7 @@ runSeuratUMAP <- function(inSCE,
   seuratObject <- Seurat::RunUMAP(
     seuratObject,
     reduction = useReduction,
-    dims = seq(dims),
+    dims = .availableDims(seuratObject, useReduction, dims),
     min.dist = minDist,
     n.neighbors = nNeighbors,
     spread = spread,
