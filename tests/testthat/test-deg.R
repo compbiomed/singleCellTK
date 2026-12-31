@@ -178,6 +178,112 @@ test_that("MAST DE stops only if covariates determine the condition", {
   }
 })
 
+# Counts-like data for MAST: groups A and B of 40 cells. Gene 1 is detected
+# only in group A and gene 2 only in group B. Gene 3 is detected in one cell of
+# each group. Gene 4 is high in group A and at background level in group B.
+.simOnOff <- function() {
+  set.seed(1)
+  cond <- rep(c("A", "B"), each = 40)
+  detected <- matrix(stats::rbinom(100 * 80, 1, 0.6), nrow = 100)
+  mat <- detected * stats::rnorm(100 * 80, mean = 7, sd = 0.7)
+  background <- detected == 0 & stats::runif(100 * 80) < 0.3
+  mat[background] <- stats::runif(sum(background), 0.3, 0.8)
+  dimnames(mat) <- list(paste0("g", 1:100), paste0("c", 1:80))
+  mat[1, ] <- ifelse(cond == "A", 7, 0)
+  mat[2, ] <- ifelse(cond == "B", 7, 0)
+  mat[3, ] <- 0
+  mat[3, c(1, 41)] <- 7
+  mat[4, ] <- ifelse(cond == "A", 7, 0.5)
+  # Not constant, since MAST needs some variation
+  high <- mat[1:4, ] > 1
+  mat[1:4, ][high] <- mat[1:4, ][high] + stats::rnorm(sum(high), sd = 0.3)
+  SingleCellExperiment(list(logcounts = mat),
+                       colData = DataFrame(cond = cond,
+                                           batch = rep(c("x", "y"), 40)))
+}
+
+# The hurdle test of MAST, called directly. Returns p-values and fold changes.
+.fitMAST <- function(mat, group, batch = NULL) {
+  colData <- data.frame(wellKey = colnames(mat), batch = "x",
+                        group = factor(group, levels = c("B", "A")),
+                        detected = as.numeric(scale(colSums(mat > 0))))
+  design <- ~ group + detected
+  if (!is.null(batch)) {
+    colData$batch <- batch
+    design <- ~ group + detected + batch
+  }
+  sca <- suppressMessages(MAST::FromMatrix(mat, colData))
+  fit <- suppressMessages(MAST::zlm(design, sca))
+  res <- suppressMessages(MAST::summary(fit, doLRT = "groupA"))$datatable
+  res <- as.data.frame(res[res$contrast == "groupA", ])
+  res$primerid <- as.character(res$primerid)
+  pvalue <- res[res$component == "H", ]
+  logFC <- res[res$component == "logFC", ]
+  data.frame(Pvalue = pvalue[match(rownames(mat), pvalue$primerid),
+                             "Pr(>Chisq)"],
+             Log2_FC = logFC$coef[match(rownames(mat), logFC$primerid)],
+             row.names = rownames(mat))
+}
+
+# The values after the adaptive threshold
+.thresholdMAST <- function(mat) {
+  invisible(utils::capture.output(
+    res <- suppressMessages(
+      MAST::thresholdSCRNACountMatrix(mat, nbins = 20, min_per_bin = 30)
+    )
+  ))
+  res$counts_threshold
+}
+
+test_that("MAST gives a fold change to genes that one group lacks", {
+  sim <- .simOnOff()
+  mat <- .thresholdMAST(logcounts(sim))
+  isA <- sim$cond == "A"
+  means <- rowMeans(mat[, isA]) - rowMeans(mat[, !isA])
+  # The threshold leaves gene 4 no cell in group B, and gene 3 one per group.
+  expect_equal(unname(rowSums(mat[1:4, isA] > 0)), c(40, 0, 1, 40))
+  expect_equal(unname(rowSums(mat[1:4, !isA] > 0)), c(0, 40, 1, 0))
+
+  for (covariates in list(NULL, "batch")) {
+    expect_message(
+      res <- runMAST(sim, class = "cond", classGroup1 = "A",
+                     classGroup2 = "B", groupName1 = "A", groupName2 = "B",
+                     analysisName = "sim", verbose = FALSE,
+                     covariates = covariates),
+      regexp = "no fold change for 3 feature"
+    )
+    res <- metadata(res)$diffExp$sim$result
+    rownames(res) <- res$Gene
+    ref <- .fitMAST(mat, sim$cond, if (is.null(covariates)) NULL else sim$batch)
+    ref <- ref[res$Gene, ]
+    # Only the missing fold changes of genes 1, 2 and 4 are filled in, with the
+    # means of the values that MAST was given.
+    expect_setequal(rownames(ref)[is.na(ref$Log2_FC)], paste0("g", 1:4))
+    ref[c("g1", "g2", "g4"), "Log2_FC"] <- means[c("g1", "g2", "g4")]
+    expect_equal(res$Log2_FC, ref$Log2_FC)
+    expect_equal(res$Pvalue, ref$Pvalue)
+    expect_equal(res$FDR, stats::p.adjust(ref$Pvalue, "fdr"))
+    expect_true(res["g4", "Log2_FC"] >
+                  res["g4", "group1MeanExp"] - res["g4", "group2MeanExp"])
+  }
+
+  up <- .runSimMAST(sim, onlyPos = TRUE, fdrThreshold = 0.001)
+  expect_setequal(up$Gene, c("g1", "g4"))
+  markers <- suppressMessages(
+    runFindMarker(sim, method = "MAST", cluster = "cond", fdrThreshold = 0.001)
+  )
+  markers <- metadata(markers)$findMarker
+  expect_setequal(paste(markers$Gene, markers$cond), c("g1 A", "g4 A", "g2 B"))
+
+  # Nothing to fill in, nothing to say
+  expect_no_message(
+    runMAST(sim[-(1:4), ], class = "cond", classGroup1 = "A",
+            classGroup2 = "B", groupName1 = "A", groupName2 = "B",
+            analysisName = "sim", verbose = FALSE),
+    message = "no fold change"
+  )
+})
+
 test_that(desc = "Testing DESeq2 DE", {
   sceBatches <- runDESeq2(inSCE = sceBatches,
                           class = "cell_type",

@@ -195,6 +195,15 @@
 #' 1. Index level selection. Only use arguments \code{index1} and \code{index2}.
 #' 2. Annotation level selection. Only use arguments \code{class},
 #' \code{classGroup1} and \code{classGroup2}.
+#'
+#' MAST cannot estimate a fold change if one of the groups has no cell in which
+#' the feature is detected. \code{Log2_FC} is then the difference between the
+#' group means of the values that MAST was given. It is not adjusted for
+#' covariates or for the number of detected features per cell, so it is only
+#' roughly comparable to the other fold changes. A message gives the number of
+#' such features, also when \code{verbose = FALSE}. The p-values are those of
+#' MAST. If too few cells are left to estimate a fold change for another reason,
+#' \code{Log2_FC} stays missing, and filters on it leave the feature out.
 #' @seealso See \code{\link{plotDEGHeatmap}}, \code{\link{plotDEGRegression}},
 #' \code{\link{plotDEGViolin}} and \code{\link{plotDEGVolcano}} for
 #' visualization method after running DE analysis.
@@ -679,6 +688,23 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                                 c('primerid', 'coef', 'ci.hi', 'ci.lo')],
                       by = "primerid")
     fcHurdle$fdr <- stats::p.adjust(fcHurdle$`Pr(>Chisq)`, "fdr")
+    # MAST gives no fold change if a group has no detected cell. Such genes can
+    # be the best markers, so use the difference of the group means of the
+    # fitted values. Other missing values stay, because they come from too few
+    # cells to tell the direction.
+    genes <- as.character(fcHurdle$primerid)
+    fitted <- SummarizedExperiment::assay(sca)[genes, , drop = FALSE]
+    isGroup1 <- SummarizedExperiment::colData(sca)$condition == "c1"
+    fitted1 <- fitted[, isGroup1, drop = FALSE]
+    fitted2 <- fitted[, !isGroup1, drop = FALSE]
+    fill <- which(is.na(fcHurdle$coef) &
+                    xor(rowSums(fitted1 > 0) == 0, rowSums(fitted2 > 0) == 0))
+    if (length(fill) > 0) {
+      fcHurdle$coef[fill] <- (rowMeans(fitted1) - rowMeans(fitted2))[fill]
+      message("MAST gave no fold change for ", length(fill), " feature(s) ",
+              "that are not detected in one of the groups. Using the ",
+              "difference of the group means for them.")
+    }
     fcHurdleSig <- merge(fcHurdle,
                          data.table::as.data.table(S4Vectors::mcols(sca)),
                          by = "primerid")
