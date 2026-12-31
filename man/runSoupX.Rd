@@ -63,7 +63,9 @@ character string for specifying clustering label stored in
 \code{colData(inSCE)}, or a character vector with as many elements as cells.
 When not supplied, cells are clustered with the steps of
 \code{scran::quickCluster} (method "igraph"), computed with scrapper and
-bluster.}
+bluster.
+Each sample needs at least two clusters. Automatic clustering merges clusters
+with fewer than 100 cells, so supply labels for small samples.}
 
 \item{reducedDimName}{A single character string of the prefix of output
 corrected embedding matrix for each sample. Default \code{"SoupX_UMAP_"} when

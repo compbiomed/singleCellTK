@@ -32,6 +32,8 @@
 #' When not supplied, cells are clustered with the steps of
 #' \code{scran::quickCluster} (method "igraph"), computed with scrapper and
 #' bluster.
+#' Each sample needs at least two clusters. Automatic clustering merges clusters
+#' with fewer than 100 cells, so supply labels for small samples.
 #' @param reducedDimName A single character string of the prefix of output
 #' corrected embedding matrix for each sample. Default \code{"SoupX_UMAP_"} when
 #' not using a background, otherwise, \code{"SoupX_bg_UMAP_"}.
@@ -492,6 +494,7 @@ runSoupX <- function(inSCE,
         sc <- SoupX::setClusters(sc, stats::setNames(inSCE$SoupX_cluster,
                                                     colnames(inSCE)))
     }
+    .checkSoupXClusters(sc$metaData$clusters)
 
     sc <- SoupX::autoEstCont(sc, doPlot = FALSE, tfidfMin = tfidfMin,
                              soupQuantile = soupQuantile,
@@ -507,6 +510,16 @@ runSoupX <- function(inSCE,
                           reducedDimName = "sampleUMAP", verbose = FALSE)
     return(list(sc = sc, out = out,
                 umap = SingleCellExperiment::reducedDim(inSCE, "sampleUMAP")))
+}
+
+# SoupX finds marker genes by comparing clusters, so one cluster is not enough
+.checkSoupXClusters <- function(clusters) {
+  if (length(unique(clusters)) < 2) {
+    stop("SoupX needs at least two cell clusters, but there is only one. ",
+         "Automatic clustering merges clusters with fewer than 100 cells, so ",
+         "it often finds only one in small samples. Supply cluster labels ",
+         "with 'cluster'.")
+  }
 }
 
 #' @title Get or Set SoupX Result
