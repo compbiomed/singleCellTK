@@ -20,14 +20,15 @@ runSeuratFindHVG(
 back to it}
 
 \item{useAssay}{Specify the name of the assay to use for computation
-of variable genes. It is recommended to use a raw counts assay with the
-\code{"vst"} method and normalized assay with all other methods. Default
+of variable genes. Use a raw counts assay with the \code{"vst"} method, and
+a log-normalized assay, such as the output of
+\code{\link{runSeuratNormalizeData}}, with all other methods. Default
 is \code{"counts"}.}
 
 \item{method}{selected method to use for computation of highly variable
 genes. One of \code{'vst'}, \code{'dispersion'}, or \code{'mean.var.plot'}.
 Default \code{"vst"} which uses the raw counts. All other methods use
-normalized counts.}
+log-normalized values, and give an error for raw counts.}
 
 \item{hvgNumber}{numeric value of how many genes to select as highly
 variable. Default \code{2000}}
@@ -53,7 +54,12 @@ Find highly variable genes and store in the input sce object
 }
 \examples{
 data(scExample, package = "singleCellTK")
-sce <- runSeuratFindHVG(sce)
+# The default method, "vst", uses raw counts
+sce <- runSeuratFindHVG(sce, useAssay = "counts")
+# The other methods use log-normalized values
+sce <- runSeuratNormalizeData(sce, useAssay = "counts")
+sce <- runSeuratFindHVG(sce, useAssay = "seuratNormData",
+                        method = "dispersion")
 }
 \seealso{
 \code{\link{runFeatureSelection}}, \code{\link{runModelGeneVar}},

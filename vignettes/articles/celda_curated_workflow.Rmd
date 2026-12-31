@@ -74,7 +74,7 @@ div.offset { background-color:inherit ; border-radius: 5px; margin-left: 15px;}
 
 The method specific parameters for `SeuratFindHVG` includes:
 
-- Select method for computation of highly variable genes - selection input **"Select HVG method"**. `Seurat` provides three methods for variable genes identification i.e. `vst` (uses local polynomial regression to fit a relationship between log of variance and log of mean), `mean.var.plot` (uses mean and dispersion to divide features into bins) and `dispersion` (uses highest dispersion values only). 
+- Select method for computation of highly variable genes - selection input **"Select HVG method"**. `Seurat` provides three methods for variable genes identification i.e. `vst` (uses local polynomial regression to fit a relationship between log of variance and log of mean), `mean.var.plot` (uses mean and dispersion to divide features into bins) and `dispersion` (uses highest dispersion values only). `vst` uses the assay chosen above, which should contain raw counts. The other two methods use log-normalized data, which the app computes from that assay.
 - Select variable features - selection input **"Select number of variable features"**.Input the number of genes that should be identified as variable. Default is 2500.
 
 ````{=html}

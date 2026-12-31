@@ -12,6 +12,7 @@
 #' @param inSCE Input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object.
 #' @param useAssay Specify the name of the assay that should be used. Should use
 #' raw counts for \code{"vst"} method, or a normalized assay for other methods.
+#' \code{"mean.var.plot"} and \code{"dispersion"} give an error for raw counts.
 #' @param method Specify the method to use for variable gene selection.
 #' Options include \code{"vst"}, \code{"mean.var.plot"} or \code{"dispersion"}
 #' from Seurat and \code{"modelGeneVar"} from Scran. Default \code{"vst"}
