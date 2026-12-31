@@ -10,6 +10,9 @@ specific to singleCellTK. AI coding agents load the condensed standards
 automatically at session start, plus [`AGENTS.md`](../AGENTS.md) for this
 package.
 
+Found a security problem? Don't open a public issue or pull request; report it
+privately, as described in the [security policy](SECURITY.md).
+
 ## Repository layout
 
 singleCellTK is a standard R package (`R/`, `man/`, `tests/`, `vignettes/`,

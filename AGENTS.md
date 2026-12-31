@@ -102,6 +102,21 @@ No classes of its own. Everything is built on `SingleCellExperiment`:
   `celda::distinctColors()` (plotting helpers). Since celda 1.23.0,
   `celda::decontX()` only forwards to the decontX package.
 
+## Safety rules
+
+Agents working in this repository must:
+
+- **Never read, print, or commit credentials**: tokens, API keys, `.Renviron`,
+  `.Rprofile` secrets, SSH keys, or cloud credentials.
+- **Never exfiltrate data**: do not upload, paste, or send data files,
+  including anything under `data/`, `inst/extdata/`, or user data loaded in a
+  session, to external services.
+- **Never commit absolute local paths** or machine-specific configuration.
+- Report suspected vulnerabilities to the maintainer (see
+  `.github/SECURITY.md`) instead of publishing fixes that disclose them.
+
+`.claude/settings.json` holds the enforced permissions for Claude Code.
+
 ## Overrides
 
 None. Agents may change `inst/shiny/` (maintainer decision, 2026-12-29),

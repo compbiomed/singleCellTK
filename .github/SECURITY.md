@@ -2,13 +2,29 @@
 
 ## Reporting a vulnerability
 
-Please report security issues **privately** to the package maintainer:
+Please report security issues **privately**. Do not open a public GitHub issue
+for them.
 
-**Joshua David Campbell** — <camp@bu.edu>
+- **Preferred:** use the
+  [Report a vulnerability](https://github.com/compbiomed/singleCellTK/security/advisories/new)
+  form on this repository's Security tab. Only you and the maintainers can see
+  the report.
+- **If you can't use the form:** email the maintainer, Joshua David Campbell,
+  at <camp@bu.edu>.
 
-Do not open a public GitHub issue for security problems. Include a
-description, steps to reproduce, and the affected version. You should receive
-a response within TODO business days.
+Include a description, steps to reproduce, and the affected version
+(`packageVersion("singleCellTK")`). You should receive a response within 30
+days.
+
+## Supported versions
+
+| Version | Security fixes |
+|---|---|
+| Current Bioconductor release (`RELEASE_X_Y` branch) | Yes |
+| Bioconductor devel (`devel` branch) | Yes |
+| Older releases | No |
+
+If you use an older release, update to the current one to get security fixes.
 
 ## Scope
 
@@ -17,17 +33,15 @@ QC pipeline. Relevant issues include code execution through crafted input
 files, unsafe handling of downloaded data, and exposure of local files
 through the Shiny app.
 
-## Rules for automated tools and AI agents
+## Hosting the Shiny app for other people
 
-Agents working in this repository must:
-- **Never read, print, or commit credentials**: tokens, API keys, `.Renviron`,
-  `.Rprofile` secrets, SSH keys, or cloud credentials.
-- **Never exfiltrate data**: do not upload, paste, or send data files,
-  including anything under `data/`, `inst/extdata/`, or user data loaded in a
-  session, to external services.
-- **Never commit absolute local paths** or machine-specific configuration.
-- Report suspected vulnerabilities to the maintainer instead of publishing
-  fixes that disclose them.
+The app is made for one person using it on their own computer. If you run it
+for others, for example with Shiny Server, in a container, or on a lab server:
 
-See also `AGENTS.md` (safety rules) and `.claude/settings.json` (enforced
-permissions for Claude Code).
+- Put a login in front of it.
+- Keep singleCellTK and its dependencies up to date.
+- Use R 4.4.0 or later.
+- Only accept files from people you trust.
+- Turn off browsing of the server's files: start the app with
+  `singleCellTK(allowLocalFileAccess = FALSE)`, or set the environment variable
+  `SCTK_ALLOW_LOCAL_FILE_ACCESS=false` if you run the app folder directly.
