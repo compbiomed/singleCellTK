@@ -122,10 +122,29 @@ test_that("a vector gives exactly those heatmaps", {
                                       dims = c(5, 2), combine = FALSE)))
 })
 
-test_that("one number given as text gives the first heatmap", {
-  # The app does this in its ICA tab
-  expect_equal(.titles(.heatmap(dims = "20")), "PC_1")
-  expect_error(.heatmap(dims = "abc"), "'dims' must")
+test_that("the heatmap calls of the app work with a number given as text", {
+  # The ICA tab of the app has a text input, and always gives four labels
+  res <- .heatmap(dims = "5")
+  expect_equal(.titles(res), paste0("PC_", 1:5))
+  expect_null(names(res))
+  labels <- paste0("PC", 1:4)
+  p <- plotSeuratHeatmap(res, dims = "5", ncol = 2, labels = labels)
+  expect_true(ggplot2::is_ggplot(p))
+  # No empty panel for a component that wasn't computed
+  .panels <- function(p) {
+    sum(vapply(p$layers, function(l) inherits(l$geom, "GeomCustomAnn"),
+               logical(1)))
+  }
+  expect_equal(.panels(p), 4)
+  expect_message(
+    p <- plotSeuratHeatmap(.heatmap(dims = "3"), ncol = 2, labels = labels),
+    "no heatmap for component 4"
+  )
+  expect_equal(.panels(p), 3)
+  expect_length(p$layers, 6)
+  for (text in c("abc", "", "0", "-5", "2.5", "Inf")) {
+    expect_error(.heatmap(dims = text), "'dims' must", info = text)
+  }
 })
 
 test_that("JackStraw tests 1 to n, and any of them can be plotted", {

@@ -17,7 +17,8 @@ plotSeuratHeatmap(plotObject, dims, ncol, labels)
 heatmaps be distrbuted (default is 2)}
 
 \item{labels}{list() of labels to draw on heatmaps, such as \code{"PC2"}. The
-number in a label selects the component to plot.}
+number in a label selects the component to plot. Labels of components that
+\code{plotObject} doesn't have are left out, with a message.}
 }
 \value{
 modified plot object

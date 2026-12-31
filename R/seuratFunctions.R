@@ -1344,9 +1344,10 @@ runSeuratHeatmap <- function(inSCE,
   if (is.null(dims)) {
     dims <- available
   }
-  # The ICA tab of the app passes its text input "20", which has always given
-  # only the first heatmap. Keep that. To draw all, use as.numeric(dims) here.
-  if (.isNumberAsText(dims)) dims <- 1
+  if (is.character(dims) && length(dims) == 1) {
+    # The ICA tab of the app has a text input, so it passes "20"
+    dims <- suppressWarnings(as.numeric(dims))
+  }
   dims <- .getDims(dims, available)
   for (i in dims) {
     featuresToScale <-
@@ -1377,14 +1378,6 @@ runSeuratHeatmap <- function(inSCE,
   return(plotObject)
 }
 
-#' .isNumberAsText
-#' @param x Any value
-#' @return \code{TRUE} for one text value that is a number, such as "20"
-#' @noRd
-.isNumberAsText <- function(x) {
-  is.character(x) && length(x) == 1 && !is.na(suppressWarnings(as.numeric(x)))
-}
-
 #' plotSeuratHeatmap
 #' Modifies the heatmap plot object so it contains specified number of heatmaps
 #' in a single plot
@@ -1393,20 +1386,31 @@ runSeuratHeatmap <- function(inSCE,
 #' @param ncol numerical value indicating that in how many columns should the
 #' heatmaps be distrbuted (default is 2)
 #' @param labels list() of labels to draw on heatmaps, such as \code{"PC2"}. The
-#' number in a label selects the component to plot.
+#' number in a label selects the component to plot. Labels of components that
+#' \code{plotObject} doesn't have are left out, with a message.
 #' @return modified plot object
 #' @export
 plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   componentsToPlot <- as.integer(gsub("[^0-9.]", "", labels))
-  if (inherits(plotObject, "list") && !is.null(names(plotObject))) {
+  if (inherits(plotObject, "list")) {
     # runSeuratHeatmap() names the heatmaps if they aren't 1 to n
-    notFound <- setdiff(componentsToPlot, names(plotObject))
-    if (length(notFound) > 0) {
-      stop("'plotObject' has no heatmap for component ",
-           paste(notFound, collapse = ", "), ". It has: ",
-           paste(names(plotObject), collapse = ", "), ".")
+    available <- names(plotObject)
+    if (is.null(available)) {
+      available <- seq_along(plotObject)
     }
-    componentsToPlot <- as.character(componentsToPlot)
+    index <- match(componentsToPlot, available)
+    notFound <- is.na(index)
+    if (any(notFound)) {
+      p <- paste0("'plotObject' has no heatmap for component ",
+                  paste(componentsToPlot[notFound], collapse = ", "),
+                  ". It has: ", paste(available, collapse = ", "), ".")
+      if (all(notFound)) {
+        stop(p)
+      }
+      message(p)
+    }
+    componentsToPlot <- index[!notFound]
+    labels <- labels[!notFound]
   }
   return(cowplot::plot_grid(
     plotlist = plotObject[c(componentsToPlot)],
