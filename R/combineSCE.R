@@ -46,9 +46,9 @@
     
     mat <- rbind(matOrigin, missMat)
     if (anyDuplicated(rownames(mat))) {
-      mat <- mat[!duplicated(rownames(mat)), ]
+      mat <- mat[!duplicated(rownames(mat)), , drop = FALSE]
     }
-    matOrigin <- mat[row, ]
+    matOrigin <- mat[row, , drop = FALSE]
   }
   
   ### combine cols
@@ -62,9 +62,9 @@
     
     mat <- cbind(matOrigin, missMat)
     if (anyDuplicated(colnames(mat))) {
-      mat <- mat[, !duplicated(colnames(mat))]
+      mat <- mat[, !duplicated(colnames(mat)), drop = FALSE]
     }
-    matOrigin <- mat[, col]
+    matOrigin <- mat[, col, drop = FALSE]
   }
   return(matOrigin)
 }
@@ -95,10 +95,10 @@
                 "Resolved the conflicts by choosing the first entries.",
                 "To avoid conflicts, please provide the 'by.r' arguments to ",
                 "specify columns in rowData that does not have conflict between two singleCellExperiment object. ")
-        newFe <- newFe[!duplicated(newFe$rownames), ]
+        newFe <- newFe[!duplicated(newFe$rownames), , drop = FALSE]
     }
     rownames(newFe) <- newFe[['rownames']]
-    newFe <- newFe[allGenes,]
+    newFe <- newFe[allGenes, , drop = FALSE]
     return(newFe)
 }
 
