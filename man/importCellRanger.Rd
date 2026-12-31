@@ -190,6 +190,11 @@ Read the filtered barcodes, features, and matrices for all
  and \code{gzipped}.
  Alternatively, user can call \code{importCellRanger} to explicitly
  specify these arguments.
+
+ If a sample has a \code{metrics_summary.csv} file, its metrics are stored
+ too. The file is looked for in the \code{outs} folder of the sample, then in
+ the sample folder, and then in the folder with the matrix files. Use
+ \code{getSampleSummaryStatsTable(sce, "cellranger")} to see the metrics.
 }
 \examples{
 # Example #1

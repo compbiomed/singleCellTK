@@ -38,6 +38,12 @@ Read the filtered barcodes, features, and matrices for all
  samples from Cell Ranger V2 output. Files are assumed to be named
  "matrix.mtx", "genes.tsv", and "barcodes.tsv".
 }
+\details{
+If there is a \code{metrics_summary.csv} file in \code{dataDir},
+ or in the \code{outs} folder that \code{dataDir} is part of, its metrics
+ are stored too. Use \code{getSampleSummaryStatsTable(sce, "cellranger")} to
+ see them.
+}
 \examples{
 sce <- importCellRangerV2Sample(
     dataDir = system.file("extdata/pbmc_4k_v2_20x20/outs/",

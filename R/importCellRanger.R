@@ -396,9 +396,11 @@
         sampleNames <- .getSampleNames(samplePaths)
     }
     
+    matrixDirs <- character(length(samplePaths))
     for (i in seq_along(samplePaths)) {
         dir <- .getOutputFolderPath(samplePaths[i], cellRangerOuts[i],
             cellRangerOuts2[i])
+        matrixDirs[i] <- dir
         scei <- .constructSCEFromCellRangerOutputs(dir,
             sampleName = sampleNames[i],
             matrixFileName = matrixFileNames[i],
@@ -416,9 +418,11 @@
     sce <- do.call(SingleCellExperiment::cbind, res)
     
     # Load & Store Cell Ranger Summary into SCE
-    metrics_summary <- .importMetricsCellRanger(samplePaths, sampleNames, "outs", "metrics_summary.csv")
-    if (ncol(metrics_summary) > 0) {
-        sce@metadata$sctk$sample_summary[["cellranger"]] <- metrics_summary
+    metrics_summary <- .importMetricsCellRanger(samplePaths, sampleNames,
+        matrixDirs)
+    if (nrow(metrics_summary) > 0) {
+        S4Vectors::metadata(sce)$sctk$sample_summary[["cellranger"]] <-
+            metrics_summary
     }
     # sce <- setSampleSummaryStatsTable(sce, "cellranger", metrics_summary)
     
@@ -577,6 +581,11 @@
 #'  and \code{gzipped}.
 #'  Alternatively, user can call \code{importCellRanger} to explicitly
 #'  specify these arguments.
+#'
+#'  If a sample has a \code{metrics_summary.csv} file, its metrics are stored
+#'  too. The file is looked for in the \code{outs} folder of the sample, then in
+#'  the sample folder, and then in the folder with the matrix files. Use
+#'  \code{getSampleSummaryStatsTable(sce, "cellranger")} to see the metrics.
 #' @return A \code{SingleCellExperiment} object containing the combined count
 #'  matrix, the feature annotations, and the cell annotation.
 #' @examples
@@ -694,6 +703,10 @@ importCellRangerV2 <- function(
 #'  \link[DelayedArray]{DelayedArray} object or not. Default \code{FALSE}.
 #' @param rowNamesDedup Boolean. Whether to deduplicate rownames. Default 
 #'  \code{TRUE}.
+#' @details If there is a \code{metrics_summary.csv} file in \code{dataDir},
+#'  or in the \code{outs} folder that \code{dataDir} is part of, its metrics
+#'  are stored too. Use \code{getSampleSummaryStatsTable(sce, "cellranger")} to
+#'  see them.
 #' @return A \code{SingleCellExperiment} object containing the count
 #'  matrix, the feature annotations, and the cell annotation for the sample.
 #' @examples
@@ -784,6 +797,10 @@ importCellRangerV3 <- function(
 #'  \link[DelayedArray]{DelayedArray} object or not. Default \code{FALSE}.
 #' @param rowNamesDedup Boolean. Whether to deduplicate rownames. Default 
 #'  \code{TRUE}.
+#' @details If there is a \code{metrics_summary.csv} file in \code{dataDir},
+#'  or in the \code{outs} folder that \code{dataDir} is part of, its metrics
+#'  are stored too. Use \code{getSampleSummaryStatsTable(sce, "cellranger")} to
+#'  see them.
 #' @return A \code{SingleCellExperiment} object containing the count
 #'  matrix, the feature annotations, and the cell annotation for the sample.
 #' @examples
@@ -815,33 +832,66 @@ importCellRangerV3Sample <- function(
         rowNamesDedup = rowNamesDedup)
 }
 
-# Find metrics_summary.csv file in each sample and merge them into a single dataframe
-# Additionally, if file not available for a sample, fill that sample with NA
-.importMetricsCellRanger <- function(samplePaths, sampleNames, metricsPath, metricsFile){
+# Find the metrics_summary.csv file of one sample. Returns NULL if there is
+# none.
+# It is normally in "outs", but people also keep it beside the matrix files or
+# in the sample folder (#773). Outside "outs", only the exact file name is used,
+# because these folders may also hold files of other samples.
+.findMetricsCellRanger <- function(samplePath, matrixDir) {
+  metricsFile <- "metrics_summary.csv"
+  inOuts <- list.files(file.path(samplePath, "outs"),
+                       pattern = "metrics_summary\\.csv$", full.names = TRUE)
+  if (length(inOuts) > 0) {
+    return(inOuts[1])
+  }
+
+  # The matrix folder may itself be inside "outs", as with the V2Sample and
+  # V3Sample functions. V2 has one more level, for the reference genome.
+  matrixDir <- normalizePath(matrixDir)
+  parents <- c(dirname(matrixDir), dirname(dirname(matrixDir)))
+  parents <- parents[basename(parents) == "outs"]
+  candidates <- file.path(c(samplePath, matrixDir, parents), metricsFile)
+  candidates <- candidates[file.exists(candidates)]
+  if (length(candidates) > 0) {
+    return(candidates[1])
+  }
+  return(NULL)
+}
+
+# Read the metrics_summary.csv file of each sample and merge them into a matrix
+# with one column per sample. Samples without a usable file are filled with NA.
+.importMetricsCellRanger <- function(samplePaths, sampleNames, matrixDirs) {
   # Check if samplePaths and sampleNames are equal in length
-  if(!identical(length(samplePaths), length(sampleNames))){
+  if (!identical(length(samplePaths), length(sampleNames))) {
     stop("Vectors samplePaths and sampleNames must be equal in length.")
   }
-  
-  # Processing
-  metrics_summary <- list()
-  for(i in seq(samplePaths)){
-    metrics_summary[[i]] <- list.files(pattern= paste0("*", metricsFile, "$"), path = paste0(samplePaths[i], "/", metricsPath), full.names = TRUE)
-    if(length(metrics_summary[[i]]) > 0){
-      metrics_summary[[i]] <- lapply(metrics_summary[[i]], utils::read.csv, header = TRUE, check.names = FALSE)[[1]]
+
+  metrics_summary <- vector("list", length(samplePaths))
+  for (i in seq_along(samplePaths)) {
+    # one row without columns, which becomes a row of NA when merged
+    metrics_summary[[i]] <- data.frame(matrix(nrow = 1, ncol = 0))
+    metricsFile <- .findMetricsCellRanger(samplePaths[i], matrixDirs[i])
+    if (is.null(metricsFile)) {
+      message("Metrics summary file (metrics_summary.csv) not found for ",
+              "sample: ", sampleNames[i])
+      next
     }
-    else{
-      message("Metrics summary file (", metricsFile, ") not found for sample: ", sampleNames[i])
-      ms_colnames_union <- Reduce(union, lapply(metrics_summary, colnames))
-      metrics_summary[[i]] <- data.frame(matrix(data = NA, nrow = 1, ncol = length(ms_colnames_union)))
-      colnames(metrics_summary[[i]]) <- ms_colnames_union
+    metrics <- tryCatch(
+      utils::read.csv(metricsFile, header = TRUE, check.names = FALSE),
+      error = function(e) NULL)
+    if (is.null(metrics) || nrow(metrics) != 1) {
+      message("Metrics summary file for sample ", sampleNames[i],
+              " was skipped, because it doesn't have exactly one row of ",
+              "values: ", metricsFile)
+      next
     }
+    metrics_summary[[i]] <- metrics
   }
-  
-  # Merge cell ranger metrics_summary csv files from all/multiple samples into a single data.frame
+
+  # Merge the metrics of all samples into a single matrix
   metrics_summary <- plyr::rbind.fill(metrics_summary)
   metrics_summary <- t(metrics_summary)
   colnames(metrics_summary) <- sampleNames
-  
+
   return(metrics_summary)
 }
