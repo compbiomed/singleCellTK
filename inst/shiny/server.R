@@ -2093,14 +2093,7 @@ shinyServer(function(input, output, session) {
                      qc_algo_status, input$QCUMAPName)
       
       uniqueSampleNames = unique(colData(vals$original)[[input$qcSampleSelect]])
-      for (algo in algoList) {
-        qc_algo_status[[algo]] <- list(self="done")
-        if (length(uniqueSampleNames) > 1) {
-          for (s in uniqueSampleNames) {
-            qc_algo_status[[algo]][[s]] = TRUE
-          }
-        }
-      }
+      .recordQCTabs(qc_algo_status, algoList, uniqueSampleNames)
     }
   }
   
