@@ -170,3 +170,29 @@ test_that("the tab of a sample without plots has a note", {
   expect_equal(.shownInTab(page, "S2"), c("scatter of S2", "density of S2"))
   expect_equal(names(page$tabs), samples)
 })
+
+test_that("a failed SoupX run doesn't show the plots of an earlier run", {
+  page <- .newPage()
+  set.seed(1)
+  group <- rep(1:3, length.out = 90)
+  means <- matrix(1, 300, 90)
+  means[1:120, ] <- 0.02
+  for (k in 1:3) means[((k - 1) * 40 + 1):(k * 40), group == k] <- 15
+  counts <- matrix(stats::rpois(length(means), means), nrow(means),
+                   dimnames = list(paste0("g", 1:300), paste0("c", 1:90)))
+  sce <- SingleCellExperiment(list(counts = methods::as(counts, "dgCMatrix")))
+  run <- function(inSCE, params) {
+    suppressWarnings(suppressMessages(
+      runCellQC(page$env$.dropSoupXRun(inSCE, list("soupX")),
+                algorithms = "soupX",
+                paramsList = list(soupX = c(list(cluster = group), params)))
+    ))
+  }
+  first <- run(sce, list())
+  expect_named(getSoupX(first), "all_cells")
+  # No gene is specific enough for this limit, so SoupX fails
+  second <- run(first, list(tfidfMin = 100))
+  expect_error(plotSoupXResults(second), "SoupX")
+  # Other tools leave the results of SoupX alone
+  expect_identical(page$env$.dropSoupXRun(first, list("cxds")), first)
+})
