@@ -34,8 +34,8 @@ shinyServer(function(input, output, session) {
   
   #reactive values object
   vals <- reactiveValues(
-    counts = getShinyOption("inputSCEset"),
-    original = getShinyOption("inputSCEset"),
+    counts = .tagAssays(getShinyOption("inputSCEset")),
+    original = .tagAssays(getShinyOption("inputSCEset")),
     batchRes = NULL,
     gsvaRes = NULL,
     gsvaLimma = NULL,
@@ -3883,7 +3883,8 @@ shinyServer(function(input, output, session) {
   ###  Run STEP 2: Identify expressive genes
   ###################################################
   observeEvent(input$pathIndexx, {
-    req(vals$counts)
+    # The box is empty until there are TSCAN results
+    req(vals$counts, input$pathIndexx)
     results <- getTSCANResults(vals$counts, analysisName = "Pseudotime")
     choices <- results$pathClusters[[input$pathIndexx]]
     updatePickerInput(session, "discardCluster", choices = choices,
@@ -4056,7 +4057,8 @@ shinyServer(function(input, output, session) {
   
   # Plot Top DEG expression on cluster
   observeEvent(input$plotTSCANClusterDEG_useCluster, {
-    req(vals$counts)
+    # The box is empty until there are results
+    req(vals$counts, input$plotTSCANClusterDEG_useCluster)
     results <- getTSCANResults(vals$counts,
                                analysisName = "ClusterDEAnalysis",
                                pathName = input$plotTSCANClusterDEG_useCluster)
@@ -7376,7 +7378,9 @@ shinyServer(function(input, output, session) {
   ))
   
   observeEvent(input$pathwayRedDimNames, {
-    if (!is.null(vals$counts)) {
+    # The box is empty until there are pathway scores
+    if (!is.null(vals$counts) &&
+          input$pathwayRedDimNames %in% reducedDimNames(vals$counts)) {
       updateSelectizeInput(session, "pathwayPlotGS",
                            choices = colnames(reducedDim(vals$counts, input$pathwayRedDimNames)))
     }

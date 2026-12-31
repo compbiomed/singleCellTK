@@ -193,6 +193,22 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
 }
 
 
+# A preloaded object may have no assay tags, which the select boxes for assays
+# need. Uses the same tags as importMultipleSources() for an RDS file.
+.tagAssays <- function(inSCE) {
+  if (is.null(inSCE) || !is.null(S4Vectors::metadata(inSCE)$assayType)) {
+    return(inSCE)
+  }
+  tags <- c(counts = "raw", decontXcounts = "raw",
+            logcounts = "transformed", normcounts = "transformed")
+  for (assayName in SummarizedExperiment::assayNames(inSCE)) {
+    known <- assayName %in% names(tags)
+    tag <- if (known) tags[[assayName]] else "uncategorized"
+    inSCE <- expSetDataTag(inSCE, tag, assayName)
+  }
+  inSCE
+}
+
 #-----------#
 # Gene Sets #
 #-----------#
