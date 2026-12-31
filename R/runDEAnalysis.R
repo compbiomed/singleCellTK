@@ -398,7 +398,8 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # column, so no name is parsed as code and a covariate that is itself
     # called "condition" cannot replace the groups (see .sctkSafeTerms).
     covSafe <- .sctkSafeTerms(cov, covariates)
-    annotData <- cbind(annotData, covSafe$data)
+    # A level that no selected cell has cannot be estimated.
+    annotData <- droplevels(cbind(annotData, covSafe$data))
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -421,12 +422,22 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
         stats::as.formula(paste0("~", paste0(c('condition', covSafe$terms),
                                              collapse = "+"))),
         data = annotData)
+    # lmFit() leaves out a column that the others determine. If the covariates
+    # determine the condition, the condition coefficient then compares other
+    # cells than the two groups. Covariates may repeat each other.
+    covDesign <- design[, colnames(design) != "conditioncond2", drop = FALSE]
+    if (qr(design)$rank == qr(covDesign)$rank) {
+      stop("The condition cannot be separated from the covariates: ",
+           paste(covariates, collapse = ", "),
+           ". Remove the covariate(s) that determine the group of a cell.")
+    }
     fit <- limma::lmFit(mat, design)
     ebayes <- limma::eBayes(fit)
-    coef <- seq(ncol(ebayes))[-1]
-    deg <- limma::topTable(ebayes, coef = coef, adjust = 'fdr',
+    # Only the condition is tested; covariates are adjusted for. The columns
+    # of topTable() depend on the coefficients tested, so pick them by name.
+    deg <- limma::topTable(ebayes, coef = "conditioncond2", adjust = "fdr",
                            number = nrow(inSCE))
-    deg <- deg[,c(-2, -3, -6)]
+    deg <- deg[, c("logFC", "P.Value", "adj.P.Val")]
     deg <- cbind(data.frame(Gene = as.character(rownames(deg)),
                             stringsAsFactors = FALSE),
                  deg)
