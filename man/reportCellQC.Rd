@@ -18,7 +18,9 @@ reportCellQC(
 \item{inSCE}{A \link[SingleCellExperiment]{SingleCellExperiment} object containing
 the filtered count matrix with the output from runCellQC function}
 
-\item{sample}{Character. The name of the saved column from the colData indicating the sample grouping variable. Default is "sample"}
+\item{sample}{Character. The name of the \code{colData} column with the
+sample of each cell. Default is \code{"sample"}. If there is no column
+with the default name, all cells are treated as one sample.}
 
 \item{output_file}{Character. The name of the generated file. If NULL/default then the output file name will be based on the name of the Rmarkdown template.}
 
