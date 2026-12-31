@@ -705,6 +705,13 @@ runWilcox <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                       maxGroup2MeanExp = NULL, minGroup1ExprPerc = NULL,
                       maxGroup2ExprPerc = NULL, overwrite = FALSE,
                       verbose = TRUE){
+  # The defaults select groups by class. Drop those that were not asked for
+  # when the cells are selected by index.
+  if (!is.null(index1)) {
+    if (missing(class)) class <- NULL
+    if (missing(classGroup1)) classGroup1 <- NULL
+    if (missing(classGroup2)) classGroup2 <- NULL
+  }
   resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                class, classGroup1, classGroup2, groupName1,
                                groupName2, analysisName, covariates,
