@@ -554,7 +554,9 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       rowName <- paste0(entry$row, "_filter")
       keep <- keep & SummarizedExperiment::rowData(inSCE)[[rowName]]
     }
-    if (!any(keep | is.na(keep))) {
+    # As for cells, features without an answer have always been kept
+    keep <- keep | is.na(keep)
+    if (!any(keep)) {
       stop("This filter will clear all rows. Filter has not been applied.")
     }
     inSCE <- subsetSCERows(inSCE, bool = keep, returnAsAltExp = FALSE)

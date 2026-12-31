@@ -335,6 +335,16 @@ test_that("filterSCE applies feature filters on different assays", {
   expect_equal(rownames(res), rownames(twoSCE)[keep])
 })
 
+test_that("filterSCE keeps features with NA in a filtered assay", {
+  naSCE <- cellsSCE
+  assay(naSCE, "scaled") <- as.matrix(assay(naSCE, "counts")) * 0
+  assay(naSCE, "scaled")[2, 1] <- NA
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams("scaled", 1, 1, "r0", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(naSCE, NULL, params))
+  expect_equal(rownames(res), rownames(naSCE)[2])
+})
+
 test_that("filterSCE ignores the result of an earlier feature filter", {
   earlierSCE <- cellsSCE
   rowData(earlierSCE)$counts_filter <- FALSE
