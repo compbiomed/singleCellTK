@@ -176,6 +176,8 @@ The parameters to the above function include: <br><br>
   sce <- runSeuratSCTransform(inSCE = sce, useAssay = "counts", normAssayName = "SCTCounts", verbose = TRUE)
 ```
 
+The output assay contains the log1p of the counts after `SCTransform` has corrected them for sequencing depth. `SCTransform` drops genes that are found in fewer than 5 cells. These genes are kept in the output assay with a value of 0 in every cell, and a message says how many there are.
+
 The parameters to the above function include: <br><br>
 `inSCE`: an input `SingleCellExperiment` object <br>
 `useAssay`: name of the assay to use for normalization <br>
