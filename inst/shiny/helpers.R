@@ -290,6 +290,8 @@ combineQCMPlots <- function(input, output, combineP, sampleList, plots, plotIds,
 }
 
 combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds, statuses) {
+  # Plots are looked up by label. Factors and numbers would be used as positions
+  sampleList <- as.character(sampleList)
   if (length(sampleList) == 1) {
     # Plot output code from https://gist.github.com/wch/5436415/
     output[[plotIds[[algo]]]] <- renderUI({
@@ -326,7 +328,7 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
       local({
         s <- sampleList[[i]]
         sID <- paste(c(algo, s, "Tab"), collapse = "")
-        if (is.null(statuses[[algo]][[s]])) {
+        if (!s %in% statuses[[algo]]$samples) {
           if (i == 1) {
             appendTab(tabsetID, tabPanel(s, uiOutput(sID)), select = TRUE)
           } else {
@@ -362,6 +364,17 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
   }
 }
 
+
+# Remembers which QC tabs the page has, so that they aren't added again.
+# `statuses` has a list for each tool, with the labels of its sample tabs.
+.recordQCTabs <- function(statuses, algoList, sampleNames) {
+  sampleNames <- as.character(sampleNames)
+  if (length(sampleNames) < 2) sampleNames <- character()
+  for (algo in algoList) {
+    known <- statuses[[algo]]$samples
+    statuses[[algo]] <- list(samples = union(known, sampleNames))
+  }
+}
 
 arrangeQCPlots <- function(inSCE, input, output, algoList, sampleList, plotIDs, statuses, redDimName) {
   uniqueSampleNames <- unique(sampleList)
