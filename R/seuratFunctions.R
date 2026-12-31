@@ -1437,6 +1437,32 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   inSCE
 }
 
+#' .getSeuratLayer
+#' Gets the data of one layer of a Seurat assay
+#' @param assay An assay of a Seurat object, of class \code{Assay5} or
+#' \code{Assay}
+#' @param layer One of \code{"counts"}, \code{"data"} and \code{"scale.data"}
+#' @return Matrix, or \code{NULL} if the assay has no such layer
+#' @noRd
+.getSeuratLayer <- function(assay, layer) {
+  if (.isAssay5(assay)) {
+    if (!layer %in% SeuratObject::Layers(assay)) {
+      return(NULL)
+    }
+    # Read the slot first, since LayerData() fails for an emptied layer
+    if (length(assay@layers[[layer]]) == 0) {
+      return(NULL)
+    }
+    return(SeuratObject::LayerData(assay, layer = layer))
+  }
+  mat <- methods::slot(assay, layer)
+  # The older class has an empty matrix, or one NA without names, instead
+  if (is.null(rownames(mat)) || length(mat) == 0) {
+    return(NULL)
+  }
+  mat
+}
+
 #' convertSeuratToSCE
 #' Converts the input seurat object to a sce object
 #' @param seuratObject Input Seurat object
@@ -1448,7 +1474,8 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
 #' data(scExample, package = "singleCellTK")
 #' seurat <- convertSCEToSeurat(sce)
 #' sce <- convertSeuratToSCE(seurat)
-#' @return \code{SingleCellExperiment} output object
+#' @return \code{SingleCellExperiment} output object. The normalized assay and
+#' the scaled data are only added if the Seurat object has them.
 #' @export
 convertSeuratToSCE <-
   function(seuratObject,
@@ -1459,29 +1486,19 @@ convertSeuratToSCE <-
            class(seuratObject)[1], ".")
     }
 
-    if (.isAssay5(seuratObject[["RNA"]])) {
-      inSCE <- SingleCellExperiment(
-        assays = list(counts = seuratObject@assays[[1]]$counts),
-        colData = seuratObject@meta.data
-      )
-      assay(inSCE, normAssayName) <-
-        seuratObject[["RNA"]]["data"]
-      if (length(seuratObject[["RNA"]]["scale.data"]) > 0) {
-        altExp(inSCE, scaledAssayName) <- SingleCellExperiment::SingleCellExperiment(
-          list(counts = seuratObject[["RNA"]]["scale.data"]))
-      }
+    inSCE <- SingleCellExperiment(
+      assays = list(counts = .getSeuratLayer(seuratObject@assays[[1]],
+                                             "counts")),
+      colData = seuratObject@meta.data
+    )
+    normData <- .getSeuratLayer(seuratObject[["RNA"]], "data")
+    if (!is.null(normData)) {
+      assay(inSCE, normAssayName) <- normData
     }
-    else{
-      inSCE <- SingleCellExperiment(
-        assays = list(counts = seuratObject@assays[[1]]@counts),
-        colData = seuratObject@meta.data
-      )
-      assay(inSCE, normAssayName) <-
-        methods::slot(seuratObject@assays$RNA, "data")
-      if (length(methods::slot(seuratObject, "assays")[["RNA"]]@scale.data) > 0) {
-        altExp(inSCE, scaledAssayName) <- SingleCellExperiment::SingleCellExperiment(
-          list(counts = methods::slot(seuratObject@assays$RNA, "scale.data")))
-      }
+    scaledData <- .getSeuratLayer(seuratObject[["RNA"]], "scale.data")
+    if (!is.null(scaledData)) {
+      altExp(inSCE, scaledAssayName) <-
+        SingleCellExperiment(list(counts = scaledData))
     }
 
     inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
