@@ -63,11 +63,11 @@ group, wrong results and crashes come first.
 
 **Shiny app**
 
-- [ ] Only the last gene filter on an assay is applied (#820).
-- [ ] Choosing two operators in a table filter ends the session (#816).
-- [ ] The Celda tab selects variable features from normalized data instead
+- [x] Only the last gene filter on an assay is applied (#820).
+- [x] Choosing two operators in a table filter ends the session (#816).
+- [x] The Celda tab selects variable features from normalized data instead
       of raw counts (#805).
-- [ ] The Normalize tab of the Seurat workflow fails with "'meta.data' is not
+- [x] The Normalize tab of the Seurat workflow fails with "'meta.data' is not
       a slot in class 'Assay'" (#775).
 - [ ] Changed filter settings aren't picked up (#615), and an error can't be
       cleared without restarting the app (#617). Fix the filtering cases now;
@@ -75,22 +75,23 @@ group, wrong results and crashes come first.
 
 **R functions**
 
-- [ ] Seurat 5: two of three variable-feature methods fail (#804).
-- [ ] `seuratUMAP` can't find the reductions (#774).
-- [ ] `convertSeuratToSCE()` can't choose the assay, so SCTransform results
+- [x] Seurat 5: two of three variable-feature methods fail (#804).
+- [x] `seuratUMAP` can't find the reductions (#774).
+- [x] `convertSeuratToSCE()` can't choose the assay, so SCTransform results
       are missed (#785).
-- [ ] SoupX error handling (#797, #798).
-- [ ] `importCellRanger()` finds `metrics_summary.csv` only in the standard
+- [x] SoupX error handling (#797, #798).
+- [x] `importCellRanger()` finds `metrics_summary.csv` only in the standard
       folder layout (#773).
-- [ ] `runBBKNN()` doesn't find an installed bbknn (#702).
+- [ ] `runBBKNN()` doesn't find an installed bbknn (#702). Since 2.25.6 it
+      shows the Python error, which is needed to find the cause.
 - [ ] Support alevin-fry import (#579). `fishpond::loadFry()` already reads
       it into a `SingleCellExperiment`, so a thin wrapper may be enough.
 
 **Reports and documentation**
 
-- [ ] `reportCellQC()` ignores its `sample` argument in places (#778) and
+- [x] `reportCellQC()` ignores its `sample` argument in places (#778) and
       fails on some data (#751). The two may share a cause.
-- [ ] The Celda article calls `plotRPC()` with an argument it doesn't have
+- [x] The Celda article calls `plotRPC()` with an argument it doesn't have
       (#810).
 
 **Open pull requests**
@@ -104,7 +105,7 @@ group, wrong results and crashes come first.
 
 **Security and checks**
 
-- [ ] Finish the security follow-ups (#818, #817).
+- [ ] Finish the security follow-ups (#818). The policy (#817) is done.
 - [ ] Clear `R CMD check` and BiocCheck ERRORs and WARNINGs.
 - [ ] **After the Shiny fixes:** rebuild the `sctk_shiny` Docker image so the
       maintainer can deploy it. Its Dockerfile isn't in this repo, so add it.
