@@ -20,7 +20,11 @@ sce.qc<- params$object
 ```
 
 ```{r, "DecontX", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotDecontX<- plotDecontXResults(sce.qc, reducedDimName = "UMAP")
+plotDecontX <- plotDecontXResults(
+  sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="DecontX"
     cat(paste0('# ', i, ' {.tabset} \n\n'))
     cat(paste0('## Scatter Score \n\n'))
@@ -36,7 +40,10 @@ sce.qc<- params$object
     plotDecontX$violin_decontXContamination
     
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runDecontX
+```
+
+```{r, "DecontX-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runDecontX
 ```
 
 ```{r, "decontX-description", include=FALSE, warning=FALSE, message=FALSE}

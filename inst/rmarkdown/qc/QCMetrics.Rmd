@@ -20,21 +20,26 @@ sce.qc<- params$object
 ```
 
 ```{r, "QCMetrics", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotsQCMetrics<- plotRunPerCellQCResults(sce.qc)
+plotsQCMetrics <- plotRunPerCellQCResults(sce.qc, combinePlot = "none")
     i="QCMetrics"
     cat(paste0('# ', i, ' {.tabset .tabset-fade} \n\n'))
     cat(paste0('## Sum \n\n'))
-    plotsQCMetrics$sum
+    plotsQCMetrics$Sum
     cat(paste0('## Total \n\n'))
-    plotsQCMetrics$detected
-    cat(paste0('## Subsets mito sum \n\n'))
-    plotsQCMetrics$subsets_mito_sum
-    cat(paste0('## Subsets mito detected \n\n'))
-    plotsQCMetrics$subsets_mito_detected
-    cat(paste0('## Subsets mito percent \n\n'))
-    plotsQCMetrics$subsets_mito_percent
+    plotsQCMetrics$Detected
+    for (metric in c("sum", "detected", "percent")) {
+      mitoPlot <- plotsQCMetrics[[paste0("mito_", metric)]]
+      if (!is.null(mitoPlot)) {
+        cat(paste0("## Subsets mito ", metric, " \n\n"))
+        print(mitoPlot)
+        cat("\n\n")
+      }
+    }
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$scater$addPerCellQC
+```
+
+```{r, "QCMetrics-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runPerCellQC
 ```
 
 ```{r, "QCMetrics-description", include=FALSE, warning=FALSE, message=FALSE}

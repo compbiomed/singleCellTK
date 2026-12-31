@@ -21,23 +21,29 @@ sce.qc<- params$object
 ```
 
 ```{r, "DoubletFinder", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotDoubletFinder<- plotDoubletFinderResults(inSCE = sce.qc, reducedDimName = "UMAP")
+plotDoubletFinder <- plotDoubletFinderResults(
+  inSCE = sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="DoubletFinder"
     cat(paste0('# ', i, ' {.tabset} \n\n'))
-    cat(paste0('## Scatter Score Resolution 1.5 \n\n'))
-    plotDoubletFinder$Scatter_Score_Resolution_1.5
-    
-    cat(paste0('## Scatter Call Resolution 1.5 \n\n'))
-    plotDoubletFinder$Scatter_Call_Resolution_1.5
-    
-    cat(paste0('## Density Resolution 1.5 \n\n'))
-    plotDoubletFinder$Density_Resolution_1.5
-   
-    cat(paste0('## Violin Resolution 1.5 \n\n'))
-    plotDoubletFinder$violin_Resolution_1.5
- 
+    scoreColumn <- "doubletFinder_doublet_score_resolution_"
+    resolutions <- grep(scoreColumn, names(colData(sce.qc)), value = TRUE)
+    for (resolution in sub(scoreColumn, "", resolutions)) {
+      for (type in c("Scatter_Score", "Scatter_Call", "Density", "violin")) {
+        heading <- sub("violin", "Violin", sub("_", " ", type))
+        cat(paste0("## ", heading, " Resolution ", resolution, " \n\n"))
+        print(plotDoubletFinder[[paste0(type, "_resolution_", resolution)]])
+        cat("\n\n")
+      }
+    }
+
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runDoubletFinder
+```
+
+```{r, "DoubletFinder-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runDoubletFinder
 ```
 
 

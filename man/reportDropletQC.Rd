@@ -9,7 +9,8 @@ reportDropletQC(
   output_file = NULL,
   output_dir = NULL,
   subTitle = NULL,
-  studyDesign = NULL
+  studyDesign = NULL,
+  sample = "sample"
 )
 }
 \arguments{
@@ -23,6 +24,10 @@ the full droplet count matrix with the output from runDropletQC function}
 \item{subTitle}{subtitle of the QC HTML report. Default is NULL.}
 
 \item{studyDesign}{description of the data set and experiment design. It would be shown at the top of QC HTML report. Default is NULL.}
+
+\item{sample}{Character. The name of the \code{colData} column with the sample
+of each droplet. Default is \code{"sample"}. If there is no column with the
+default name, all droplets are treated as one sample.}
 }
 \value{
 .html file

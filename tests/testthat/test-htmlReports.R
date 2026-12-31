@@ -18,7 +18,7 @@ fakeUMAP <- function(inSCE, reducedDimName, ...) {
 # `cacheChunk`, knit twice, the second time with that chunk from the cache.
 # Returns the markdown lines and the environment the chunks ran in.
 knitTemplate <- function(name, ..., cacheChunk = NULL) {
-  lines <- readLines(templatePath(name))
+  lines <- readLines(templatePath(name), warn = FALSE)
   lines <- gsub("kableExtra::[a-z_]+\\([^()]*\\)", "identity()", lines)
   times <- 1
   if (!is.null(cacheChunk)) {
@@ -284,4 +284,159 @@ test_that("reportCellQC() writes an HTML report", {
                  output_dir = dir)
   ))
   expect_true(file.exists(file.path(dir, "cells.html")))
+})
+
+# Counts of real droplets, in two samples
+drops <- sce
+drops$sample <- NULL
+dropLabels <- rep(c("B", "A", "B"), length.out = ncol(drops))
+set.seed(1)
+dropsBySample <- quietly(runDropletQC(drops, sample = dropLabels))
+dropsOneRun <- quietly(runDropletQC(drops))
+storedRanks <- function(inSCE, run) {
+  runs <- metadata(inSCE)$sctk$runBarcodeRankDrops
+  runs[[run]]$metaOutput$dropletUtils_barcodeRank_total
+}
+
+test_that("the droplet QC report uses the sample column it is given", {
+  inSCE <- dropsBySample
+  inSCE$Sample <- factor(dropLabels)
+  res <- knitTemplate("DropletQC.Rmd", object = inSCE, sample = "Sample")
+  ranks <- reportSection(res$text, "## BarcodeRanks")
+  emptyDrops <- reportSection(res$text, "## EmptyDrops")
+  for (label in c("### A ", "### B ")) {
+    expect_equal(nImages(reportSection(emptyDrops, label)), 1)
+    expect_equal(nImages(reportSection(ranks, label)), 1)
+    expect_true(hasParameter(reportSection(emptyDrops, label), "niters"))
+    expect_true(hasParameter(reportSection(ranks, label), "lower"))
+  }
+  shown <- lapply(res$env$plotsBarcodeRank, function(x) x$data$umi)
+  expect_equal(shown, list(storedRanks(inSCE, "B"), storedRanks(inSCE, "A")))
+
+  # The summary table of the last sample, A
+  isCell <- which(inSCE$dropletUtils_emptyDrops_fdr < 0.01 & dropLabels == "A")
+  expect_equal(res$env$SummaryTable$EmptyDrops[["Number of cells"]],
+               length(isCell))
+  expect_equal(res$env$SummaryTable$EmptyDrops[["Median UMI"]],
+               median(inSCE$sum[isCell]))
+})
+
+test_that("the droplet QC report shows one run for all droplets", {
+  # No sample column: one sample
+  res <- knitTemplate("DropletQC.Rmd", object = dropsOneRun, sample = "sample")
+  ranks <- reportSection(res$text, "## BarcodeRanks")
+  emptyDrops <- reportSection(res$text, "## EmptyDrops")
+  expect_equal(nImages(reportSection(emptyDrops, "### sample ")), 1)
+  expect_equal(nImages(reportSection(ranks, "### sample ")), 1)
+
+  # Two samples whose droplets were ranked together
+  inSCE <- dropsOneRun
+  inSCE$sample <- dropLabels
+  res <- knitTemplate("DropletQC.Rmd", object = inSCE, sample = "sample")
+  ranks <- reportSection(res$text, "## BarcodeRanks")
+  expect_equal(nImages(reportSection(ranks, "### All samples ")), 1)
+  expect_equal(res$env$plotsBarcodeRank[[1]]$data$umi,
+               storedRanks(inSCE, "all_cells"))
+})
+
+test_that("the droplet QC report finds one run stored under another name", {
+  inSCE <- quietly(runDropletQC(drops, sample = rep("S1", ncol(drops))))
+  inSCE$sample <- "pbmc"
+  res <- knitTemplate("DropletQC.Rmd", object = inSCE, sample = "sample")
+  expect_true(hasParameter(reportSection(res$text, "## EmptyDrops"), "niters"))
+  expect_true(hasParameter(reportSection(res$text, "## BarcodeRanks"), "lower"))
+})
+
+test_that("the droplet QC report says which samples have no barcode ranks", {
+  inSCE <- dropsBySample
+  inSCE$sample <- dropLabels
+  # Without an entry for the sample, and with an empty one
+  for (entry in list(list(), list(B = NULL))) {
+    runs <- metadata(dropsBySample)$sctk$runBarcodeRankDrops
+    metadata(inSCE)$sctk$runBarcodeRankDrops <- c(runs["A"], entry)
+    res <- NULL
+    expect_no_error(res <- knitTemplate("DropletQC.Rmd", object = inSCE,
+                                        sample = "sample"))
+    ranks <- reportSection(res$text, "## BarcodeRanks")
+    expect_equal(nImages(reportSection(ranks, "### A ")), 1)
+    expect_true(hasText(reportSection(ranks, "### B "),
+                        "no barcode rank result"))
+  }
+})
+
+test_that("the droplet QC report works without runPerCellQC()", {
+  inSCE <- quietly(runDropletQC(drops, algorithms = "emptyDrops"))
+  inSCE$sample <- "S1"
+  res <- NULL
+  expect_no_error(res <- knitTemplate("DropletQC.Rmd", object = inSCE,
+                                      sample = "sample"))
+  isCell <- which(inSCE$dropletUtils_emptyDrops_fdr < 0.01)
+  expect_equal(res$env$SummaryTable$EmptyDrops[["Median UMI"]],
+               median(colSums(assay(inSCE, "counts"))[isCell]))
+})
+
+test_that("reportDropletQC() checks the sample column", {
+  expect_error(reportDropletQC(dropsOneRun, sample = "nope"),
+               "no column 'nope'")
+})
+
+test_that("the report of each QC tool has its plots and parameters", {
+  inSCE <- fakeUMAP(allTools, "UMAP")
+  score <- seq(0, 1, length.out = ncol(inSCE))
+  inSCE$scrublet_score <- score
+  inSCE$scrublet_call <- score > 0.8
+  metadata(inSCE)$sctk$runScrublet$all_cells <- list(simDoubletRatio = 2)
+  for (resolution in c("0.8", "1.5")) {
+    column <- paste0("doubletFinder_doublet_", c("score", "label"),
+                     "_resolution_", resolution)
+    inSCE[[column[1]]] <- score
+    inSCE[[column[2]]] <- ifelse(score > 0.8, "Doublet", "Singlet")
+  }
+  metadata(inSCE)$sctk$runDoubletFinder$all_cells <- list(seuratNfeatures = 99)
+
+  # The number of plots, and a parameter that is not in the template's text
+  plots <- c(QCMetrics = 5, Cxds = 3, Bcds = 4, CxdsBcdsHybrid = 3,
+             ScDblFinder = 3, DecontX = 4, Scrublet = 4, DoubletFinder = 8)
+  parameters <- c(QCMetrics = "percent_top", Cxds = "ntop", Bcds = "nmax",
+                  CxdsBcdsHybrid = "nTop", ScDblFinder = "nNeighbors",
+                  DecontX = "maxIter", Scrublet = "simDoubletRatio",
+                  DoubletFinder = "seuratNfeatures")
+  for (tool in names(plots)) {
+    res <- NULL
+    expect_no_error(res <- knitTemplate(paste0(tool, ".Rmd"), object = inSCE))
+    expect_equal(nImages(res$text), plots[[tool]], info = tool)
+    expect_true(hasText(res$text, paste0("$", parameters[[tool]])),
+                info = tool)
+  }
+
+  for (tool in c("EmptyDrops", "BarcodeRankDrops")) {
+    res <- NULL
+    expect_no_error(res <- knitTemplate(paste0(tool, ".Rmd"),
+                                        object = dropsOneRun))
+    expect_equal(nImages(res$text), 1, info = tool)
+    expect_true(hasText(res$text, "$lower"), info = tool)
+  }
+})
+
+test_that("the QC metrics report shows mitochondrial plots if there are any", {
+  isMito <- grepl("^mito_", names(colData(allTools)))
+  expect_true(any(isMito))
+  res <- knitTemplate("QCMetrics.Rmd", object = allTools)
+  expect_equal(sum(grepl("^## Subsets mito", res$text)), 3)
+  expect_equal(nImages(res$text), 5)
+
+  inSCE <- allTools
+  colData(inSCE) <- colData(inSCE)[, !isMito]
+  res <- NULL
+  expect_no_error(res <- knitTemplate("QCMetrics.Rmd", object = inSCE))
+  expect_equal(sum(grepl("^## Subsets mito", res$text)), 0)
+  expect_equal(nImages(res$text), 2)
+})
+
+test_that("the BCDS report works without doublet calls", {
+  inSCE <- fakeUMAP(quietly(runBcds(cells, estNdbl = FALSE)), "UMAP")
+  res <- NULL
+  expect_no_error(res <- knitTemplate("Bcds.Rmd", object = inSCE))
+  expect_equal(nImages(res$text), 3)
+  expect_false(any(grepl("^## Scatter Call", res$text)))
 })

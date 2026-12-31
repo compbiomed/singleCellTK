@@ -28,7 +28,10 @@ sce<-params$object
     cat(paste0('## BarcodeRanks, Total UMI counts vs Rank \n\n'))
     plotsBarcodeRank
     cat(paste0('## Session info \n\n'))
-    sce@metadata$runBarcodeRankDrops
+```
+
+```{r, "BarcodeRank-parameters"}
+lapply(S4Vectors::metadata(sce)$sctk$runBarcodeRankDrops, `[[`, "argsList")
 ```
 
 ```{r, "BarcodeRank-description", include=FALSE, warning=FALSE, message=FALSE}

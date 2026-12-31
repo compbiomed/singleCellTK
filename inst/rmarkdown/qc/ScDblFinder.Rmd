@@ -20,7 +20,11 @@ sce.qc<- params$object
 ```
 
 ```{r, "scDblFinder", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotScDblFinder<- plotScDblFinderResults(inSCE = sce.qc, reducedDimName = "UMAP")
+plotScDblFinder <- plotScDblFinderResults(
+  inSCE = sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="ScDblFinder"
     cat(paste0('# ', i, ' {.tabset} \n\n'))
     cat(paste0('## Scatter Score \n\n'))
@@ -33,7 +37,10 @@ sce.qc<- params$object
     plotScDblFinder$violin_doubletScore
     
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runScDblFinder
+```
+
+```{r, "ScDblFinder-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runScDblFinder
 ```
 
 ```{r, "scdblfinder-description", include=FALSE, warning=FALSE, message=FALSE}

@@ -20,7 +20,11 @@ sce.qc<- params$object
 ```
 
 ```{r, "ScdsHybrid", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotScdsHybrid<- plotScdsHybridResults(sce.qc, reducedDimName = "UMAP")
+plotScdsHybrid <- plotScdsHybridResults(
+  sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="ScdsHybrid"
     cat(paste0('# ', i, ' {.tabset} \n\n'))
     cat(paste0('## Scatter Score \n\n'))
@@ -33,7 +37,10 @@ sce.qc<- params$object
     plotScdsHybrid$violin_doubletScore
     
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runCxdsBcdsHybrid
+```
+
+```{r, "ScdsHybrid-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runCxdsBcdsHybrid
 ```
 
 ```{r, "ScdsHybrid-desc", include=FALSE, warning=FALSE, message=FALSE}

@@ -6,6 +6,9 @@
 #' @param studyDesign description of the data set and experiment design. It would be shown at the top of QC HTML report. Default is NULL.
 #' @param output_file name of the generated file. If NULL/default then the output file name will be based on the name of the Rmarkdown template
 #' @param output_dir name of the output directory to save the rendered file. If NULL/default the file is stored to the current working directory
+#' @param sample Character. The name of the \code{colData} column with the sample
+#'  of each droplet. Default is \code{"sample"}. If there is no column with the
+#'  default name, all droplets are treated as one sample.
 #' @return .html file
 #' @examples
 #' data(scExample, package = "singleCellTK")
@@ -17,8 +20,10 @@
 reportDropletQC <- function(inSCE, output_file = NULL,
                                    output_dir = NULL,
                                    subTitle = NULL,
-                                   studyDesign = NULL) {
+                                   studyDesign = NULL,
+                                   sample = "sample") {
 
+  .checkReportSample(inSCE, sample)
   if (is.null(output_dir)){
     output_dir<- getwd()
     }
@@ -28,7 +33,12 @@ reportDropletQC <- function(inSCE, output_file = NULL,
 
   ## create temp Rmd file to bypass permission issue on server
   rmarkdown::render(system.file("rmarkdown/qc/DropletQC.Rmd", package = "singleCellTK"),
-    params = list(object = inSCE, subTitle = subTitle, studyDesign = studyDesign),
+    params = list(
+      object = inSCE,
+      subTitle = subTitle,
+      studyDesign = studyDesign,
+      sample = sample
+    ),
     output_file = output_file,
     output_dir = output_dir,
     intermediates_dir = output_dir,

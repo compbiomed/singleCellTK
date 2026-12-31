@@ -20,7 +20,11 @@ sce.qc<- params$object
 ```
 
 ```{r, "Scrublet", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotsScrublet<- plotScrubletResults(sce.qc, reducedDimName="UMAP")
+plotsScrublet <- plotScrubletResults(
+  sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="Scrublet"
     cat(paste0('# ', i, ' {.tabset .tabset-fade} \n\n'))
     cat(paste0('## Scatter Score \n\n'))
@@ -36,7 +40,10 @@ sce.qc<- params$object
     plotsScrublet$violin_doubletScore
  
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runScrublet
+```
+
+```{r, "Scrublet-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runScrublet
 ```
 
 ```{r, "Scrublet-description", include=FALSE, warning=FALSE, message=FALSE}
