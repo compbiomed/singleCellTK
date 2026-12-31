@@ -150,9 +150,19 @@
                                           combineRow = FALSE, combineCol = TRUE,
                                           sparse = FALSE, fill = "NA")
       } else {
+        dimCols <- reducedDims[[DimName]][[2]]
+        nDims <- length(dimCols)
+        if (is.null(dimCols)) {
+          # Without column names, use the size of the embedding that exists
+          nDims <- max(vapply(reduceList, function(x) {
+            if (DimName %in% names(x)) ncol(x[[DimName]]) else 0L
+          }, integer(1)))
+        }
         redMat[[DimName]] <- base::matrix(NA, nrow = ncol(sceList[[idx]]),
-                                          ncol = length(reducedDims[[DimName]][[2]]),
-                                          dimnames = list(colnames(sceList[[idx]]), reducedDims[[DimName]][[2]]))
+                                          ncol = nDims,
+                                          dimnames = list(
+                                            colnames(sceList[[idx]]), dimCols
+                                          ))
       }
     }
     
@@ -162,7 +172,45 @@
   return(redList)
 }
 
-.mergeAssaySCE <- function(sceList) {
+# The assays that runSoupX() wrote in any of the objects, as a list with the
+# input assays of each
+.getSoupXAssays <- function(sceList) {
+  soupXAssays <- list()
+  for (sce in sceList) {
+    sctk <- S4Vectors::metadata(sce)$sctk
+    for (res in c(sctk$runSoupX, sctk$runSoupX_bg)) {
+      assayName <- res$param$assayName
+      if (is.null(assayName)) {
+        next
+      }
+      soupXAssays[[assayName]] <- union(soupXAssays[[assayName]],
+                                        res$param$useAssay)
+    }
+  }
+  soupXAssays
+}
+
+# For an object without SoupX results, the name of the assay with its
+# uncorrected counts, or NULL if it has none. Zeros would look like corrected
+# counts, so the user must be warned about them.
+.getUncorrectedAssay <- function(assayName, useAssays, available, sceName) {
+  useAssay <- intersect(useAssays, available)
+  if (length(useAssay) == 0) {
+    warning("'", sceName, "' has no assay '", assayName, "' from runSoupX(), ",
+            "and no assay ", paste0("'", useAssays, "'", collapse = " or "),
+            " with the uncorrected counts to use instead. In the combined ",
+            "assay, its values are zeros, not corrected counts.",
+            call. = FALSE)
+    return(NULL)
+  }
+  warning("'", sceName, "' has no assay '", assayName, "' from runSoupX(). In ",
+          "the combined assay, its counts are uncorrected (from '",
+          useAssay[1], "').", call. = FALSE)
+  useAssay[1]
+}
+
+.mergeAssaySCE <- function(sceList, sceNames) {
+  soupXAssays <- .getSoupXAssays(sceList)
   UnionAssays <- Reduce(function(d1, d2) base::union(d1, d2),
                         lapply(sceList, SummarizedExperiment::assayNames))
   assayList <- lapply(sceList, assays)
@@ -175,9 +223,21 @@
   for (idx in seq_along(assayList)){
     assay <- assayList[[idx]]
     for (assayName in UnionAssays) {
+      useAssay <- NULL
+      if (!assayName %in% names(assay) && assayName %in% names(soupXAssays)) {
+        useAssay <- .getUncorrectedAssay(assayName, soupXAssays[[assayName]],
+                                         names(assayList[[idx]]),
+                                         sceNames[idx])
+      }
       if (assayName %in% names(assay)) {
         assay[[assayName]] <- .getMatUnion(assayDims, assay[[assayName]],
                                            combineRow = TRUE, combineCol = FALSE,
+                                           sparse = TRUE, fill = "0")
+      } else if (!is.null(useAssay)) {
+        assay[[assayName]] <- .getMatUnion(assayDims,
+                                           assayList[[idx]][[useAssay]],
+                                           combineRow = TRUE,
+                                           combineCol = FALSE,
                                            sparse = TRUE, fill = "0")
       } else{
         assay[[assayName]] <- Matrix::Matrix(0, nrow = length(assayDims[[1]]),
@@ -247,6 +307,8 @@
   
   if ("assayType" %in% metaNames) {
     assayType <- lapply(SCE_list, function(x){S4Vectors::metadata(x)$assayType})
+    # Objects without tags have none to add
+    assayType <- assayType[!vapply(assayType, is.null, logical(1))]
     assayType <- BiocGenerics::Reduce(dplyr::union, assayType)
     
     NewMeta[["assayType"]] <- assayType
@@ -268,7 +330,11 @@
 #' rowData, colData, assay and reducedDim data slot are compatible within SCE objects in the list. 
 #' Default is TRUE.
 #' @return A \link[SingleCellExperiment]{SingleCellExperiment} object which combines all
-#' objects in sceList. The colData is merged.
+#' objects in sceList. The colData is merged. If only some objects have results
+#' of \code{\link{runSoupX}}, the others get their uncorrected counts in the
+#' SoupX assay, with a warning. An object without the assay of uncorrected
+#' counts gets zeros there, as in any other assay that it lacks, also with a
+#' warning.
 #' @examples
 #' data(scExample, package = "singleCellTK")
 #' combinedsce <- combineSCE(list(sce,sce), by.r = NULL, by.c = NULL, combined = TRUE)
@@ -287,12 +353,12 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   newCbList <- .mergeColDataSCE(sceList, by.c)
   ## reducedDim
   redMatList <- .mergeRedimSCE(sceList)
-  ## assay
-  assayList <- .mergeAssaySCE(sceList)
   samples <- names(sceList)
   if (is.null(samples)) {
     samples <- paste0("sample", seq_along(sceList))
   }
+  ## assay
+  assayList <- .mergeAssaySCE(sceList, samples)
   New_SCE <- list()
   for (i in seq(length(sceList))) {
     ## create new sce
