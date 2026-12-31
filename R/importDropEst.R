@@ -8,24 +8,19 @@
   return(dropEst_rds)
 }
 
-.constructColdata <- function(dropEst_rds,counts_matrix, dataType){
-  coldata_fields <- c("mean_reads_per_umi","aligned_reads_per_cell","aligned_umis_per_cell","requested_umis_per_cb","requested_reads_per_cb")
-  coldata_df <-  list()
-  for (field in coldata_fields){
-    if (field %in% names(dropEst_rds)){
-      coldata_field_df <- data.frame(as.matrix(dropEst_rds[[field]]))
-      names(coldata_field_df)[1] <- field
-      coldata_field_df$cell <- row.names(coldata_field_df)
-
-      coldata_df[[field]] <- coldata_field_df
-    }}
-  coldata_df_merged <- Reduce(function(x, y) merge(x, y, all=TRUE,by="cell"), coldata_df)
-  row.names(coldata_df_merged) <- coldata_df_merged$cell
-  coldata_df_merged <- S4Vectors::DataFrame(as.matrix(coldata_df_merged))
-  if (dataType == 'filtered'){
-    coldata_df_merged <- coldata_df_merged[coldata_df_merged$cell %in% colnames(counts_matrix),]
+# One row per cell, in the order of the counts matrix. Cells that are missing
+# from a DropEst field get NA.
+.constructColdata <- function(dropEst_rds, counts_matrix) {
+  coldata_fields <- c("mean_reads_per_umi", "aligned_reads_per_cell",
+                      "aligned_umis_per_cell", "requested_umis_per_cb",
+                      "requested_reads_per_cb")
+  cells <- colnames(counts_matrix)
+  coldata <- S4Vectors::DataFrame(cell = cells, row.names = cells)
+  for (field in intersect(coldata_fields, names(dropEst_rds))) {
+    values <- as.matrix(dropEst_rds[[field]])
+    coldata[[field]] <- unname(values[match(cells, rownames(values)), 1])
   }
-  return(coldata_df_merged)
+  return(coldata)
 }
 
 .extractMetadata <- function(dropEst_rds){
@@ -64,18 +59,14 @@
     counts_matrix <- DelayedArray::DelayedArray(counts_matrix)
   }
   ## Create SingleCellExperiment object
-  ## Add SCE ColData. If using filtered counts matrix, colData is subset to include filtered cells.
+  ## Add SCE ColData, matched to the cells of the counts matrix by barcode.
   ## append sample name to cells in SCE
   sce <- SingleCellExperiment::SingleCellExperiment(assays = list(counts = counts_matrix))
   colnames(sce) <- paste0(sampleName,"_",colnames(sce))
-  sce_coldata <- .constructColdata(dropEst_rds, counts_matrix, dataType)
+  sce_coldata <- .constructColdata(dropEst_rds, counts_matrix)
   row.names(sce_coldata) <- paste0(sampleName,"_",row.names(sce_coldata))
 
-  if (dim(counts_matrix)[2] == dim(sce_coldata)[1]){
-    SummarizedExperiment::colData(sce) <- sce_coldata
-  } else {
-    warning("Unable to add ColData to SCE. nCol of Counts Matrix not equal to nRow of ColData matrix.")
-  }
+  SummarizedExperiment::colData(sce) <- sce_coldata
 
   ## Add SCE metadata
   sce_metadata <- .extractMetadata(dropEst_rds)
@@ -109,8 +100,8 @@
 #' counts matrix stored as "cm" in the DropEst rds output.
 #' ColData is obtained from the DropEst corresponding to "mean_reads_per_umi","aligned_reads_per_cell",
 #' "aligned_umis_per_cell","requested_umis_per_cb","requested_reads_per_cb"
-#' If using filtered counts matrix, the colData dataframe is
-#' subset to contain features from the filtered counts matrix alone.
+#' The colData has one row for each cell in the chosen counts matrix, matched by
+#' barcode. Cells without a value in one of these fields get \code{NA}.
 #' If any annotations of ("saturation_info","merge_targets","reads_per_umi_per_cell") are
 #' found in the DropEst rds, they will be added to the SCE metadata field
 #' @return A \code{SingleCellExperiment} object containing the count matrix,

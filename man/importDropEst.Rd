@@ -50,8 +50,8 @@ SCE coldata, in addition to any metadata.
 counts matrix stored as "cm" in the DropEst rds output.
 ColData is obtained from the DropEst corresponding to "mean_reads_per_umi","aligned_reads_per_cell",
 "aligned_umis_per_cell","requested_umis_per_cb","requested_reads_per_cb"
-If using filtered counts matrix, the colData dataframe is
-subset to contain features from the filtered counts matrix alone.
+The colData has one row for each cell in the chosen counts matrix, matched by
+barcode. Cells without a value in one of these fields get \code{NA}.
 If any annotations of ("saturation_info","merge_targets","reads_per_umi_per_cell") are
 found in the DropEst rds, they will be added to the SCE metadata field
 }
