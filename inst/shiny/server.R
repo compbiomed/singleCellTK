@@ -4205,8 +4205,13 @@ shinyServer(function(input, output, session) {
                                       minCell = input$celdacolcountsmin, useAssay = input$celdaassayselect)
       } else if (input$celdafeatureselect == "SeuratFindHVG") {
         vals$counts <- runSeuratNormalizeData(vals$counts, useAssay = input$celdaassayselect)
-        vals$counts <- runSeuratFindHVG(vals$counts, useAssay = "seuratNormData",
-                                        method = input$celdaseurathvgmethod, hvgNumber = input$celdafeaturenum)
+        vals$counts <- runSeuratFindHVG(
+          vals$counts,
+          useAssay = .seuratHVGAssay(input$celdaseurathvgmethod,
+                                     rawAssay = input$celdaassayselect),
+          method = input$celdaseurathvgmethod,
+          hvgNumber = input$celdafeaturenum
+        )
         
         g <- getTopHVG(vals$counts, method = input$celdaseurathvgmethod,
                        hvgNumber = input$celdafeaturenum,
@@ -7788,19 +7793,13 @@ shinyServer(function(input, output, session) {
     {
       req(vals$counts)
       message(paste0(date(), " ... Finding High Variable Genes"))
-      if(input$hvg_method == "vst" || packageVersion(pkg = "SeuratObject") >= "5.0"){
-        vals$counts <- runSeuratFindHVG(inSCE = vals$counts,
-                                        useAssay = metadata(vals$counts)$sctk$seuratUseAssay,
-                                        method = input$hvg_method,
-                                        hvgNumber = as.numeric(input$hvg_no_features))
-      }
-      else{
-        vals$counts <- runSeuratFindHVG(inSCE = vals$counts,
-                                        useAssay = "seuratNormData",
-                                        method = input$hvg_method,
-                                        hvgNumber = as.numeric(input$hvg_no_features))
-        
-      }
+      rawAssay <- metadata(vals$counts)$sctk$seuratUseAssay
+      vals$counts <- runSeuratFindHVG(
+        inSCE = vals$counts,
+        useAssay = .seuratHVGAssay(input$hvg_method, rawAssay = rawAssay),
+        method = input$hvg_method,
+        hvgNumber = as.numeric(input$hvg_no_features)
+      )
       vals$counts <- setTopHVG(inSCE = vals$counts, 
                                method = input$hvg_method, 
                                hvgNumber = as.numeric(input$hvg_no_features), 

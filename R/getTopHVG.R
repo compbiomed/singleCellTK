@@ -88,7 +88,8 @@ getTopHVG <- function(inSCE,
         if (method == "mean.var.plot") {
             means.use <- (metrics$mean > 0.1) & (metrics$mean < 8)
             dispersions.use <- (metrics$v_plot > 1) & (metrics$v_plot < Inf)
-            metrics <- metrics[means.use & dispersions.use,]
+            # which() drops genes whose scaled dispersion is missing
+            metrics <- metrics[which(means.use & dispersions.use), ]
         }
         hvgNumber <- min(hvgNumber, nrow(metrics))
         topGenes <- as.character(metrics$featureNames)[seq_len(hvgNumber)]
@@ -100,7 +101,7 @@ getTopHVG <- function(inSCE,
     }
     
     topGenes <- topGenes[!is.na(topGenes)]
-    topGenes <- topGenes[1:hvgNumber]
+    topGenes <- utils::head(topGenes, hvgNumber)
 
     return(topGenes)
 }

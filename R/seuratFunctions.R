@@ -1,14 +1,9 @@
-# Helper functions to get Seurat object or package version numbers
+# Helper function to get the Seurat object version number
 .getSeuratObjectMajorVersion <- function(seuratObject){
     if(!methods::is(seuratObject, "Seurat")) {
         stop("The object was not a 'Seurat' object but was of class: ", class(seuratObject))
     }
     v <- slot(seuratObject, "version")$major
-    return(v)
-}
-
-.getSeuratPackageVersion <- function(){
-    v <- packageVersion(pkg = "SeuratObject")$major
     return(v)
 }
 
@@ -224,18 +219,66 @@ runSeuratScaleData <- function(inSCE,
   return(inSCE)
 }
 
+#' Stop if an assay can't be log-normalized data
+#' Seurat's \code{"dispersion"} and \code{"mean.var.plot"} methods take the
+#' exponential of the values, so raw counts give wrong results or overflow.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of the assay to check. A name that isn't an assay is
+#' left to \code{\link{convertSCEToSeurat}} to report.
+#' @param method Name of the method, for the error message
+#' @return \code{NULL}, invisibly
+#' @noRd
+.checkLogNormalized <- function(inSCE, useAssay, method) {
+  if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
+    return(invisible(NULL))
+  }
+  mat <- .convertToMatrix(assay(inSCE, useAssay))
+  # '!=' keeps sparse matrices sparse
+  isWhole <- !any(mat != round(mat), na.rm = TRUE)
+  overflows <- max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
+  if (isWhole || overflows) {
+    stop("'useAssay' must be a log-normalized assay for method '", method,
+         "', but '", useAssay, "' looks like raw or unlogged counts. ",
+         "Use the output of runSeuratNormalizeData() with ",
+         "normalizationMethod 'LogNormalize', or use method 'vst' for raw ",
+         "counts.")
+  }
+  invisible(NULL)
+}
+
+#' Get the metrics of the dispersion-based variable feature methods
+#' @param seuratObject Seurat object after \code{FindVariableFeatures()}
+#' @param method \code{"dispersion"} or \code{"mean.var.plot"}
+#' @return data.frame with the columns \code{dispersion},
+#' \code{dispersionScaled} and \code{mean}, one row per feature
+#' @noRd
+.getSeuratDispersionMetrics <- function(seuratObject, method) {
+  if (.getSeuratObjectMajorVersion(seuratObject) >= 5.0) {
+    # Name the method: metrics of earlier runs are kept in the same object
+    key <- switch(method, dispersion = "disp", mean.var.plot = "mvp")
+    info <- Seurat::HVFInfo(seuratObject[["RNA"]], method = key,
+                            layer = "data")
+  } else {
+    info <- seuratObject@assays$RNA@meta.features
+  }
+  data.frame(dispersion = info[["mvp.dispersion"]],
+             dispersionScaled = info[["mvp.dispersion.scaled"]],
+             mean = info[["mvp.mean"]])
+}
+
 #' runSeuratFindHVG
 #' Find highly variable genes and store in the input sce object
 #' @param inSCE (sce) object to compute highly variable genes from and to store
 #' back to it
 #' @param useAssay Specify the name of the assay to use for computation
-#'  of variable genes. It is recommended to use a raw counts assay with the
-#'  \code{"vst"} method and normalized assay with all other methods. Default
+#'  of variable genes. Use a raw counts assay with the \code{"vst"} method, and
+#'  a log-normalized assay, such as the output of
+#'  \code{\link{runSeuratNormalizeData}}, with all other methods. Default
 #'  is \code{"counts"}.
 #' @param method selected method to use for computation of highly variable
 #' genes. One of \code{'vst'}, \code{'dispersion'}, or \code{'mean.var.plot'}.
 #' Default \code{"vst"} which uses the raw counts. All other methods use
-#' normalized counts.
+#' log-normalized values, and give an error for raw counts.
 #' @param hvgNumber numeric value of how many genes to select as highly
 #' variable. Default \code{2000}
 #' @param createFeatureSubset Specify a name of the subset to create
@@ -248,7 +291,12 @@ runSeuratScaleData <- function(inSCE,
 #'  be displayed. Default is \code{TRUE}.
 #' @examples
 #' data(scExample, package = "singleCellTK")
-#' sce <- runSeuratFindHVG(sce)
+#' # The default method, "vst", uses raw counts
+#' sce <- runSeuratFindHVG(sce, useAssay = "counts")
+#' # The other methods use log-normalized values
+#' sce <- runSeuratNormalizeData(sce, useAssay = "counts")
+#' sce <- runSeuratFindHVG(sce, useAssay = "seuratNormData",
+#'                         method = "dispersion")
 #' @return Updated \code{SingleCellExperiment} object with highly variable genes
 #' computation stored
 #' @seealso \code{\link{runFeatureSelection}}, \code{\link{runModelGeneVar}},
@@ -264,16 +312,19 @@ runSeuratFindHVG <- function(inSCE,
                              altExp = FALSE,
                              verbose = TRUE) {
   method <- match.arg(method)
-  seurat.pkg.version <- .getSeuratPackageVersion()
-  if(seurat.pkg.version >= 5.0){
+  # Drop the results of an earlier run. convertSCEToSeurat() copies rowData, so
+  # they would come back below and replace the new results.
+  prefix <- paste0("seurat_variableFeatures_",
+                   switch(method, mean.var.plot = "mvp", method), "_")
+  isOld <- startsWith(colnames(rowData(inSCE)), prefix)
+  rowData(inSCE) <- rowData(inSCE)[, !isOld, drop = FALSE]
+
+  if (method == "vst") {
     seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
-  }
-  else{
-    if (method == "vst") {
-      seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
-    } else {
-      seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
-    }
+  } else {
+    .checkLogNormalized(inSCE, useAssay, method)
+    # With 'countsAssay', convertSCEToSeurat() would normalize the values again
+    seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
   }
 
   # Get version number of object
@@ -345,67 +396,18 @@ runSeuratFindHVG <- function(inSCE,
           "seurat_variableFeatures_vst_mean"
         )
       )
-  } else if (method == "dispersion") {
-    if(seurat.version >= 5.0){
-      cn <- colnames(seuratObject@assays$RNA@meta.data)
-      rowData(inSCE)$seurat_variableFeatures_dispersion_dispersion <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)$seurat_variableFeatures_dispersion_dispersionScaled <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)$seurat_variableFeatures_dispersion_mean <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data
+  } else {
+    metrics <- .getSeuratDispersionMetrics(seuratObject, method)
+    metricNames <- paste0(prefix, colnames(metrics))
+    rowData(inSCE)[, metricNames] <- metrics
+    if (seurat.version >= 5.0) {
+      featureData <- seuratObject@assays$RNA@meta.data
+    } else {
+      featureData <- seuratObject@assays$RNA@meta.features
     }
-    else{
-      cn <- colnames(seuratObject@assays$RNA@meta.features)
-      rowData(inSCE)$seurat_variableFeatures_dispersion_dispersion <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.dispersion
-      rowData(inSCE)$seurat_variableFeatures_dispersion_dispersionScaled <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.dispersion.scaled
-      rowData(inSCE)$seurat_variableFeatures_dispersion_mean <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.mean
-      rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features
-    }
-    metadata(inSCE)$sctk$runFeatureSelection$dispersion <-
-      list(
-        useAssay = useAssay,
-        rowData = c(
-          "seurat_variableFeatures_dispersion_dispersion",
-          "seurat_variableFeatures_dispersion_dispersionScaled",
-          "seurat_variableFeatures_dispersion_mean"
-        )
-      )
-  }
-  else if (method == "mean.var.plot") {
-    if(seurat.version >= 5.0){
-      cn <- colnames(seuratObject@assays$RNA@meta.data)
-      rowData(inSCE)$seurat_variableFeatures_mvp_dispersion <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)$seurat_variableFeatures_mvp_dispersionScaled <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)$seurat_variableFeatures_mvp_mean <-
-        unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-      rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data
-    }
-    else{
-      cn <- colnames(seuratObject@assays$RNA@meta.features)
-      rowData(inSCE)$seurat_variableFeatures_mvp_dispersion <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.dispersion
-      rowData(inSCE)$seurat_variableFeatures_mvp_dispersionScaled <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.dispersion.scaled
-      rowData(inSCE)$seurat_variableFeatures_mvp_mean <-
-        methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$mvp.mean
-      rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features
-    }
-   metadata(inSCE)$sctk$runFeatureSelection$mean.var.plot <-
-      list(
-        useAssay = useAssay,
-        rowData = c(
-          "seurat_variableFeatures_mvp_dispersion",
-          "seurat_variableFeatures_mvp_dispersionScaled",
-          "seurat_variableFeatures_mvp_mean"
-        )
-      )
+    rowData(inSCE)[, colnames(featureData)] <- featureData
+    metadata(inSCE)$sctk$runFeatureSelection[[method]] <-
+      list(useAssay = useAssay, rowData = metricNames)
   }
 
   # create a feature subset
@@ -1099,24 +1101,7 @@ runSeuratUMAP <- function(inSCE,
 #' @return list() of variable feature names
 #' @noRd
 .seuratGetVariableFeatures <- function(inSCE, numberOfFeatures) {
-  seuratObject <- convertSCEToSeurat(inSCE)
-
-  # Get version number of object
-  seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
-
-  if(seurat.version >= 5.0){
-    if (length(SeuratObject::Features(seuratObject)) > 0) {
-      return(SeuratObject::Features(seuratObject)[seq(numberOfFeatures)])
-    }
-    #if (length(seuratObject@assays$RNA@misc$var.features) > 0) {
-    #  return(seuratObject@assays$RNA@misc$var.features[seq(numberOfFeatures)])
-    #}
-  }
-  else{
-    if (length(seuratObject@assays$RNA@meta.data$var.features) > 0) {
-      return(seuratObject@assays$RNA@meta.data$var.features[seq(numberOfFeatures)])
-    }
-  }
+  utils::head(getSeuratVariableFeatures(inSCE), numberOfFeatures)
 }
 
 #' plotSeuratElbow
