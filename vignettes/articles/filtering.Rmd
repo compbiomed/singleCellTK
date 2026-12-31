@@ -63,7 +63,7 @@ Features with a missing value (`NA`) in the selected matrix do not pass the filt
 
 **Applying Filters**
 
-Once users have defined all their filtering criteria, the user must click "Filter" to apply the filters to the single-cell dataset. 
+Once users have defined all their filtering criteria, the user must click "Filter" to apply the filters to the single-cell dataset. If no cell or no feature would be left, an error message is shown and the dataset is not changed.  
 
 ![run](ui_screenshots/filtering/filter_ui_run.png)\
 

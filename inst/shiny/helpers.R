@@ -552,6 +552,10 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       for (entry in colFilter$params) {
         keep <- keep & .colFilterKeep(inSCE, entry)
       }
+      if (!any(keep)) {
+        stop("This filter will clear all cells. Filter has not been applied, ",
+             "and the data is unchanged.")
+      }
       inSCE <- subsetSCECols(inSCE, bool = keep)
     }
   }
