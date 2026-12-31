@@ -777,7 +777,8 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                                   maxGroup2MeanExp, minGroup1ExprPerc,
                                   maxGroup2ExprPerc)
 
-    resultList$result <- fcHurdleSig
+    # A data.frame like those of the other methods, not a data.table
+    resultList$result <- as.data.frame(fcHurdleSig)
     resultList$method <- 'MAST'
 
     if ("diffExp" %in% names(S4Vectors::metadata(inSCE))){
