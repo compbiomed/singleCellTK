@@ -847,11 +847,13 @@ runScanpyFindClusters <- function(inSCE,
   
   if (method == "louvain") {
     sc$tl$louvain(adata = scanpyObject,
+                  resolution = resolution,
                   key_added = colDataName,
                   flavor = flavor,
                   use_weights = use_weights)
   } else if (method == "leiden") {
     sc$tl$leiden(adata = scanpyObject,
+                 resolution = resolution,
                  key_added = colDataName,
                  n_iterations = as.integer(niterations))
   } 
