@@ -165,26 +165,37 @@
   })))
   by.c <- setdiff(by.c, tableNames)
   if (length(by.c) == 0) by.c <- NULL
-  cbList <- lapply(sceList, function(x) {
-    cD <- SummarizedExperiment::colData(x)
+  # Different objects can use the same cell names, so cells are told apart by
+  # their object and position. Without this, merge() would join their rows.
+  cellID <- ".combineSCECellID"
+  cellIDs <- lapply(seq_along(sceList), function(i) {
+    paste(rep(i, ncol(sceList[[i]])), seq_len(ncol(sceList[[i]])))
+  })
+  cbList <- lapply(seq_along(sceList), function(i) {
+    cD <- SummarizedExperiment::colData(sceList[[i]])
     cD <- cD[, !names(cD) %in% tableNames, drop = FALSE]
     cD[['rownames']] <- rownames(cD)
+    cD[[cellID]] <- cellIDs[[i]]
+    rownames(cD) <- NULL
     return(cD)
   })
   
   # Merge columns
   if (is.null(by.c)) {
-    by.c <- unique(c("rownames", by.c))
+    by.c <- unique(c(cellID, "rownames", by.c))
     unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=unique(c(by.c, intersect(names(c1), names(c2)))), all=TRUE), cbList)
   }
   else {
-    by.c <- unique(c("rownames", by.c))
+    by.c <- unique(c(cellID, "rownames", by.c))
     unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=by.c, all=TRUE), cbList)
   }
-  rownames(unionCb) <- unionCb[['rownames']]
+  # Unlike the data.frame from merge(), this allows repeated row names
+  unionCb <- S4Vectors::DataFrame(unionCb)
   newCbList <- list()
   for (i in seq_along(sceList)) {
-    newCbList[[i]] <- unionCb[colnames(sceList[[i]]), , drop=FALSE]
+    cells <- match(cellIDs[[i]], unionCb[[cellID]])
+    newCbList[[i]] <- unionCb[cells, names(unionCb) != cellID, drop = FALSE]
+    rownames(newCbList[[i]]) <- colnames(sceList[[i]])
   }
   for (v in tableNames) {
     aligned <- .alignColData(lapply(sceList, function(x) x[[v]]),
@@ -192,6 +203,20 @@
     for (i in seq_along(sceList)) newCbList[[i]][[v]] <- aligned[[i]]
   }
   return(newCbList)
+}
+
+# Names for the cells of the combined object. `samples` has the object of each
+# cell. Names that occur once are kept, and the others get their object's name.
+.getCombinedCellNames <- function(cellNames, samples) {
+  shared <- cellNames %in% cellNames[duplicated(cellNames)]
+  if (!any(shared)) {
+    return(cellNames)
+  }
+  message("Some cells have the same name. In the combined object, the names ",
+          "of these ", sum(shared), " cells start with their object's name, ",
+          "such as '", samples[shared][1], "_", cellNames[shared][1], "'.")
+  cellNames[shared] <- paste(samples, cellNames, sep = "_")[shared]
+  make.unique(cellNames)
 }
 
 .mergeRedimSCE <- function(sceList, reduceList) {
@@ -324,6 +349,10 @@
 }
 
 #' Combine a list of SingleCellExperiment objects as one SingleCellExperiment object
+#' @details Every cell keeps its own values. Cell names that occur more than
+#' once in the combined object get the name of their object in \code{sceList} as
+#' a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
+#' names). The original names are in the colData variable \code{rownames}.
 #' @param sceList A list contains \link[SingleCellExperiment]{SingleCellExperiment} objects.
 #' Currently, combineSCE function only support combining SCE objects with assay in dgCMatrix format.
 #' It does not support combining SCE with assay in delayedArray format.
@@ -348,6 +377,12 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   }
   if (typeof(sceList) != "list") {
     stop("Error in combineSCE: input must be a list of SCE objects")
+  }
+  if (!is.null(names(sceList))) {
+    # Every object needs its own name, or it would replace another one
+    unnamed <- which(names(sceList) %in% c("", NA))
+    names(sceList)[unnamed] <- paste0("sample", unnamed)
+    names(sceList) <- make.unique(names(sceList))
   }
   ##  rowData
   newFeList <- .mergeRowDataSCE(sceList, by.r)
@@ -374,6 +409,9 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   
   if (isTRUE(combined)) {
     sce <- do.call(SingleCellExperiment::cbind, New_SCE)
+    nCells <- vapply(New_SCE, ncol, integer(1))
+    colnames(sce) <- .getCombinedCellNames(colnames(sce),
+                                           rep(names(New_SCE), nCells))
     meta <- .mergeMetaSCE(New_SCE)
     S4Vectors::metadata(sce) <- meta
     return(sce)
