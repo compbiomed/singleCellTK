@@ -1,3 +1,26 @@
+Changes in Version 2.24.4 (2026-12-30)
+================================================================================
+* Fixed variable feature selection with Seurat 5. Select variable features
+  again if you used one of these:
+    * `runSeuratFindHVG()` and `runFeatureSelection()` with the methods
+      "dispersion" and "mean.var.plot" stopped with "undefined columns
+      selected". If "vst" had been run first, there was no error, but the
+      "vst" values were stored as the dispersion and used to select the
+      genes. Both methods now give the same results as Seurat (#804).
+    * Running any of the three Seurat methods again on the same object, for
+      example with another assay, kept the results of the first run.
+    * On the Celda tab of the Shiny app, the "vst" method used normalized
+      data. It now uses the raw counts of the chosen assay, like the Seurat
+      tab (#805).
+* `getTopHVG()` no longer adds missing values (`NA`) to its result when fewer
+  genes are available than requested. These could make later steps fail, for
+  example on the Celda tab with "mean.var.plot".
+* `runSeuratFindHVG()` now stops with a clear message if "dispersion" or
+  "mean.var.plot" is used with raw counts. These methods need log-normalized
+  data, such as the output of `runSeuratNormalizeData()`.
+* The Seurat tab of the Shiny app now lists the top variable genes. With
+  Seurat 5, it listed the first genes in the dataset instead (#824).
+
 Changes in Version 2.24.3 (2026-12-29)
 ================================================================================
 * Fixed filters in the Shiny app that gave wrong results. Filter a dataset

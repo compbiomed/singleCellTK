@@ -10,7 +10,8 @@ runFeatureSelection(inSCE, useAssay, method = "vst")
 \item{inSCE}{Input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object.}
 
 \item{useAssay}{Specify the name of the assay that should be used. Should use
-raw counts for \code{"vst"} method, or a normalized assay for other methods.}
+raw counts for \code{"vst"} method, or a normalized assay for other methods.
+\code{"mean.var.plot"} and \code{"dispersion"} give an error for raw counts.}
 
 \item{method}{Specify the method to use for variable gene selection.
 Options include \code{"vst"}, \code{"mean.var.plot"} or \code{"dispersion"}
