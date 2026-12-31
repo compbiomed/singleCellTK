@@ -786,7 +786,10 @@ runScanpyFindClusters <- function(inSCE,
     return(inSCE)
   }
   
-  if (!reticulate::py_module_available(module = "louvain")) {
+  method <- match.arg(method)
+
+  if (method == "louvain" &&
+        !reticulate::py_module_available(module = "louvain")) {
     warning("Cannot find python module 'louvain', please install Conda and",
             " run sctkPythonInstallConda() or run sctkPythonInstallVirtualEnv().",
             "If one of these have been previously run to install the modules,",
@@ -799,7 +802,8 @@ runScanpyFindClusters <- function(inSCE,
     return(inSCE)
   }
   
-  if (!reticulate::py_module_available(module = "leidenalg")) {
+  if (method == "leiden" &&
+        !reticulate::py_module_available(module = "leidenalg")) {
     warning("Cannot find python module 'leidenalg', please install Conda and",
             " run sctkPythonInstallConda() or run sctkPythonInstallVirtualEnv().",
             "If one of these have been previously run to install the modules,",
@@ -815,8 +819,6 @@ runScanpyFindClusters <- function(inSCE,
   if (!is.null(seed)) {
     reticulate::py_set_seed(seed = seed)
   }
-  
-  method <- match.arg(method)
   
   scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,  
                                              X_name = useAssay,
