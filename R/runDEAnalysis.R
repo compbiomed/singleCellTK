@@ -239,8 +239,10 @@
 #' Default \code{FALSE}.
 #' @param verbose A logical scalar. Whether to show messages. Default
 #' \code{TRUE}.
-#' @param fullReduced Logical, DESeq2 only argument. Whether to apply LRT
-#' (Likelihood ratio test) with a 'full' model. Default \code{TRUE}.
+#' @param fullReduced Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
+#' (Likelihood ratio test) comparing the 'full' model, with the condition and
+#' any covariates, to a 'reduced' model without the condition. If
+#' \code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.
 #' @param check_sanity Logical, MAST only argument. Whether to perform MAST's
 #' sanity check to see if the counts are logged. Default \code{TRUE}.
 #' @param ... Arguments to pass to specific methods when using the generic
@@ -327,23 +329,28 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
       message(date(), " ... Running DE with DESeq2. Analysis name: ",
               analysisName)
     }
+    design <- paste(c("condition", covSafe$terms), collapse = "+")
     dds <- DESeq2::DESeqDataSetFromMatrix(
         countData = mat, colData = annotData,
-        design = stats::as.formula(paste0("~", c('condition', covSafe$terms),
-                                          collapse = "+"))
+        design = stats::as.formula(paste0("~", design))
     )
     if(isTRUE(fullReduced)){
-        dds <- DESeq2::DESeq(dds, test = "LRT", reduced = ~ 1, quiet = !verbose)
-    } else {
+        # Leave only the condition out of the reduced model, so that the
+        # condition is tested and the covariates are adjusted for.
+        reduced <- paste(c("1", covSafe$terms), collapse = "+")
         dds <- DESeq2::DESeq(
             dds, test = "LRT",
-            reduced = stats::as.formula(paste0('~condition', covSafe$terms,
-                                               collapse = '+')),
+            reduced = stats::as.formula(paste0("~", reduced)),
             quiet = !verbose
         )
+    } else {
+        dds <- DESeq2::DESeq(dds, test = "Wald", quiet = !verbose)
     }
-    res <- DESeq2::results(dds, pAdjustMethod = 'fdr')
-    deg <- data.frame(res)[,c(-1, -3, -4)]
+    # Name the coefficient: by default results() takes the last one, which
+    # belongs to a covariate when there are any.
+    res <- DESeq2::results(dds, name = "condition_cond2_vs_cond1",
+                           pAdjustMethod = "fdr")
+    deg <- data.frame(res)[, c("log2FoldChange", "pvalue", "padj")]
     deg <- cbind(data.frame(Gene = as.character(rownames(deg)),
                             stringsAsFactors = FALSE),
                  deg)

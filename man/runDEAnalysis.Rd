@@ -185,8 +185,10 @@ Default \code{"cluster2"}.}
 building the model. All covariates must exist in
 \code{names(colData(inSCE))}. Default \code{NULL}.}
 
-\item{fullReduced}{Logical, DESeq2 only argument. Whether to apply LRT
-(Likelihood ratio test) with a 'full' model. Default \code{TRUE}.}
+\item{fullReduced}{Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
+(Likelihood ratio test) comparing the 'full' model, with the condition and
+any covariates, to a 'reduced' model without the condition. If
+\code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.}
 
 \item{onlyPos}{Whether to only output DEG with positive log2_FC value.
 Default \code{FALSE}.}

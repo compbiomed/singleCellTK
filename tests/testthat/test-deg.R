@@ -135,6 +135,71 @@ test_that(desc = "Testing DESeq2 DE", {
   testthat::expect_true("aVSbDESeq2" %in% names(metadata(sceBatches)$diffExp))
 })
 
+test_that("DESeq2 DE with covariates tests only the condition", {
+  set.seed(1)
+  # Genes 1-20 differ only by batch, genes 21-25 only by condition.
+  cond <- rep(c("A", "B"), each = 30)
+  batch <- rep(c("x", "y", "z"), 20)
+  depth <- stats::rnorm(60)
+  mu <- matrix(10, nrow = 100, ncol = 60)
+  mu[1:20, batch == "y"] <- 40
+  mu[21:25, cond == "A"] <- 40
+  mat <- matrix(stats::rnbinom(100 * 60, mu = mu, size = 5), nrow = 100,
+                dimnames = list(paste0("g", 1:100), paste0("c", 1:60)))
+  sim <- SingleCellExperiment(list(counts = mat),
+                              colData = DataFrame(cond = cond,
+                                                  batch = factor(batch),
+                                                  depth = depth))
+  # Group B is the reference, so positive values are higher in group A.
+  coldata <- data.frame(group = factor(cond, levels = c("B", "A")),
+                        batch = factor(batch), depth = depth)
+  covariates <- list(none = NULL, empty = character(0), batch = "batch",
+                     depth = "depth", both = c("batch", "depth"))
+  full <- list(none = ~ group, empty = ~ group, batch = ~ group + batch,
+               depth = ~ group + depth, both = ~ group + batch + depth)
+  reduced <- list(none = ~ 1, empty = ~ 1, batch = ~ batch, depth = ~ depth,
+                  both = ~ batch + depth)
+  for (i in names(full)) {
+    dds <- suppressMessages(
+      DESeq2::DESeqDataSetFromMatrix(mat, coldata, design = full[[i]])
+    )
+    # fullReduced = TRUE is a likelihood ratio test of the condition,
+    # fullReduced = FALSE the Wald test that DESeq2 uses by default.
+    fits <- list("TRUE" = DESeq2::DESeq(dds, test = "LRT", quiet = TRUE,
+                                        reduced = reduced[[i]]),
+                 "FALSE" = DESeq2::DESeq(dds, quiet = TRUE))
+    for (fullReduced in c(TRUE, FALSE)) {
+      info <- paste(i, fullReduced)
+      res <- try(suppressMessages(
+        runDESeq2(sim, class = "cond", classGroup1 = "A", classGroup2 = "B",
+                  groupName1 = "A", groupName2 = "B", analysisName = "sim",
+                  covariates = covariates[[i]], fullReduced = fullReduced,
+                  verbose = FALSE)
+      ), silent = TRUE)
+      expect_s4_class(res, "SingleCellExperiment")
+      if (inherits(res, "try-error")) next
+      res <- metadata(res)$diffExp$sim$result
+      ref <- DESeq2::results(fits[[as.character(fullReduced)]],
+                             name = "group_A_vs_B", pAdjustMethod = "fdr")
+      ref <- data.frame(ref)[res$Gene, c("log2FoldChange", "pvalue", "padj")]
+      expect_equal(res[c("Log2_FC", "Pvalue", "FDR")], ref, info = info,
+                   tolerance = 1e-4, check.attributes = FALSE)
+      significant <- res[which(res$FDR < 0.001), ]
+      expect_setequal(significant$Gene, paste0("g", 21:25))
+      expect_true(all(significant$Log2_FC > 1), info = info)
+    }
+  }
+  # runFindMarker() passes the covariates on.
+  markers <- suppressMessages(
+    runFindMarker(sim, useAssay = "counts", method = "DESeq2",
+                  cluster = "cond", covariates = c("batch", "depth"),
+                  fdrThreshold = 0.001)
+  )
+  markers <- metadata(markers)$findMarker
+  expect_setequal(markers$Gene, paste0("g", 21:25))
+  expect_setequal(markers$cond, "A")
+})
+
 test_that(desc = "Testing ANOVA DE", {
   sceBatches <- runANOVA(inSCE = sceBatches,
                          class = "cell_type",
