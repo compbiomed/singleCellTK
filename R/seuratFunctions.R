@@ -342,7 +342,8 @@ runSeuratScaleData <- function(inSCE,
 #' Leave it \code{NULL} if you do not want to create a subset of
 #' variable features.
 #' @param altExp Logical value indicating if the input object is an
-#' altExperiment. Default \code{FALSE}.
+#' altExperiment. The result is the same for both values. Default
+#' \code{FALSE}.
 #' @param verbose Logical value indicating if informative messages should
 #'  be displayed. Default is \code{TRUE}.
 #' @examples
@@ -394,54 +395,17 @@ runSeuratFindHVG <- function(inSCE,
   inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
   if (method == "vst") {
     if (isAssay5) {
-      cn <- colnames(seuratObject@assays$RNA@meta.data)
-      if (!altExp) {
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_mean"])
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data
-      }
-      else{
-        # remove this part of code when updating to ExperimentSubset and add the
-        # above code in if clause as the complete code
-        altExpRows <-
-          match(rownames(inSCE),
-                seuratObject@assays$RNA@meta.data["var.features"][,1]
-          )
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          unlist(
-            seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"][[1]][altExpRows])
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          unlist(
-            seuratObject@assays$RNA@meta.data["vst.mean"][[1]][altExpRows])
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data[altExpRows,]
-      }
+      featureData <- seuratObject@assays$RNA@meta.data
+      vstPrefix <- "vf_vst_counts_"
+    } else {
+      featureData <- seuratObject@assays$RNA@meta.features
+      vstPrefix <- "vst."
     }
-    else{
-      cn <- colnames(seuratObject@assays$RNA@meta.features)
-      if (!altExp) {
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.variance.standardized
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.mean
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features
-      }
-      else{
-        # remove this part of code when updating to ExperimentSubset and add the
-        # above code in if clause as the complete code
-        altExpRows <-
-          match(rownames(inSCE),
-                rownames(
-                  methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features
-                ))
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.variance.standardized[altExpRows]
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.mean[altExpRows]
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features[altExpRows,]
-      }
-    }
+    rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
+      unlist(featureData[paste0(vstPrefix, "variance.standardized")])
+    rowData(inSCE)$seurat_variableFeatures_vst_mean <-
+      unlist(featureData[paste0(vstPrefix, "mean")])
+    rowData(inSCE)[, colnames(featureData)] <- featureData
 
     metadata(inSCE)$sctk$runFeatureSelection$vst <-
       list(

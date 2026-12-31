@@ -39,7 +39,8 @@ Leave it \code{NULL} if you do not want to create a subset of
 variable features.}
 
 \item{altExp}{Logical value indicating if the input object is an
-altExperiment. Default \code{FALSE}.}
+altExperiment. The result is the same for both values. Default
+\code{FALSE}.}
 
 \item{verbose}{Logical value indicating if informative messages should
 be displayed. Default is \code{TRUE}.}
