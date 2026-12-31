@@ -38,15 +38,24 @@ shinyPanelDiffex <- fluidPage(
           )
         ),
         useShinyjs(),
-        actionButton("deViewThresh", label = "View Thresholding"),
-        shinyjs::hidden(
-          wellPanel(
-            id = "deThreshpanel",
-            textOutput("deSanityWarnThresh"),
-            uiOutput("deThreshPlotDiv"),
-            actionButton("deHideThresh", label = "Hide")
+        conditionalPanel(
+          condition = "input.deMethod == 'MAST'",
+          checkboxInput("deUseThresh", width = "100%",
+                        "Set values below MAST's adaptive threshold to zero",
+                        value = FALSE),
+          actionButton("deViewThresh", label = "View Thresholding"),
+          shinyjs::hidden(
+            wellPanel(
+              id = "deThreshpanel",
+              p("This shows what MAST's adaptive threshold would do to the ",
+                "selected matrix, using all cells. It only changes the MAST ",
+                "results if the box above is ticked.", style = "color:grey;"),
+              textOutput("deSanityWarnThresh"),
+              uiOutput("deThreshPlotDiv"),
+              actionButton("deHideThresh", label = "Hide")
             )
-          ),
+          )
+        ),
         h3("Condition Setting"),
         p("Three approaches of setting provided for flexibility. ",
           style = "color:grey;"),

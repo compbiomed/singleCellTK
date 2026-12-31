@@ -237,43 +237,52 @@ test_that("MAST DE stops only if covariates determine the condition", {
 
 test_that("MAST gives a fold change to genes that one group lacks", {
   sim <- .simOnOff()
-  mat <- .thresholdMAST(logcounts(sim))
   isA <- sim$cond == "A"
-  means <- rowMeans(mat[, isA]) - rowMeans(mat[, !isA])
   # The threshold leaves gene 4 no cell in group B, and gene 3 one per group.
-  expect_equal(unname(rowSums(mat[1:4, isA] > 0)), c(40, 0, 1, 40))
-  expect_equal(unname(rowSums(mat[1:4, !isA] > 0)), c(0, 40, 1, 0))
+  thresh <- .thresholdMAST(logcounts(sim))
+  expect_equal(unname(rowSums(thresh[1:4, isA] > 0)), c(40, 0, 1, 40))
+  expect_equal(unname(rowSums(thresh[1:4, !isA] > 0)), c(0, 40, 1, 0))
 
-  for (covariates in list(NULL, "batch")) {
-    expect_message(
-      res <- runMAST(sim, class = "cond", classGroup1 = "A",
-                     classGroup2 = "B", groupName1 = "A", groupName2 = "B",
-                     analysisName = "sim", verbose = FALSE,
-                     covariates = covariates),
-      regexp = "no fold change for 3 feature"
+  for (useThresh in c(FALSE, TRUE)) {
+    # The values that MAST is given, and the genes that only one group has
+    mat <- if (useThresh) thresh else logcounts(sim)
+    filled <- if (useThresh) c("g1", "g2", "g4") else c("g1", "g2")
+    means <- rowMeans(mat[, isA]) - rowMeans(mat[, !isA])
+    for (covariates in list(NULL, "batch")) {
+      args <- list(sim, class = "cond", classGroup1 = "A", classGroup2 = "B",
+                   groupName1 = "A", groupName2 = "B", analysisName = "sim",
+                   verbose = FALSE, covariates = covariates)
+      # FALSE is the default.
+      if (useThresh) args$useThresh <- TRUE
+      expect_message(res <- do.call(runMAST, args),
+                     regexp = paste("no fold change for", length(filled)))
+      res <- metadata(res)$diffExp$sim$result
+      rownames(res) <- res$Gene
+      batch <- if (is.null(covariates)) NULL else sim$batch
+      ref <- .fitMAST(mat, sim$cond, batch)[res$Gene, ]
+      # Only the missing fold changes of genes in one group are filled in, with
+      # the means of the values that MAST was given.
+      expect_setequal(rownames(ref)[is.na(ref$Log2_FC)], c(filled, "g3"))
+      ref[filled, "Log2_FC"] <- means[filled]
+      expect_equal(res$Log2_FC, ref$Log2_FC)
+      expect_equal(res$Pvalue, ref$Pvalue)
+      expect_equal(res$FDR, stats::p.adjust(ref$Pvalue, "fdr"))
+    }
+    up <- .runSimMAST(sim, onlyPos = TRUE, fdrThreshold = 0.001,
+                      useThresh = useThresh)
+    expect_setequal(up$Gene, c("g1", "g4"))
+    # Gene 4 was filled in with the values after the threshold.
+    expect_equal(up$Log2_FC[up$Gene == "g4"] > 6.8, useThresh)
+    markers <- suppressMessages(
+      runFindMarker(sim, method = "MAST", cluster = "cond",
+                    fdrThreshold = 0.001, useThresh = useThresh)
     )
-    res <- metadata(res)$diffExp$sim$result
-    rownames(res) <- res$Gene
-    ref <- .fitMAST(mat, sim$cond, if (is.null(covariates)) NULL else sim$batch)
-    ref <- ref[res$Gene, ]
-    # Only the missing fold changes of genes 1, 2 and 4 are filled in, with the
-    # means of the values that MAST was given.
-    expect_setequal(rownames(ref)[is.na(ref$Log2_FC)], paste0("g", 1:4))
-    ref[c("g1", "g2", "g4"), "Log2_FC"] <- means[c("g1", "g2", "g4")]
-    expect_equal(res$Log2_FC, ref$Log2_FC)
-    expect_equal(res$Pvalue, ref$Pvalue)
-    expect_equal(res$FDR, stats::p.adjust(ref$Pvalue, "fdr"))
-    expect_true(res["g4", "Log2_FC"] >
-                  res["g4", "group1MeanExp"] - res["g4", "group2MeanExp"])
+    markers <- metadata(markers)$findMarker
+    expect_setequal(paste(markers$Gene, markers$cond),
+                    c("g1 A", "g4 A", "g2 B"))
+    expect_equal(markers$Log2_FC[markers$Gene == "g4"],
+                 up$Log2_FC[up$Gene == "g4"])
   }
-
-  up <- .runSimMAST(sim, onlyPos = TRUE, fdrThreshold = 0.001)
-  expect_setequal(up$Gene, c("g1", "g4"))
-  markers <- suppressMessages(
-    runFindMarker(sim, method = "MAST", cluster = "cond", fdrThreshold = 0.001)
-  )
-  markers <- metadata(markers)$findMarker
-  expect_setequal(paste(markers$Gene, markers$cond), c("g1 A", "g4 A", "g2 B"))
 
   # Nothing to fill in, nothing to say
   expect_no_message(
@@ -282,6 +291,46 @@ test_that("MAST gives a fold change to genes that one group lacks", {
             analysisName = "sim", verbose = FALSE),
     message = "no fold change"
   )
+})
+
+test_that("MAST uses its adaptive threshold only if it can", {
+  sim <- .simOnOff()
+  # With few genes, MAST's threshold never stops. The time limit makes a
+  # regression fail instead.
+  .limited <- function(...) {
+    setTimeLimit(elapsed = 60, transient = TRUE)
+    on.exit(setTimeLimit())
+    .runSimMAST(...)
+  }
+  res <- try(.limited(sim[1:10, ]), silent = TRUE)
+  expect_s3_class(res, "data.frame")
+  expect_error(.limited(sim[1:10, ], useThresh = TRUE),
+               regexp = "needs at least 30 expressed genes, but there are 10")
+
+  # It is for expression, not for scores.
+  scores <- t(logcounts(sim))
+  reducedDim(sim, "scores") <- scores
+  expect_error(.runSimMAST(sim, useAssay = NULL, useReducedDim = "scores",
+                           useThresh = TRUE),
+               regexp = "not for a reducedDim")
+
+  # Other methods do not have this argument, and runFindMarker() ignores it.
+  .markers <- function(...) {
+    res <- suppressMessages(runFindMarker(sim, cluster = "cond", ...))
+    metadata(res)$findMarker
+  }
+  expect_equal(.markers(useThresh = TRUE), .markers())
+  expect_error(runDEAnalysis(sim, index1 = 1:40, groupName1 = "A",
+                             groupName2 = "B", analysisName = "sim",
+                             useThresh = TRUE), regexp = "unused argument")
+
+  # MAST takes values that are not above zero as not detected, so they count as
+  # zero in the fold changes that are filled in.
+  negative <- sim
+  logcounts(negative)[logcounts(sim) == 0] <- -20
+  res <- .runSimMAST(sim)
+  res2 <- .runSimMAST(negative)
+  expect_equal(res2$Log2_FC[match(res$Gene, res2$Gene)], res$Log2_FC)
 })
 
 test_that(desc = "Testing DESeq2 DE", {

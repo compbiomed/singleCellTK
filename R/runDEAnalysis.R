@@ -219,6 +219,11 @@
 #' such features, also when \code{verbose = FALSE}. The p-values are those of
 #' MAST. If too few cells are left to estimate a fold change for another reason,
 #' \code{Log2_FC} stays missing, and filters on it leave the feature out.
+#'
+#' MAST adjusts for the number of detected features per cell. If the two groups
+#' differ strongly in sequencing depth, this does not remove the whole
+#' difference, and some genes can be reported only because of it.
+#' \code{useThresh = TRUE} does not correct for depth either.
 #' @seealso See \code{\link{plotDEGHeatmap}}, \code{\link{plotDEGRegression}},
 #' \code{\link{plotDEGViolin}} and \code{\link{plotDEGVolcano}} for
 #' visualization method after running DE analysis.
@@ -283,6 +288,13 @@
 #' \code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.
 #' @param check_sanity Logical, MAST only argument. Whether to perform MAST's
 #' sanity check to see if the counts are logged. Default \code{TRUE}.
+#' @param useThresh Logical, MAST only argument. If \code{TRUE}, values below
+#' MAST's adaptive threshold are set to zero before the test. If \code{FALSE},
+#' all values are used as they are. Turn it on for full-length data (such as
+#' Smart-seq2) with a background signal, which shows as a second, low peak in
+#' \code{\link{plotMASTThresholdGenes}}. Leave it off for UMI data, where it
+#' removes real expression. It needs at least 30 expressed genes and cannot be
+#' used with \code{useReducedDim}. Default \code{FALSE}.
 #' @param ... Arguments to pass to specific methods when using the generic
 #' \code{runDEAnalysis()}.
 #' @examples
@@ -619,7 +631,8 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                     log2fcThreshold = NULL, fdrThreshold = NULL,
                     minGroup1MeanExp = NULL, maxGroup2MeanExp = NULL,
                     minGroup1ExprPerc = NULL, maxGroup2ExprPerc = NULL,
-                    overwrite = FALSE, check_sanity = TRUE, verbose = TRUE){
+                    overwrite = FALSE, check_sanity = TRUE, verbose = TRUE,
+                    useThresh = FALSE) {
     resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                  class, classGroup1, classGroup2, groupName1,
                                  groupName2, analysisName, covariates,
@@ -640,6 +653,10 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     if (!is.null(useReducedDim) && any(mat < 0, na.rm = TRUE)) {
       stop("MAST needs non-negative values, but the reducedDim '",
            useReducedDim, "' has negative values. Use another method.")
+    }
+    if (!is.null(useReducedDim) && isTRUE(useThresh)) {
+      stop("MAST's adaptive threshold is for expression values, not for a ",
+           "reducedDim. Turn it off (`useThresh = FALSE`).")
     }
 
     if(!inherits(mat, 'matrix')){
@@ -690,9 +707,15 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     SummarizedExperiment::colData(sca)$condition <- cond
     # Calculation
     sca <- sca[which(MAST::freq(sca) > 0),]
-    # The threshold separates expression from background noise. It would set
-    # most values of a reducedDim, such as pathway scores, to zero.
-    if (is.null(useReducedDim)) {
+    # The threshold separates expression from background noise.
+    if (isTRUE(useThresh)) {
+      # MAST merges bins until each has min_per_bin genes, and never stops if
+      # there are fewer.
+      if (nrow(sca) < 30) {
+        stop("MAST's adaptive threshold needs at least 30 expressed genes, ",
+             "but there are ", nrow(sca), ". Turn it off ",
+             "(`useThresh = FALSE`).")
+      }
       invisible(utils::capture.output(thresh <-
           MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
                                           nbins = 20, min_per_bin = 30)))
@@ -725,7 +748,8 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # fitted values. Other missing values stay, because they come from too few
     # cells to tell the direction.
     genes <- as.character(fcHurdle$primerid)
-    fitted <- SummarizedExperiment::assay(sca)[genes, , drop = FALSE]
+    # MAST takes values that are not above zero as not detected.
+    fitted <- pmax(SummarizedExperiment::assay(sca)[genes, , drop = FALSE], 0)
     isGroup1 <- SummarizedExperiment::colData(sca)$condition == "c1"
     fitted1 <- fitted[, isGroup1, drop = FALSE]
     fitted2 <- fitted[, !isGroup1, drop = FALSE]
