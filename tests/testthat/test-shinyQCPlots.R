@@ -1,14 +1,12 @@
 # The tabs with the QC plots of each tool and sample in the Shiny app
 context("Testing the QC plots of the Shiny app")
 
-shinyEnv <- new.env(parent = asNamespace("singleCellTK"))
-sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
-           envir = shinyEnv)
-
 # A page that only records what is added to it. A plot is the text that it
 # would show.
 .newPage <- function() {
-  env <- new.env(parent = shinyEnv)
+  env <- new.env(parent = asNamespace("singleCellTK"))
+  sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
+             envir = env)
   page <- new.env()
   page$tabs <- character()
   page$output <- new.env()
@@ -17,6 +15,7 @@ sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
   env$plotOutput <- function(outputId) paste("plot", outputId)
   env$uiOutput <- function(outputId) outputId
   env$tagList <- function(...) list(...)
+  env$tags <- shiny::tags
   env$tabPanel <- function(title, content) {
     list(title = title, content = content)
   }
@@ -28,13 +27,6 @@ sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
   page$ids <- list(cxds = "CXplots", bcds = "BCplots", soupX = "SoupXPlots",
                    scrublet = "Splots", doubletFinder = "DFplots")
   page
-}
-
-# Runs one of the app's functions on that page
-.onPage <- function(page, name, ...) {
-  f <- get(name, envir = shinyEnv)
-  environment(f) <- page$env
-  f(...)
 }
 
 # What the tab with this label shows
@@ -52,9 +44,9 @@ sys.source(system.file("shiny", "helpers.R", package = "singleCellTK"),
 }
 
 .addPlots <- function(page, algo, samples, plots = .plotsOf(samples)) {
-  .onPage(page, "combineQCSubPlots", page$output, "none", algo, samples,
-          plots, page$ids, page$statuses)
-  .onPage(page, ".recordQCTabs", page$statuses, algo, samples)
+  page$env$combineQCSubPlots(page$output, "none", algo, samples, plots,
+                             page$ids, page$statuses)
+  page$env$.recordQCTabs(page$statuses, algo, samples)
 }
 
 test_that("every tab shows the plots of its own sample", {
@@ -95,4 +87,86 @@ test_that("the labels match those of the plot functions", {
   plots <- plotDecontXResults(cells, sample = cells$batch,
                               reducedDimName = "UMAP", combinePlot = "none")
   expect_equal(names(plots$Sample), c("B", "C", "A"))
+})
+
+# Runs arrangeQCPlots() with plot functions that give `results[[tool]]`, or
+# stop if that is a text. Returns the tools that failed and the pop-ups.
+.arrange <- function(page, results, samples) {
+  functions <- c(cxds = "plotCxdsResults", bcds = "plotBcdsResults",
+                 soupX = "plotSoupXResults", scrublet = "plotScrubletResults",
+                 doubletFinder = "plotDoubletFinderResults")
+  for (algo in names(results)) {
+    local({
+      result <- results[[algo]]
+      page$env[[functions[[algo]]]] <- function(...) {
+        if (is.character(result)) stop(result)
+        result
+      }
+    })
+  }
+  popups <- character()
+  page$env$shinyalert <- function(title, text, ...) popups <<- c(popups, text)
+  failed <- suppressMessages(page$env$arrangeQCPlots(
+    NULL, NULL, page$output, as.list(names(results)), samples, page$ids,
+    page$statuses, "UMAP"
+  ))
+  page$env$.recordQCTabs(page$statuses, names(results), unique(samples),
+                         failed)
+  list(failed = failed, popups = popups)
+}
+
+test_that("a tool that can't be plotted doesn't stop the others", {
+  page <- .newPage()
+  samples <- c("S1", "S1", "S2")
+  good <- .plotsOf(c("S1", "S2"))
+  expect_no_error(
+    res <- .arrange(page, list(cxds = good, bcds = "no scores", soupX = good),
+                    samples)
+  )
+  expect_equal(res$failed, "bcds")
+  # One pop-up, which names the tool
+  expect_length(res$popups, 1)
+  expect_match(res$popups, "bcds.*no scores")
+  tabs <- c("cxdsS1Tab", "cxdsS2Tab", "soupXS1Tab", "soupXS2Tab")
+  expect_equal(unname(page$tabs), tabs)
+  # Running all again only adds the tabs of the tool that failed
+  .arrange(page, list(cxds = good, bcds = good, soupX = good), samples)
+  expect_equal(unname(page$tabs), c(tabs, "bcdsS1Tab", "bcdsS2Tab"))
+})
+
+test_that("tabs are added once when a tool fails in between", {
+  samples <- c("S1", "S2")
+  good <- .plotsOf(samples)
+  # fails first
+  page <- .newPage()
+  for (result in list("no scores", good, "no scores", good)) {
+    res <- .arrange(page, list(bcds = result), samples)
+    expect_equal(res$failed, if (is.character(result)) "bcds" else character())
+  }
+  expect_equal(names(page$tabs), samples)
+  expect_equal(.shownInTab(page, "S2"), c("scatter of S2", "density of S2"))
+})
+
+test_that("scrublet and doubletFinder are plotted together", {
+  page <- .newPage()
+  good <- .plotsOf(c("S1", "S2"))
+  .arrange(page, list(scrublet = good, doubletFinder = good), c("S1", "S2"))
+  expect_equal(unname(page$tabs),
+               c("scrubletS1Tab", "scrubletS2Tab", "doubletFinderS1Tab",
+                 "doubletFinderS2Tab"))
+})
+
+test_that("the tab of a sample without plots has a note", {
+  page <- .newPage()
+  samples <- c("S1", "S2", "S3")
+  res <- .arrange(page, list(soupX = .plotsOf(c("S1", "S3"))), samples)
+  expect_length(res$popups, 0)
+  expect_equal(names(page$tabs), samples)
+  expect_match(as.character(page$output[["soupXS2Tab"]]),
+               "no results to plot for this sample")
+  expect_equal(.shownInTab(page, "S3"), c("scatter of S3", "density of S3"))
+  # until it has plots
+  .arrange(page, list(soupX = .plotsOf(samples)), samples)
+  expect_equal(.shownInTab(page, "S2"), c("scatter of S2", "density of S2"))
+  expect_equal(names(page$tabs), samples)
 })
