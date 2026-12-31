@@ -1463,6 +1463,70 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   mat
 }
 
+#' .selectSeuratAssay
+#' Checks the choice of the Seurat assay to convert
+#' @param seuratObject Seurat object
+#' @param useAssay Name of an assay, or \code{NULL} for the default
+#' @return Name of the assay to convert
+#' @noRd
+.selectSeuratAssay <- function(seuratObject, useAssay = NULL) {
+  available <- names(seuratObject@assays)
+  if (is.null(useAssay)) {
+    useAssay <- if ("RNA" %in% available) "RNA" else available[1]
+  } else if (!isTRUE(useAssay %in% available)) {
+    stop("'useAssay' must be one assay of the Seurat object, but '",
+         paste(useAssay, collapse = ", "), "' is not. Available assays: ",
+         paste(available, collapse = ", "))
+  }
+  if (.isAssay5(seuratObject[[useAssay]])) {
+    # The layers of a split assay are named "counts.<group>"
+    layers <- SeuratObject::Layers(seuratObject[[useAssay]])
+    for (layer in setdiff(c("counts", "data", "scale.data"), layers)) {
+      if (any(startsWith(layers, paste0(layer, ".")))) {
+        stop("The layers of the Seurat assay '", useAssay, "' are split. Run ",
+             "Seurat's JoinLayers() on the object first.")
+      }
+    }
+  }
+  others <- setdiff(available, useAssay)
+  if (length(others) > 0) {
+    message("Converting the Seurat assay '", useAssay, "'. Left out: '",
+            paste(others, collapse = "', '"), "'. Use 'useAssay' to choose ",
+            "another one.")
+  }
+  useAssay
+}
+
+#' .useAsRNAAssay
+#' Makes one assay the "RNA" assay of a Seurat object, since the other
+#' functions only use an assay of that name
+#' @param seuratObject Seurat object
+#' @param useAssay Name of the assay
+#' @return Seurat object with the same cell data and reductions
+#' @noRd
+.useAsRNAAssay <- function(seuratObject, useAssay) {
+  result <- seuratObject
+  if (useAssay != "RNA") {
+    seuratAssay <- seuratObject[[useAssay]]
+    counts <- .getSeuratLayer(seuratAssay, "counts")
+    result <- Seurat::CreateSeuratObject(counts = counts)
+    result@meta.data <- seuratObject@meta.data[colnames(counts), ,
+                                               drop = FALSE]
+    result@reductions <- seuratObject@reductions
+    result@commands <- seuratObject@commands
+    variableFeatures <- Seurat::VariableFeatures(seuratAssay)
+    if (length(variableFeatures) > 0) {
+      Seurat::VariableFeatures(result) <- variableFeatures
+    }
+  }
+  Seurat::DefaultAssay(result) <- "RNA"
+  # Seurat names the results of later steps after the assay of the reduction
+  for (name in names(result@reductions)) {
+    result@reductions[[name]]@assay.used <- "RNA"
+  }
+  result
+}
+
 #' convertSeuratToSCE
 #' Converts the input seurat object to a sce object
 #' @param seuratObject Input Seurat object
@@ -1470,6 +1534,12 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
 #' \code{"seuratNormData"}.
 #' @param scaledAssayName Name of assay to store the scaled data. Default
 #' \code{"seuratScaledData"}.
+#' @param useAssay Name of the Seurat assay to convert, such as \code{"SCT"} for
+#' the results of SCTransform. The counts, normalized data and scaled data all
+#' come from this assay, and a message names the assays that are left out.
+#' Default \code{NULL} uses \code{"RNA"}, or the first assay if there is none
+#' with that name. An assay with split layers has to be joined first with
+#' \code{JoinLayers()} from Seurat.
 #' @examples
 #' data(scExample, package = "singleCellTK")
 #' seurat <- convertSCEToSeurat(sce)
@@ -1480,27 +1550,35 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
 convertSeuratToSCE <-
   function(seuratObject,
            normAssayName = "seuratNormData",
-           scaledAssayName = "seuratScaledData") {
+           scaledAssayName = "seuratScaledData",
+           useAssay = NULL) {
     if (!methods::is(seuratObject, "Seurat")) {
       stop("'seuratObject' must be a Seurat object, but its class is ",
            class(seuratObject)[1], ".")
     }
 
+    useAssay <- .selectSeuratAssay(seuratObject, useAssay)
+    seuratAssay <- seuratObject[[useAssay]]
+    countsData <- .getSeuratLayer(seuratAssay, "counts")
+    if (is.null(countsData)) {
+      stop("The Seurat assay '", useAssay, "' has no counts. Use 'useAssay' ",
+           "to choose an assay that has them.")
+    }
     inSCE <- SingleCellExperiment(
-      assays = list(counts = .getSeuratLayer(seuratObject@assays[[1]],
-                                             "counts")),
-      colData = seuratObject@meta.data
+      assays = list(counts = countsData),
+      colData = seuratObject@meta.data[colnames(countsData), , drop = FALSE]
     )
-    normData <- .getSeuratLayer(seuratObject[["RNA"]], "data")
+    normData <- .getSeuratLayer(seuratAssay, "data")
     if (!is.null(normData)) {
       assay(inSCE, normAssayName) <- normData
     }
-    scaledData <- .getSeuratLayer(seuratObject[["RNA"]], "scale.data")
+    scaledData <- .getSeuratLayer(seuratAssay, "scale.data")
     if (!is.null(scaledData)) {
       altExp(inSCE, scaledAssayName) <-
         SingleCellExperiment(list(counts = scaledData))
     }
 
+    seuratObject <- .useAsRNAAssay(seuratObject, useAssay)
     inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
     return(inSCE)
   }
@@ -1799,8 +1877,11 @@ convertSCEToSeurat <-
       rownames(featureData) <- rownames(seuratObject@assays$RNA)
       seuratObject@assays$RNA@meta.features <- featureData
     }
-    # rowData holds the variable features only if both assays are an Assay5
-    if (!is.null(stored) && !(isAssay5 && isStoredAssay5)) {
+    # rowData holds the variable features only if both assays are an Assay5 and
+    # they were selected with this package, not before convertSeuratToSCE()
+    if (!is.null(stored) &&
+          (!(isAssay5 && isStoredAssay5) ||
+             length(Seurat::VariableFeatures(seuratObject)) == 0)) {
       variableFeatures <- getSeuratVariableFeatures(inSCE)
       if (length(variableFeatures) > 0) {
         Seurat::VariableFeatures(seuratObject) <- variableFeatures

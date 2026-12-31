@@ -258,6 +258,12 @@ seuratObj <- readRDS("path/to/filename.rds")
 sce <- convertSeuratToSCE(seuratObj)
 ```
 
+The counts and the normalized and scaled data come from the assay `"RNA"`. Use the `useAssay` argument to convert another one, for example the results of SCTransform:
+
+```{R importSCESeuratSCT, eval=FALSE}
+sce <- convertSeuratToSCE(seuratObj, useAssay = "SCT")
+```
+
 Run the following commands to import an **AnnData** object saved in H5AD file, and convert it to SingleCellExperiment object to be compatible with SCTK's workflow.
 
 ```{R importAdata, eval=FALSE}
