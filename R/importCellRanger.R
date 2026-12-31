@@ -192,18 +192,8 @@
                 }
             }
 
-            # check cellRangerDirs sample length
-            sampleLength = 0
-            for (i in cellRangerDirs) {
-                temp = paste0(i, "/outs")
-                if (dir.exists(temp) == TRUE) {
-                    sampleLength = sampleLength + 1
-                }
-                rm(temp)
-            }
-
-            #sampleLength <- length(unlist(lapply(cellRangerDirs,
-            #    list.dirs, recursive = FALSE)))
+            # every subfolder of cellRangerDirs is imported as a sample
+            sampleLength <- length(.getSamplesPaths(cellRangerDirs, NULL))
 
             if (!is.null(sampleNames)) {
                 if (sampleLength != length(sampleNames)) {

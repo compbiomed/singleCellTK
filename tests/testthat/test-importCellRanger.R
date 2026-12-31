@@ -136,3 +136,25 @@ test_that("a metrics file in another format doesn't stop the import (#773)", {
   expect_equal(ncol(sce), 60)
   expect_equal(metricCells(sce), c(s1 = NA, s2 = NA, s3 = "3,003"))
 })
+
+test_that("sampleNames works with cellRangerDirs alone", {
+  root <- withr::local_tempdir()
+  run1 <- file.path(root, "run1")
+  run2 <- file.path(root, "run2")
+  dir.create(run1)
+  dir.create(run2)
+  makeCellRangerSample(run1, "s1")
+  makeCellRangerSample(run1, "s2")
+  makeCellRangerSample(run2, "s3")
+
+  for (importer in c(importCellRanger, importCellRangerV3)) {
+    expect_no_error(
+      sce <- importer(cellRangerDirs = c(run1, run2),
+                      sampleNames = c("a", "b", "c")))
+    expect_equal(rle(sce$sample)$values, c("a", "b", "c"))
+    expect_equal(sub("_.*", "", colnames(sce)), sce$sample)
+    expect_error(importer(cellRangerDirs = c(run1, run2),
+                          sampleNames = c("a", "b")),
+                 "length of 'sampleNames' does not match")
+  }
+})
