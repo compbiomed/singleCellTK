@@ -178,6 +178,18 @@ test_that("MAST DE stops only if covariates determine the condition", {
   }
 })
 
+test_that("MAST returns a plain data.frame, like the other methods", {
+  # The app picks the columns of result tables by position
+  set.seed(1)
+  mat <- matrix(stats::rbinom(40 * 60, 1, 0.8) * stats::rnorm(40 * 60, 6), 40,
+                dimnames = list(paste0("g", 1:40), paste0("c", 1:60)))
+  sim <- SingleCellExperiment(list(logcounts = mat),
+                              colData = DataFrame(cond = rep(c("A", "B"), 30)))
+  res <- .runSimMAST(sim)
+  expect_identical(class(res), "data.frame")
+  expect_identical(res[, match("Pvalue", colnames(res))], res$Pvalue)
+})
+
 # Counts-like data for MAST: groups A and B of 40 cells. Gene 1 is detected
 # only in group A and gene 2 only in group B. Gene 3 is detected in one cell of
 # each group. Gene 4 is high in group A and at background level in group B.
