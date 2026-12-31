@@ -148,7 +148,9 @@ DE regression. Ignored when \code{useReducedDim} is specified. Default
 \code{"counts"} for DESeq2, \code{"logcounts"} for other methods.}
 
 \item{useReducedDim}{character. A string specifying which reducedDim to use
-for DE analysis. Will treat the dimensions as features. Default \code{NULL}.}
+for DE analysis. Will treat the dimensions as features. Not supported by
+DESeq2, which needs counts. MAST needs non-negative values. Default
+\code{NULL}.}
 
 \item{index1}{Any type of indices that can subset a
 \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object by cells. Specifies

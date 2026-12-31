@@ -41,6 +41,13 @@
     useMat <- .selectSCEMatrix(inSCE, useAssay = useAssay,
                                useReducedDim = useReducedDim,
                                returnMatrix = FALSE)
+    # The dimensions are the features, so the results need their names.
+    if (!is.null(useReducedDim) &&
+        is.null(colnames(expData(inSCE, useReducedDim)))) {
+      stop("The reducedDim '", useReducedDim, "' has no column names, which ",
+           "are used to name the dimensions in the results. Set ",
+           "`colnames(reducedDim(inSCE, \"", useReducedDim, "\"))` first.")
+    }
     if ("diffExp" %in% names(S4Vectors::metadata(inSCE))){
       if(analysisName %in% names(S4Vectors::metadata(inSCE)$diffExp)){
         if(!isTRUE(overwrite)){
@@ -172,6 +179,14 @@
   return(deg)
 }
 
+# Get the matrix used for DE, with features in rows and all cells in columns
+.getDEMatrix <- function(inSCE, useAssay = NULL, useReducedDim = NULL) {
+  if (!is.null(useAssay)) {
+    return(expData(inSCE, useAssay))
+  }
+  t(expData(inSCE, useReducedDim))
+}
+
 #' Perform differential expression analysis on SCE object
 #' @rdname runDEAnalysis
 #' @details
@@ -194,7 +209,9 @@
 #' DE regression. Ignored when \code{useReducedDim} is specified. Default
 #' \code{"counts"} for DESeq2, \code{"logcounts"} for other methods.
 #' @param useReducedDim character. A string specifying which reducedDim to use
-#' for DE analysis. Will treat the dimensions as features. Default \code{NULL}.
+#' for DE analysis. Will treat the dimensions as features. Not supported by
+#' DESeq2, which needs counts. MAST needs non-negative values. Default
+#' \code{NULL}.
 #' @param index1 Any type of indices that can subset a
 #' \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object by cells. Specifies
 #' which cells are of interests. Default \code{NULL}.
@@ -289,6 +306,10 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
                       minGroup1MeanExp = NULL, maxGroup2MeanExp = NULL,
                       minGroup1ExprPerc = NULL, maxGroup2ExprPerc = NULL,
                       overwrite = FALSE, verbose = TRUE){
+    if (!is.null(useReducedDim)) {
+      stop("'useReducedDim' is not supported by DESeq2, which needs raw ",
+           "counts. Use 'useAssay' or another method.")
+    }
     resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                  class, classGroup1, classGroup2, groupName1,
                                  groupName2, analysisName, covariates,
@@ -311,11 +332,7 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
     # called "condition" cannot replace the groups (see .sctkSafeTerms).
     covSafe <- .sctkSafeTerms(cov, covariates)
     annotData <- cbind(annotData, covSafe$data)
-    if (!is.null(useAssay)) {
-      mat <- expData(inSCE[,subsetIdx], useAssay)
-    } else {
-      mat <- t(expData(inSCE[,subsetIdx], useReducedDim))
-    }
+    mat <- expData(inSCE[, subsetIdx], useAssay)
 
     if(!inherits(mat, 'matrix')){
         mat <- as.matrix(mat)
@@ -443,15 +460,19 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # Only the condition is tested; covariates are adjusted for. The columns
     # of topTable() depend on the coefficients tested, so pick them by name.
     deg <- limma::topTable(ebayes, coef = "conditioncond2", adjust = "fdr",
-                           number = nrow(inSCE))
+                           number = Inf)
     deg <- deg[, c("logFC", "P.Value", "adj.P.Val")]
+    # topTable() drops the name when there is a single feature.
+    if (nrow(mat) == 1) rownames(deg) <- rownames(mat)
     deg <- cbind(data.frame(Gene = as.character(rownames(deg)),
                             stringsAsFactors = FALSE),
                  deg)
     rownames(deg) <- NULL
     colnames(deg) <- c("Gene", "Log2_FC", "Pvalue", "FDR")
     deg$Log2_FC <- - deg$Log2_FC # JNMLP
-    deg <- .calculateDEMetrics(deg, expData(inSCE, useAssay), ix1, ix2)
+    deg <- .calculateDEMetrics(deg,
+                               .getDEMatrix(inSCE, useAssay, useReducedDim),
+                               ix1, ix2)
     deg <- .filterDETable(deg, onlyPos, log2fcThreshold, fdrThreshold,
                           minGroup1MeanExp, maxGroup2MeanExp,
                           minGroup1ExprPerc, maxGroup2ExprPerc)
@@ -557,7 +578,9 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     }
     # Assuming that useAssay is log-normalized counts
     deg$Log2_FC <- rowMeans(cond1.assay) - rowMeans(cond2.assay)
-    deg <- .calculateDEMetrics(deg, expData(inSCE, useAssay), ix1, ix2)
+    deg <- .calculateDEMetrics(deg,
+                               .getDEMatrix(inSCE, useAssay, useReducedDim),
+                               ix1, ix2)
     deg <- .filterDETable(deg, onlyPos, log2fcThreshold, fdrThreshold,
                           minGroup1MeanExp, maxGroup2MeanExp,
                           minGroup1ExprPerc, maxGroup2ExprPerc)
@@ -599,6 +622,11 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
       mat <- t(expData(inSCE[,subsetIdx], useReducedDim))
+    }
+    # MAST takes values that are not above zero as "not detected".
+    if (!is.null(useReducedDim) && any(mat < 0, na.rm = TRUE)) {
+      stop("MAST needs non-negative values, but the reducedDim '",
+           useReducedDim, "' has negative values. Use another method.")
     }
 
     if(!inherits(mat, 'matrix')){
@@ -642,12 +670,16 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     SummarizedExperiment::colData(sca)$condition <- cond
     # Calculation
     sca <- sca[which(MAST::freq(sca) > 0),]
-    invisible(utils::capture.output(thresh <-
-        MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
-                                        nbins = 20, min_per_bin = 30)))
-    SummarizedExperiment::assays(sca) <-
-        list(thresh = thresh$counts_threshold,
-             tpm = SummarizedExperiment::assay(sca))
+    # The threshold separates expression from background noise. It would set
+    # most values of a reducedDim, such as pathway scores, to zero.
+    if (is.null(useReducedDim)) {
+      invisible(utils::capture.output(thresh <-
+          MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
+                                          nbins = 20, min_per_bin = 30)))
+      SummarizedExperiment::assays(sca) <-
+          list(thresh = thresh$counts_threshold,
+               tpm = SummarizedExperiment::assay(sca))
+    }
     SummarizedExperiment::colData(sca)$cngeneson <-
         scale(colSums(SummarizedExperiment::assay(sca) > 0))
     if(all(is.na(SummarizedExperiment::colData(sca)$cngeneson))){
@@ -675,7 +707,9 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     names(fcHurdleSig)[c(1, 2, 3, 4)] <- c("Gene", "Pvalue",
                                            "Log2_FC", "FDR")
     fcHurdleSig$Gene <- as.character(fcHurdleSig$Gene)
-    fcHurdleSig <- .calculateDEMetrics(fcHurdleSig, expData(inSCE, useAssay),
+    fcHurdleSig <- .calculateDEMetrics(fcHurdleSig,
+                                       .getDEMatrix(inSCE, useAssay,
+                                                    useReducedDim),
                                        ix1, ix2)
     fcHurdleSig <- .filterDETable(fcHurdleSig, onlyPos, log2fcThreshold,
                                   fdrThreshold, minGroup1MeanExp,

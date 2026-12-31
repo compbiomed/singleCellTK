@@ -309,3 +309,96 @@ test_that("Wilcoxon DE by index works with the default arguments", {
   expect_error(runWilcox(sceBatches, index1 = alpha, classGroup1 = "alpha"),
                regexp = "Only one of")
 })
+
+# Scores of 60 cells in three groups. Score 1 is higher in group A.
+.simScores <- function(nScore, nGene) {
+  set.seed(1)
+  cond <- rep(c("A", "B", "C"), 20)
+  scores <- abs(matrix(stats::rnorm(60 * nScore, mean = 3), nrow = 60))
+  scores[cond == "A", 1] <- scores[cond == "A", 1] + 3
+  dimnames(scores) <- list(paste0("c", 1:60), paste0("score", 1:nScore))
+  mat <- matrix(stats::rpois(60 * nGene, 5), ncol = 60,
+                dimnames = list(paste0("g", 1:nGene), rownames(scores)))
+  SingleCellExperiment(list(counts = mat), colData = DataFrame(cond = cond),
+                       reducedDims = list(scores = scores,
+                                          signed = scores - 3))
+}
+
+.runScores <- function(inSCE, method, useReducedDim = "scores") {
+  res <- suppressMessages(
+    runDEAnalysis(inSCE, method = method, useReducedDim = useReducedDim,
+                  class = "cond", classGroup1 = "A", classGroup2 = "B",
+                  groupName1 = "A", groupName2 = "B", analysisName = "sim",
+                  verbose = FALSE)
+  )
+  metadata(res)$diffExp$sim$result
+}
+
+test_that("Limma, ANOVA and MAST run on a reducedDim", {
+  # The 20 cells of group C are not used. There are more scores than genes.
+  sim <- .simScores(nScore = 40, nGene = 10)
+  used <- sim$cond != "C"
+  scores <- t(reducedDim(sim, "scores"))[, used]
+  group <- factor(sim$cond[used], levels = c("B", "A"))
+  fit <- limma::eBayes(limma::lmFit(scores, stats::model.matrix(~ group)))
+  ref <- list(Limma = fit$p.value[, "groupA"],
+              ANOVA = apply(scores, 1, function(score) {
+                stats::anova(stats::lm(score ~ group))[1, "Pr(>F)"]
+              }))
+  means <- cbind(A = rowMeans(scores[, group == "A"]),
+                 B = rowMeans(scores[, group == "B"]))
+  for (method in c("Limma", "ANOVA", "MAST")) {
+    res <- try(.runScores(sim, method), silent = TRUE)
+    expect_s3_class(res, "data.frame")
+    if (inherits(res, "try-error")) next
+    expect_setequal(res$Gene, rownames(scores))
+    expect_equal(res$group1MeanExp, unname(means[res$Gene, "A"]),
+                 info = method, check.attributes = FALSE)
+    expect_equal(res$group2MeanExp, unname(means[res$Gene, "B"]),
+                 info = method, check.attributes = FALSE)
+    expect_equal(res$Gene[which(res$FDR < 0.001)], "score1", info = method)
+    if (method == "MAST") next
+    expect_equal(res$Pvalue, unname(ref[[method]][res$Gene]), info = method,
+                 check.attributes = FALSE)
+    expect_equal(res$Log2_FC, info = method, check.attributes = FALSE,
+                 unname(means[res$Gene, "A"] - means[res$Gene, "B"]))
+  }
+})
+
+test_that("MAST runs on a reducedDim with few dimensions", {
+  res <- try(.runScores(.simScores(nScore = 5, nGene = 10), "MAST"),
+             silent = TRUE)
+  expect_s3_class(res, "data.frame")
+  if (inherits(res, "try-error")) return()
+  expect_setequal(res$Gene, paste0("score", 1:5))
+  expect_equal(res$Gene[res$FDR < 0.001], "score1")
+  expect_equal(res$Log2_FC, res$group1MeanExp - res$group2MeanExp,
+               tolerance = 0.01)
+})
+
+test_that("Limma keeps the name of a single dimension", {
+  sim <- .simScores(nScore = 1, nGene = 10)
+  res <- .runScores(sim, "Limma")
+  expect_equal(res$Gene, "score1")
+  means <- tapply(reducedDim(sim, "scores")[, 1], sim$cond, mean)
+  expect_equal(res$Log2_FC, unname(means["A"] - means["B"]))
+})
+
+test_that("DE on a reducedDim without dimension names says what to do", {
+  sim <- .simScores(nScore = 5, nGene = 10)
+  unnamed <- reducedDim(sim, "scores")
+  colnames(unnamed) <- NULL
+  reducedDim(sim, "unnamed") <- unnamed
+  for (method in c("wilcox", "Limma", "ANOVA", "MAST")) {
+    expect_error(suppressWarnings(.runScores(sim, method, "unnamed")),
+                 regexp = "reducedDim 'unnamed' has no column names")
+  }
+})
+
+test_that("DE methods refuse a reducedDim that they cannot model", {
+  sim <- .simScores(nScore = 40, nGene = 10)
+  expect_error(.runScores(sim, "DESeq2"),
+               regexp = "'useReducedDim' is not supported by DESeq2")
+  expect_error(.runScores(sim, "MAST", "signed"),
+               regexp = "MAST needs non-negative values")
+})
