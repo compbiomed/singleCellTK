@@ -78,3 +78,202 @@ test_that("SoupX explains that it needs at least two clusters", {
   expect_error(runOne(cluster = NULL), "at least two cell clusters")
   expect_error(runOne(cluster = rep("all", 120)), "at least two cell clusters")
 })
+
+quietly <- function(expr) suppressWarnings(suppressMessages(expr))
+
+# Runs expr and collects the warnings that mention SoupX. Others come from
+# SoupX's own use of deprecated Matrix arguments.
+soupXWarnings <- function(expr) {
+  found <- character()
+  value <- withCallingHandlers(
+    suppressMessages(expr),
+    warning = function(w) {
+      if (grepl("^SoupX", conditionMessage(w))) {
+        found <<- c(found, conditionMessage(w))
+      }
+      invokeRestart("muffleWarning")
+    }
+  )
+  list(value = value, warnings = found)
+}
+
+# Three samples with their cells interleaved. "clusters" has a single label in
+# sample B, on which SoupX fails; "group" works in all of them.
+threeSamples <- cbind(simulateSoup(80, "A", 1), simulateSoup(60, "B", 2),
+                      simulateSoup(80, "C", 3))
+threeSamples <- threeSamples[, withr::with_seed(9, sample(220))]
+threeSamples$clusters <- ifelse(threeSamples$sample == "B", "k1",
+                                threeSamples$group)
+
+test_that("runSoupX skips a failing sample and keeps the others", {
+  res <- soupXWarnings(
+    runSoupX(threeSamples, sample = "sample", cluster = "clusters")
+  )
+  expect_length(res$warnings, 1)
+  expect_match(res$warnings, "'B'.*at least two cell clusters.*uncorrected")
+
+  sce <- res$value
+  isB <- sce$sample == "B"
+  expect_identical(as.matrix(assay(sce, "SoupX")[, isB]),
+                   as.matrix(counts(sce)[, isB]))
+  expect_true(all(is.na(sce$soupX_contamination[isB])))
+  expect_true(all(is.na(sce$soupX_nUMIs[isB])))
+  expect_true(all(is.na(sce$soupX_clusters[isB])))
+  expect_setequal(names(getSoupX(sce)), c("A", "C"))
+  expect_setequal(reducedDimNames(sce), c("SoupX_UMAP_A", "SoupX_UMAP_C"))
+
+  # Each good sample gets what it gets when it is run alone
+  for (s in c("A", "C")) {
+    isS <- threeSamples$sample == s
+    alone <- quietly(runSoupX(threeSamples[, isS], cluster = "clusters"))
+    expect_equal(assay(sce, "SoupX")[, isS], assay(alone, "SoupX"))
+    expect_gt(sum(counts(sce)[, isS]) - sum(assay(sce, "SoupX")[, isS]), 0)
+    expect_equal(sce$soupX_contamination[isS], alone$soupX_contamination)
+    expect_equal(sce$soupX_nUMIs[isS], unname(colSums(counts(alone))))
+  }
+})
+
+test_that("runSoupX removes older results of a sample that now fails", {
+  first <- quietly(runSoupX(threeSamples, sample = "sample",
+                            cluster = "group"))
+  expect_setequal(names(getSoupX(first)), c("A", "B", "C"))
+  again <- quietly(runSoupX(first, sample = "sample", cluster = "clusters"))
+  expect_setequal(names(getSoupX(again)), c("A", "C"))
+  expect_false("SoupX_UMAP_B" %in% reducedDimNames(again))
+  expect_false(any(grepl("^soupX_B_", names(rowData(again)))))
+  expect_true(all(is.na(again$soupX_contamination[again$sample == "B"])))
+
+  # If every sample fails, nothing is touched
+  first$single <- "k1"
+  failed <- soupXWarnings(
+    runSoupX(first, sample = "sample", cluster = "single")
+  )
+  expect_identical(failed$value, first)
+})
+
+test_that("runSoupX with a background also skips a failing sample", {
+  # Droplets that contain only ambient RNA
+  cells <- as.matrix(counts(threeSamples))
+  soup <- rowSums(cells) / sum(cells)
+  empty <- withr::with_seed(4, matrix(rpois(600 * 100, 20 * soup), 600))
+  dimnames(empty) <- list(rownames(cells), paste0("empty", 1:100))
+  background <- methods::as(cbind(cells, empty), "CsparseMatrix")
+
+  first <- quietly(runSoupX(threeSamples, sample = "sample",
+                            cluster = "group", background = background))
+  expect_setequal(names(getSoupX(first, background = TRUE)),
+                  c("A", "B", "C"))
+  res <- soupXWarnings(runSoupX(first, sample = "sample",
+                                cluster = "clusters",
+                                background = background))
+  expect_length(res$warnings, 1)
+  expect_match(res$warnings, "'B'.*'SoupX_bg' are uncorrected")
+  sce <- res$value
+  isB <- sce$sample == "B"
+  expect_setequal(names(getSoupX(sce, background = TRUE)), c("A", "C"))
+  expect_false(any(grepl("^soupX_bg_B_", names(rowData(sce)))))
+  expect_true(all(is.na(sce$soupX_bg_contamination[isB])))
+  expect_identical(as.matrix(assay(sce, "SoupX_bg")[, isB]),
+                   as.matrix(counts(sce)[, isB]))
+  expect_equal(assay(sce, "SoupX_bg")[, !isB],
+               assay(first, "SoupX_bg")[, !isB])
+})
+
+test_that("runSoupX warns and changes nothing when every sample fails", {
+  threeSamples$single <- "k1"
+  # Also inside a caller's tryCatch(), where the error used to escape
+  res <- tryCatch(
+    soupXWarnings(runSoupX(threeSamples, cluster = "single")),
+    error = function(e) stop("the error escaped: ", conditionMessage(e))
+  )
+  expect_identical(res$value, threeSamples)
+  expect_length(res$warnings, 1)
+  expect_match(res$warnings, "unchanged.*at least two cell clusters")
+  expect_no_match(res$warnings, "uncorrected")
+
+  qc <- tryCatch(
+    soupXWarnings(runCellQC(threeSamples, algorithms = c("cxds", "soupX"),
+                            paramsList = list(soupX = list(
+                              cluster = "single"
+                            )))),
+    error = function(e) stop("the error escaped: ", conditionMessage(e))
+  )
+  expect_length(qc$warnings, 1)
+  expect_true("scds_cxds_score" %in% names(colData(qc$value)))
+})
+
+test_that("runCellQC keeps the other results when runSoupX stops", {
+  sce <- threeSamples[-1, ]
+  res <- soupXWarnings(
+    runCellQC(sce, algorithms = c("QCMetrics", "soupX", "soupX_bg"),
+              background = threeSamples,
+              paramsList = list(soupX = list(cluster = "missing")))
+  )
+  expect_length(res$warnings, 2)
+  expect_match(res$warnings[1], "'soupX': .*'cluster'")
+  expect_match(res$warnings[2], "'soupX_bg': .*the same features")
+  expect_equal(res$value$total, unname(colSums(counts(sce))))
+  expect_identical(assayNames(res$value), "counts")
+
+  # The results of SoupX without a background are kept too
+  res <- soupXWarnings(
+    runCellQC(threeSamples, algorithms = c("soupX", "soupX_bg"),
+              background = sce,
+              paramsList = list(soupX = list(cluster = "group")))
+  )
+  expect_length(res$warnings, 1)
+  expect_match(res$warnings, "'soupX_bg': .*the same features")
+  expect_identical(assayNames(res$value), c("counts", "SoupX"))
+})
+
+test_that("runSoupX uses a cluster vector and any type of sample label", {
+  expected <- quietly(runSoupX(threeSamples, sample = "sample",
+                               cluster = "group"))
+  byVector <- quietly(runSoupX(threeSamples, sample = "sample",
+                               cluster = threeSamples$group))
+  expect_true("SoupX" %in% assayNames(byVector))
+  expect_equal(assay(byVector, "SoupX"), assay(expected, "SoupX"))
+
+  # Labels that are not 1, 2, 3, so they can't work as list positions
+  numeric <- c(A = 10, B = 2, C = 30)[threeSamples$sample]
+  byNumber <- quietly(runSoupX(threeSamples, sample = unname(numeric),
+                               cluster = "group"))
+  expect_equal(assay(byNumber, "SoupX"), assay(expected, "SoupX"))
+  expect_setequal(names(getSoupX(byNumber)), c("10", "2", "30"))
+})
+
+test_that("runSoupX corrects a dense count matrix", {
+  one <- threeSamples[, threeSamples$sample == "A"]
+  dense <- one
+  counts(dense) <- as.matrix(counts(dense))
+  expected <- quietly(runSoupX(one, cluster = "group"))
+  result <- quietly(runSoupX(dense, cluster = "group"))
+  expect_true("SoupX" %in% assayNames(result))
+  expect_equal(as.matrix(assay(result, "SoupX")),
+               as.matrix(assay(expected, "SoupX")))
+})
+
+test_that("runSoupX stops on invalid arguments", {
+  run <- function(...) quietly(runSoupX(threeSamples, ...))
+  expect_error(run(useAssay = "missing"), "'useAssay'")
+  expect_error(run(cluster = "missing"), "'cluster'")
+  expect_error(run(cluster = c("k1", "k2")), "'cluster'")
+  expect_error(run(background = threeSamples, bgAssayName = "missing"),
+               "'bgAssayName'")
+  sameFeatures <- "'background' must have the same features"
+  expect_error(run(background = threeSamples[-1, ]), sameFeatures)
+  background <- as.matrix(counts(threeSamples))
+  expect_error(run(background = unname(background)), sameFeatures)
+  missingName <- background
+  rownames(missingName)[1] <- NA
+  expect_error(run(background = missingName), sameFeatures)
+  expect_error(run(background = background[, 1]), "a numeric matrix")
+  asText <- background
+  storage.mode(asText) <- "character"
+  expect_error(run(background = asText), "a numeric matrix")
+  withNA <- threeSamples$sample
+  withNA[1] <- NA
+  expect_error(run(sample = withNA, cluster = "group"), "'sample'")
+  expect_error(run(sample = "sample", background = threeSamples,
+                   bgBatch = withNA, cluster = "group"), "'bgBatch'")
+})
