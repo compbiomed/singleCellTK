@@ -1996,7 +1996,7 @@ plotBcdsResults <- function(
     merged.plots <- list(
       Score = plotSCEViolinColData(
         inSCE = inSCE,
-        coldata = "scds_cxds_score",
+        coldata = "scds_bcds_score",
         groupBy = sample,
         xlab = "",
         ylab = "Doublet Score",
@@ -2131,7 +2131,7 @@ plotBcdsResults <- function(
         scatter_doubletCall = plotSCEDimReduceColData(
           inSCE = inSCESub,
           sample = sampleSub,
-          colorBy = "scds_cxds_call",
+          colorBy = "scds_bcds_call",
           conditionClass = "factor",
           shape = shape,
           reducedDimName = reducedDimName,
