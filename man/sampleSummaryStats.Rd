@@ -16,7 +16,9 @@ sampleSummaryStats(
 \item{inSCE}{Input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with saved
 \link[SummarizedExperiment]{assay} data and/or \link[SummarizedExperiment]{colData} data. Required.}
 
-\item{sample}{Character vector. Indicates which sample each cell belongs to.}
+\item{sample}{Character vector. Indicates which sample each cell belongs to,
+or the name of the \code{colData} column that does. Default \code{NULL}
+treats all cells as one sample.}
 
 \item{useAssay}{A string specifying which assay in the SCE to use. Default
 'counts'.}

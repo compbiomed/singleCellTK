@@ -51,11 +51,9 @@
 
     temp <- STARsoloOuts
     # in case the old style arguments get passed in
-    if (length(STARsoloOuts) == 2 && identical(STARsoloOuts, c("Gene", "GeneFull"))) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    } else if (length(STARsoloOuts) == 1 && (STARsoloOuts == "Gene" || STARsoloOuts == "GeneFull")) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    }
+    isMainFolder <- STARsoloOuts %in% c("Gene", "GeneFull")
+    STARsoloOuts[isMainFolder] <- paste0(STARsoloOuts[isMainFolder],
+        "/filtered")
     STARsoloOuts <- .getVectorized(STARsoloOuts, length(samples))
     matrixFileNames <- .getVectorized(matrixFileNames, length(samples))
     featuresFileNames <- .getVectorized(featuresFileNames, length(samples))
@@ -116,7 +114,8 @@
 #'  folder to filtered or raw cell barcode, feature, and matrix files
 #'  for each of \code{samples}. Default \code{"Gene"}.
 #'  It can be either Gene or GeneFull as the main folder from
-#'  which data needs to be imported. 
+#'  which data needs to be imported. Must have length 1, which is used for
+#'  every sample, or the same length as \code{samples}.
 #' @param matrixFileNames Filenames for the Market Exchange Format (MEX) sparse
 #'  matrix file (.mtx file). Must have length 1 or the same
 #'  length as \code{samples}.
@@ -174,7 +173,7 @@
 importSTARsolo <- function(
     STARsoloDirs,
     samples,
-    STARsoloOuts = c("Gene", "GeneFull"),
+    STARsoloOuts = "Gene",
     matrixFileNames = "matrix.mtx",
     featuresFileNames = "features.tsv",
     barcodesFileNames = "barcodes.tsv",
@@ -187,11 +186,6 @@ importSTARsolo <- function(
     STARsoloOutputs <- c("Gene", "GeneFull", "Gene/filtered", "Gene/raw", "GeneFull/raw", "GeneFull/filtered")
     class <- match.arg(class)
     STARsoloOuts <- match.arg(STARsoloOuts, STARsoloOutputs, several.ok = TRUE)
-    # in case the old style arguments get passed in
-    if (identical(STARsoloOuts, c("Gene", "GeneFull"))) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    }
-
     .importSTARsolo(
         STARsoloDirs = STARsoloDirs,
         samples = samples,

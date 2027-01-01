@@ -39,7 +39,9 @@
 #' @param paramsList A list containing parameters for QC functions. Default NULL.
 #' @return SingleCellExperiment object containing the outputs of the
 #'  specified algorithms in the \link[SummarizedExperiment]{colData}
-#' of \code{inSCE}.
+#' of \code{inSCE}. If SoupX cannot run, for example because the genes of
+#' \code{background} are not those of \code{inSCE}, there is a warning, and the
+#' results of the other algorithms are returned.
 #' @examples
 #' data(scExample, package = "singleCellTK")
 #' sce <- subsetSCECols(sce, colData = "type != 'EmptyDroplet'")
@@ -187,23 +189,17 @@ runCellQC <- function(inSCE,
         "to adjust decontamination with background matrix, please run 'soupX_bg' algorithm.")
       paramsList[["soupX"]][['background']] <- NULL
     }
-    inSCE <- do.call(runSoupX,
-      c(list(inSCE = quote(inSCE),
-      sample = sample,
-      useAssay = useAssay),
-      paramsList[["soupX"]]))
+    soupXArgs <- list(sample = sample, useAssay = useAssay)
+    inSCE <- .trySoupX(inSCE, "soupX", c(soupXArgs, paramsList[["soupX"]]))
   }
 
   if ("soupX_bg" %in% algorithms) {
     if (!is.null(background)) {
-      inSCE <- do.call(runSoupX,
-        c(list(inSCE = quote(inSCE),
-        sample = sample,
-        useAssay = useAssay,
-        background = background,
-        bgAssayName = bgAssayName,
-        bgBatch = bgBatch),
-        paramsList[["soupX_bg"]]))      
+      soupXArgs <- list(sample = sample, useAssay = useAssay,
+                        background = background, bgAssayName = bgAssayName,
+                        bgBatch = bgBatch)
+      inSCE <- .trySoupX(inSCE, "soupX_bg",
+                         c(soupXArgs, paramsList[["soupX_bg"]]))
     } else {
       warning("'background' is NULL. Skip 'soupX_bg' algorithm. ")
     }
@@ -211,6 +207,19 @@ runCellQC <- function(inSCE,
   return(inSCE)
 }
 
+
+# runSoupX() stops on invalid arguments. In runCellQC(), that must not lose the
+# results of the other algorithms.
+.trySoupX <- function(inSCE, algorithm, args) {
+  tryCatch(
+    do.call(runSoupX, c(list(inSCE = quote(inSCE)), args)),
+    error = function(e) {
+      warning("SoupX could not run, so there are no new results for algorithm ",
+              "'", algorithm, "': ", conditionMessage(e), call. = FALSE)
+      inSCE
+    }
+  )
+}
 
 #' @title Perform comprehensive droplet QC
 #' @description A wrapper function to run several QC algorithms for determining

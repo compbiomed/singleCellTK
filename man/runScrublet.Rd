@@ -120,7 +120,8 @@ Default \code{12345}.}
 \value{
 A \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with
 \code{scrub_doublets} output appended to the \link[SummarizedExperiment]{colData} slot. The columns
-include \code{scrublet_score} and \code{scrublet_call}.
+include \code{scrublet_score} and \code{scrublet_call}. If Scrublet fails on
+any sample, \code{inSCE} is returned unchanged, with a warning.
 }
 \description{
 A wrapper function that calls \code{scrub_doublets} from python

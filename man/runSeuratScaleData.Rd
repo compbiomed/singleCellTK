@@ -19,7 +19,13 @@ runSeuratScaleData(
 \arguments{
 \item{inSCE}{(sce) object to scale}
 
-\item{useAssay}{Assay containing normalized counts to scale.}
+\item{useAssay}{Assay containing log-normalized values to scale, such as the
+output of \code{\link{runSeuratNormalizeData}}. Default
+\code{"seuratNormData"}. Raw counts are also accepted: they are
+log-normalized with Seurat's default settings first, and a message says so.
+An assay is treated as raw counts if it is tagged as "raw", has only whole
+numbers, or has values too large to be on a log scale. Other corrected counts
+that have fractions can't be recognized, so normalize them first.}
 
 \item{scaledAssayName}{Name of new assay containing scaled data. Default
 \code{seuratScaledData}.}
@@ -48,6 +54,6 @@ data(scExample, package = "singleCellTK")
 \dontrun{
 sce <- runSeuratNormalizeData(sce, useAssay = "counts")
 sce <- runSeuratFindHVG(sce, useAssay = "counts")
-sce <- runSeuratScaleData(sce, useAssay = "counts")
+sce <- runSeuratScaleData(sce, useAssay = "seuratNormData")
 }
 }

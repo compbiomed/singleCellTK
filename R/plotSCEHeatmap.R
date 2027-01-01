@@ -317,23 +317,15 @@ plotSCEHeatmap <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
   }
   # STAGE 4: Other minor preparation for plotting ####
  
-  # Create a function that sorts the matrix by PC1
-  .orderMatrix<-function(mat){
-    # Adding extra character to rownames because presence of some char gets a "." if I don't
-    mat2<-data.frame(t(mat))
-    rownames(mat2)<-stringr::str_c("K_",rownames(mat2))
-    pca_mat<-stats::prcomp(mat2,center = TRUE, scale. = FALSE)
-    kl<-dplyr::arrange(data.frame(pca_mat$x)["PC1"],desc(data.frame(pca_mat$x)["PC1"]))
-    mat<-data.frame(t(mat2)) %>% dplyr::select(rownames(kl))
-    colnames(mat)<-stringr::str_replace_all(colnames(mat),"K_","")
-    return(as.matrix(mat))
-  }
-  
   # Prepare
   
   if(!is.null(useReducedDim)){
-    mat <- assay(SCE)
-    mat <- .orderMatrix(mat)
+    # Sort the cells by PC1. This is done on SCE, so that the annotations and
+    # the split follow the cells.
+    pca <- stats::prcomp(t(as.matrix(assay(SCE))), center = TRUE,
+                         scale. = FALSE)
+    SCE <- SCE[, order(pca$x[, 1], decreasing = TRUE)]
+    mat <- as.matrix(assay(SCE))
     
   } else{
     

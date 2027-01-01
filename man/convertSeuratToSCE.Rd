@@ -21,7 +21,8 @@ convertSeuratToSCE(
 \code{"seuratScaledData"}.}
 }
 \value{
-\code{SingleCellExperiment} output object
+\code{SingleCellExperiment} output object. The normalized assay and
+the scaled data are only added if the Seurat object has them.
 }
 \description{
 convertSeuratToSCE

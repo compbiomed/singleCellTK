@@ -581,7 +581,8 @@ runTSCANClusterDEAnalysis <- function(inSCE,
             x, df = 1,
             pseudotime = branchPseudotime[colData(inSCE)$TSCAN_clusters == useCluster],
             assay.type = useAssay)
-        pseudo.df <- pseudo.df[order(pseudo.df$p.value),]
+        # Keep the order of the genes, which is the same for every path, so
+        # that the paths can be compared gene by gene below.
         store[[pathIndex]] <- pseudo.df
     }
     # Filter against all other paths
@@ -596,7 +597,8 @@ runTSCANClusterDEAnalysis <- function(inSCE,
                               sign(pseudo.otherPath$logFC) != sign(pseudo.df$logFC))
         }
         pseudo.df <- pseudo.df[which(idx), ]
-        genes[[nPaths[i]]] <- pseudo.df[order(pseudo.df$FDR),]
+        genes[[nPaths[i]]] <- pseudo.df[order(pseudo.df$FDR,
+                                              pseudo.df$p.value), ]
     }
 
     maxWidth <- max(stringr::str_length(pathList[, 1]))

@@ -84,3 +84,37 @@ test_that("QC metrics match base R for chunked, delayed, and decimal input", {
   expect_equal(qc$percent.top_5, unname(top5 / libSize * 100))
   expect_equal(qc$subsets_mito_sum, unname(colSums(decimal[mito, ])))
 })
+
+# Six cells whose counts are 10, 20, ..., 60, so each sample's numbers of
+# cells and mean counts are known
+sampleStatsSCE <- function(sample) {
+  counts <- matrix(rep(seq_len(6), each = 10), nrow = 10,
+                   dimnames = list(paste0("g", seq_len(10)),
+                                   paste0("c", seq_len(6))))
+  sce <- SingleCellExperiment::SingleCellExperiment(list(counts = counts))
+  sce$Sample <- sample
+  sce
+}
+sampleStats <- function(sce, sample) {
+  sce <- sampleSummaryStats(sce, sample = sample)
+  getSampleSummaryStatsTable(sce, statsName = "qc_table")
+}
+
+test_that("sampleSummaryStats() accepts the name of a colData column", {
+  sce <- sampleStatsSCE(c("B", "B", "A", "A", "A", "A"))
+  res <- sampleStats(sce, "Sample")
+  expect_identical(colnames(res), c("B", "A", "All Samples"))
+  expect_equal(unname(res["Number of Cells", ]), c(2, 4, 6))
+  expect_equal(unname(res["Mean counts", ]), c(15, 45, 35))
+  expect_identical(res, sampleStats(sce, sce$Sample))
+  expect_error(sampleSummaryStats(sce, sample = "nope"), "'sample' must be")
+})
+
+test_that("sampleSummaryStats() accepts a factor and counts missing samples", {
+  sample <- factor(c("B", "B", "A", "A", "A", NA), levels = c("A", "B", "C"))
+  sce <- sampleStatsSCE(sample)
+  res <- sampleStats(sce, "Sample")
+  expect_identical(colnames(res), c("B", "A", NA, "All Samples"))
+  expect_equal(unname(res["Number of Cells", ]), c(2, 3, 1, 6))
+  expect_equal(unname(res["Mean counts", ]), c(15, 40, 60, 35))
+})
