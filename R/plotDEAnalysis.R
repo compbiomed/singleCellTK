@@ -691,6 +691,10 @@ plotDEGVolcano <- function(
 #' Calculate and produce a list of thresholded counts (on natural scale),
 #' thresholds, bins, densities estimated on each bin, and the original data from
 #' \code{\link[MAST]{thresholdSCRNACountMatrix}}
+#' @details This shows, for all cells, the threshold that
+#' \code{\link{runMAST}} applies to the selected cells if \code{useThresh} is
+#' \code{TRUE}. By default \code{\link{runMAST}} does not use it. The plot does
+#' not change any result.
 #' @param inSCE SingleCellExperiment object
 #' @param useAssay character, default \code{"logcounts"}
 #' @param doPlot Logical scalar. Whether to directly plot in the plotting area.

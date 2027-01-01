@@ -6728,8 +6728,15 @@ shinyServer(function(input, output, session) {
     } else {
       stop("Error in identifying input matrix")
     }
+    # Only MAST has this argument. The box keeps its value when it is hidden.
+    runDEWithOpts <- runDEAnalysis
+    if (input$deMethod == "MAST") {
+      runDEWithOpts <- function(...) {
+        runDEAnalysis(..., useThresh = isTRUE(input$deUseThresh))
+      }
+    }
     if(input$deCondMethod == 1){
-      vals$counts <- runDEAnalysis(method = input$deMethod,
+      vals$counts <- runDEWithOpts(method = input$deMethod,
                                    inSCE = vals$counts,
                                    useAssay = deUseAssay,
                                    useReducedDim = deUseReducedDim,
@@ -6741,10 +6748,10 @@ shinyServer(function(input, output, session) {
                                    analysisName = input$deAnalysisName,
                                    covariates = input$deCovar,
                                    fdrThreshold = input$deFDRThresh,
-                                   onlyPos = input$mastPosOnly,
+                                   onlyPos = input$dePosOnly,
                                    overwrite = overwrite)
     } else if(input$deCondMethod == 2){
-      vals$counts <- runDEAnalysis(method = input$deMethod,
+      vals$counts <- runDEWithOpts(method = input$deMethod,
                                    inSCE = vals$counts,
                                    useAssay = deUseAssay,
                                    useReducedDim = deUseReducedDim,
@@ -6764,7 +6771,7 @@ shinyServer(function(input, output, session) {
       g2CellList <- str_trim(scan(text = input$deC3G2Cell,
                                   sep='\n', what = 'character', quiet = TRUE))
       g2CellList <- sort(unique(g2CellList))
-      vals$counts <- runDEAnalysis(method = input$deMethod,
+      vals$counts <- runDEWithOpts(method = input$deMethod,
                                    inSCE = vals$counts,
                                    useAssay = deUseAssay,
                                    useReducedDim = deUseReducedDim,
@@ -7168,7 +7175,8 @@ shinyServer(function(input, output, session) {
                                    useAssay = input$fmAssay,
                                    cluster = input$fmCluster,
                                    covariates = input$fmCovar,
-                                   fdrThreshold = fdrThreshold)
+                                   fdrThreshold = fdrThreshold,
+                                   useThresh = isTRUE(input$fmUseThresh))
       message(date(), " ... Updating find marker heatmap")
       updateFMPlot()
       

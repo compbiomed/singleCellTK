@@ -69,9 +69,10 @@ diffAbundanceFET <- function(inSCE, cluster, variable, control, case,
   res <- matrix(NA, nrow=length(unique(cluster)), ncol=10)
   cluster.label <- sort(unique(cluster))
   for(i in seq_along(cluster.label)) {
-    cluster.factor <- factor(ifelse(cluster %in% cluster.label[i],
-                                    cluster.label[i], "Other"),
-                             levels=c(i, "Other"))
+    # TRUE is the row of cells in the cluster. No label is used as a level, so
+    # any label works, also a cluster that is called "Other".
+    cluster.factor <- factor(cluster %in% cluster.label[i],
+                             levels = c(TRUE, FALSE))
 
     ta <- table(cluster.factor, label)
     ta.p <- prop.table(ta, 2)

@@ -41,6 +41,13 @@
     useMat <- .selectSCEMatrix(inSCE, useAssay = useAssay,
                                useReducedDim = useReducedDim,
                                returnMatrix = FALSE)
+    # The dimensions are the features, so the results need their names.
+    if (!is.null(useReducedDim) &&
+        is.null(colnames(expData(inSCE, useReducedDim)))) {
+      stop("The reducedDim '", useReducedDim, "' has no column names, which ",
+           "are used to name the dimensions in the results. Set ",
+           "`colnames(reducedDim(inSCE, \"", useReducedDim, "\"))` first.")
+    }
     if ("diffExp" %in% names(S4Vectors::metadata(inSCE))){
       if(analysisName %in% names(S4Vectors::metadata(inSCE)$diffExp)){
         if(!isTRUE(overwrite)){
@@ -147,6 +154,18 @@
   return(deg)
 }
 
+# Stop if the covariates determine the condition. limma and MAST leave out a
+# design column that the others determine, and the condition coefficient then
+# compares other cells than the two groups. Covariates may repeat each other.
+.checkCondEstimable <- function(design, condColumn, covariates) {
+  covDesign <- design[, colnames(design) != condColumn, drop = FALSE]
+  if (qr(design)$rank == qr(covDesign)$rank) {
+    stop("The condition cannot be separated from the covariates: ",
+         paste(covariates, collapse = ", "),
+         ". Remove the covariate(s) that determine the group of a cell.")
+  }
+}
+
 # Calculate extra metrics for each deg
 # Including the mean expression value in group1,
 # Percentage of cells in group1 that express each gene
@@ -172,6 +191,14 @@
   return(deg)
 }
 
+# Get the matrix used for DE, with features in rows and all cells in columns
+.getDEMatrix <- function(inSCE, useAssay = NULL, useReducedDim = NULL) {
+  if (!is.null(useAssay)) {
+    return(expData(inSCE, useAssay))
+  }
+  t(expData(inSCE, useReducedDim))
+}
+
 #' Perform differential expression analysis on SCE object
 #' @rdname runDEAnalysis
 #' @details
@@ -183,6 +210,20 @@
 #' 1. Index level selection. Only use arguments \code{index1} and \code{index2}.
 #' 2. Annotation level selection. Only use arguments \code{class},
 #' \code{classGroup1} and \code{classGroup2}.
+#'
+#' MAST cannot estimate a fold change if one of the groups has no cell in which
+#' the feature is detected. \code{Log2_FC} is then the difference between the
+#' group means of the values that MAST was given. It is not adjusted for
+#' covariates or for the number of detected features per cell, so it is only
+#' roughly comparable to the other fold changes. A message gives the number of
+#' such features, also when \code{verbose = FALSE}. The p-values are those of
+#' MAST. If too few cells are left to estimate a fold change for another reason,
+#' \code{Log2_FC} stays missing, and filters on it leave the feature out.
+#'
+#' MAST adjusts for the number of detected features per cell. If the two groups
+#' differ strongly in sequencing depth, this does not remove the whole
+#' difference, and some genes can be reported only because of it.
+#' \code{useThresh = TRUE} does not correct for depth either.
 #' @seealso See \code{\link{plotDEGHeatmap}}, \code{\link{plotDEGRegression}},
 #' \code{\link{plotDEGViolin}} and \code{\link{plotDEGVolcano}} for
 #' visualization method after running DE analysis.
@@ -194,7 +235,9 @@
 #' DE regression. Ignored when \code{useReducedDim} is specified. Default
 #' \code{"counts"} for DESeq2, \code{"logcounts"} for other methods.
 #' @param useReducedDim character. A string specifying which reducedDim to use
-#' for DE analysis. Will treat the dimensions as features. Default \code{NULL}.
+#' for DE analysis. Will treat the dimensions as features. Not supported by
+#' DESeq2, which needs counts. MAST needs non-negative values. Default
+#' \code{NULL}.
 #' @param index1 Any type of indices that can subset a
 #' \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object by cells. Specifies
 #' which cells are of interests. Default \code{NULL}.
@@ -239,10 +282,19 @@
 #' Default \code{FALSE}.
 #' @param verbose A logical scalar. Whether to show messages. Default
 #' \code{TRUE}.
-#' @param fullReduced Logical, DESeq2 only argument. Whether to apply LRT
-#' (Likelihood ratio test) with a 'full' model. Default \code{TRUE}.
+#' @param fullReduced Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
+#' (Likelihood ratio test) comparing the 'full' model, with the condition and
+#' any covariates, to a 'reduced' model without the condition. If
+#' \code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.
 #' @param check_sanity Logical, MAST only argument. Whether to perform MAST's
 #' sanity check to see if the counts are logged. Default \code{TRUE}.
+#' @param useThresh Logical, MAST only argument. If \code{TRUE}, values below
+#' MAST's adaptive threshold are set to zero before the test. If \code{FALSE},
+#' all values are used as they are. Turn it on for full-length data (such as
+#' Smart-seq2) with a background signal, which shows as a second, low peak in
+#' \code{\link{plotMASTThresholdGenes}}. Leave it off for UMI data, where it
+#' removes real expression. It needs at least 30 expressed genes and cannot be
+#' used with \code{useReducedDim}. Default \code{FALSE}.
 #' @param ... Arguments to pass to specific methods when using the generic
 #' \code{runDEAnalysis()}.
 #' @examples
@@ -287,6 +339,10 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
                       minGroup1MeanExp = NULL, maxGroup2MeanExp = NULL,
                       minGroup1ExprPerc = NULL, maxGroup2ExprPerc = NULL,
                       overwrite = FALSE, verbose = TRUE){
+    if (!is.null(useReducedDim)) {
+      stop("'useReducedDim' is not supported by DESeq2, which needs raw ",
+           "counts. Use 'useAssay' or another method.")
+    }
     resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                  class, classGroup1, classGroup2, groupName1,
                                  groupName2, analysisName, covariates,
@@ -309,11 +365,7 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
     # called "condition" cannot replace the groups (see .sctkSafeTerms).
     covSafe <- .sctkSafeTerms(cov, covariates)
     annotData <- cbind(annotData, covSafe$data)
-    if (!is.null(useAssay)) {
-      mat <- expData(inSCE[,subsetIdx], useAssay)
-    } else {
-      mat <- t(expData(inSCE[,subsetIdx], useReducedDim))
-    }
+    mat <- expData(inSCE[, subsetIdx], useAssay)
 
     if(!inherits(mat, 'matrix')){
         mat <- as.matrix(mat)
@@ -327,23 +379,28 @@ runDESeq2 <- function(inSCE, useAssay = 'counts', useReducedDim = NULL,
       message(date(), " ... Running DE with DESeq2. Analysis name: ",
               analysisName)
     }
+    design <- paste(c("condition", covSafe$terms), collapse = "+")
     dds <- DESeq2::DESeqDataSetFromMatrix(
         countData = mat, colData = annotData,
-        design = stats::as.formula(paste0("~", c('condition', covSafe$terms),
-                                          collapse = "+"))
+        design = stats::as.formula(paste0("~", design))
     )
     if(isTRUE(fullReduced)){
-        dds <- DESeq2::DESeq(dds, test = "LRT", reduced = ~ 1, quiet = !verbose)
-    } else {
+        # Leave only the condition out of the reduced model, so that the
+        # condition is tested and the covariates are adjusted for.
+        reduced <- paste(c("1", covSafe$terms), collapse = "+")
         dds <- DESeq2::DESeq(
             dds, test = "LRT",
-            reduced = stats::as.formula(paste0('~condition', covSafe$terms,
-                                               collapse = '+')),
+            reduced = stats::as.formula(paste0("~", reduced)),
             quiet = !verbose
         )
+    } else {
+        dds <- DESeq2::DESeq(dds, test = "Wald", quiet = !verbose)
     }
-    res <- DESeq2::results(dds, pAdjustMethod = 'fdr')
-    deg <- data.frame(res)[,c(-1, -3, -4)]
+    # Name the coefficient: by default results() takes the last one, which
+    # belongs to a covariate when there are any.
+    res <- DESeq2::results(dds, name = "condition_cond2_vs_cond1",
+                           pAdjustMethod = "fdr")
+    deg <- data.frame(res)[, c("log2FoldChange", "pvalue", "padj")]
     deg <- cbind(data.frame(Gene = as.character(rownames(deg)),
                             stringsAsFactors = FALSE),
                  deg)
@@ -398,7 +455,8 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # column, so no name is parsed as code and a covariate that is itself
     # called "condition" cannot replace the groups (see .sctkSafeTerms).
     covSafe <- .sctkSafeTerms(cov, covariates)
-    annotData <- cbind(annotData, covSafe$data)
+    # A level that no selected cell has cannot be estimated.
+    annotData <- droplevels(cbind(annotData, covSafe$data))
     if (!is.null(useAssay)) {
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
@@ -421,19 +479,25 @@ runLimmaDE <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
         stats::as.formula(paste0("~", paste0(c('condition', covSafe$terms),
                                              collapse = "+"))),
         data = annotData)
+    .checkCondEstimable(design, "conditioncond2", covariates)
     fit <- limma::lmFit(mat, design)
     ebayes <- limma::eBayes(fit)
-    coef <- seq(ncol(ebayes))[-1]
-    deg <- limma::topTable(ebayes, coef = coef, adjust = 'fdr',
-                           number = nrow(inSCE))
-    deg <- deg[,c(-2, -3, -6)]
+    # Only the condition is tested; covariates are adjusted for. The columns
+    # of topTable() depend on the coefficients tested, so pick them by name.
+    deg <- limma::topTable(ebayes, coef = "conditioncond2", adjust = "fdr",
+                           number = Inf)
+    deg <- deg[, c("logFC", "P.Value", "adj.P.Val")]
+    # topTable() drops the name when there is a single feature.
+    if (nrow(mat) == 1) rownames(deg) <- rownames(mat)
     deg <- cbind(data.frame(Gene = as.character(rownames(deg)),
                             stringsAsFactors = FALSE),
                  deg)
     rownames(deg) <- NULL
     colnames(deg) <- c("Gene", "Log2_FC", "Pvalue", "FDR")
     deg$Log2_FC <- - deg$Log2_FC # JNMLP
-    deg <- .calculateDEMetrics(deg, expData(inSCE, useAssay), ix1, ix2)
+    deg <- .calculateDEMetrics(deg,
+                               .getDEMatrix(inSCE, useAssay, useReducedDim),
+                               ix1, ix2)
     deg <- .filterDETable(deg, onlyPos, log2fcThreshold, fdrThreshold,
                           minGroup1MeanExp, maxGroup2MeanExp,
                           minGroup1ExprPerc, maxGroup2ExprPerc)
@@ -539,7 +603,9 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     }
     # Assuming that useAssay is log-normalized counts
     deg$Log2_FC <- rowMeans(cond1.assay) - rowMeans(cond2.assay)
-    deg <- .calculateDEMetrics(deg, expData(inSCE, useAssay), ix1, ix2)
+    deg <- .calculateDEMetrics(deg,
+                               .getDEMatrix(inSCE, useAssay, useReducedDim),
+                               ix1, ix2)
     deg <- .filterDETable(deg, onlyPos, log2fcThreshold, fdrThreshold,
                           minGroup1MeanExp, maxGroup2MeanExp,
                           minGroup1ExprPerc, maxGroup2ExprPerc)
@@ -565,7 +631,8 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                     log2fcThreshold = NULL, fdrThreshold = NULL,
                     minGroup1MeanExp = NULL, maxGroup2MeanExp = NULL,
                     minGroup1ExprPerc = NULL, maxGroup2ExprPerc = NULL,
-                    overwrite = FALSE, check_sanity = TRUE, verbose = TRUE){
+                    overwrite = FALSE, check_sanity = TRUE, verbose = TRUE,
+                    useThresh = FALSE) {
     resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                  class, classGroup1, classGroup2, groupName1,
                                  groupName2, analysisName, covariates,
@@ -581,6 +648,15 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       mat <- expData(inSCE[,subsetIdx], useAssay)
     } else {
       mat <- t(expData(inSCE[,subsetIdx], useReducedDim))
+    }
+    # MAST takes values that are not above zero as "not detected".
+    if (!is.null(useReducedDim) && any(mat < 0, na.rm = TRUE)) {
+      stop("MAST needs non-negative values, but the reducedDim '",
+           useReducedDim, "' has negative values. Use another method.")
+    }
+    if (!is.null(useReducedDim) && isTRUE(useThresh)) {
+      stop("MAST's adaptive threshold is for expression values, not for a ",
+           "reducedDim. Turn it off (`useThresh = FALSE`).")
     }
 
     if(!inherits(mat, 'matrix')){
@@ -615,7 +691,14 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       covSafe <- paste0(".sctkVar", seq_along(covariates))
       names(covariateDat) <- covSafe
     }
-    cdat <- cbind(cdat, covariateDat)
+    # A level that no selected cell has cannot be estimated.
+    cdat <- cbind(cdat, droplevels(covariateDat))
+    if (length(covSafe) > 0) {
+      # Without cngeneson, which the user did not choose
+      design <- stats::model.matrix(
+        stats::reformulate(c("condition", covSafe)), data = cdat)
+      .checkCondEstimable(design, "conditionc2", covariates)
+    }
     sca <- MAST::FromMatrix(mat, cdat, check_sanity = check_sanity)
     cdr2 <- colSums(SummarizedExperiment::assay(sca) > 0)
     SummarizedExperiment::colData(sca)$cngeneson <- scale(cdr2)
@@ -624,12 +707,22 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     SummarizedExperiment::colData(sca)$condition <- cond
     # Calculation
     sca <- sca[which(MAST::freq(sca) > 0),]
-    invisible(utils::capture.output(thresh <-
-        MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
-                                        nbins = 20, min_per_bin = 30)))
-    SummarizedExperiment::assays(sca) <-
-        list(thresh = thresh$counts_threshold,
-             tpm = SummarizedExperiment::assay(sca))
+    # The threshold separates expression from background noise.
+    if (isTRUE(useThresh)) {
+      # MAST merges bins until each has min_per_bin genes, and never stops if
+      # there are fewer.
+      if (nrow(sca) < 30) {
+        stop("MAST's adaptive threshold needs at least 30 expressed genes, ",
+             "but there are ", nrow(sca), ". Turn it off ",
+             "(`useThresh = FALSE`).")
+      }
+      invisible(utils::capture.output(thresh <-
+          MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
+                                          nbins = 20, min_per_bin = 30)))
+      SummarizedExperiment::assays(sca) <-
+          list(thresh = thresh$counts_threshold,
+               tpm = SummarizedExperiment::assay(sca))
+    }
     SummarizedExperiment::colData(sca)$cngeneson <-
         scale(colSums(SummarizedExperiment::assay(sca) > 0))
     if(all(is.na(SummarizedExperiment::colData(sca)$cngeneson))){
@@ -650,6 +743,24 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                                 c('primerid', 'coef', 'ci.hi', 'ci.lo')],
                       by = "primerid")
     fcHurdle$fdr <- stats::p.adjust(fcHurdle$`Pr(>Chisq)`, "fdr")
+    # MAST gives no fold change if a group has no detected cell. Such genes can
+    # be the best markers, so use the difference of the group means of the
+    # fitted values. Other missing values stay, because they come from too few
+    # cells to tell the direction.
+    genes <- as.character(fcHurdle$primerid)
+    # MAST takes values that are not above zero as not detected.
+    fitted <- pmax(SummarizedExperiment::assay(sca)[genes, , drop = FALSE], 0)
+    isGroup1 <- SummarizedExperiment::colData(sca)$condition == "c1"
+    fitted1 <- fitted[, isGroup1, drop = FALSE]
+    fitted2 <- fitted[, !isGroup1, drop = FALSE]
+    fill <- which(is.na(fcHurdle$coef) &
+                    xor(rowSums(fitted1 > 0) == 0, rowSums(fitted2 > 0) == 0))
+    if (length(fill) > 0) {
+      fcHurdle$coef[fill] <- (rowMeans(fitted1) - rowMeans(fitted2))[fill]
+      message("MAST gave no fold change for ", length(fill), " feature(s) ",
+              "that are not detected in one of the groups. Using the ",
+              "difference of the group means for them.")
+    }
     fcHurdleSig <- merge(fcHurdle,
                          data.table::as.data.table(S4Vectors::mcols(sca)),
                          by = "primerid")
@@ -657,14 +768,17 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     names(fcHurdleSig)[c(1, 2, 3, 4)] <- c("Gene", "Pvalue",
                                            "Log2_FC", "FDR")
     fcHurdleSig$Gene <- as.character(fcHurdleSig$Gene)
-    fcHurdleSig <- .calculateDEMetrics(fcHurdleSig, expData(inSCE, useAssay),
+    fcHurdleSig <- .calculateDEMetrics(fcHurdleSig,
+                                       .getDEMatrix(inSCE, useAssay,
+                                                    useReducedDim),
                                        ix1, ix2)
     fcHurdleSig <- .filterDETable(fcHurdleSig, onlyPos, log2fcThreshold,
                                   fdrThreshold, minGroup1MeanExp,
                                   maxGroup2MeanExp, minGroup1ExprPerc,
                                   maxGroup2ExprPerc)
 
-    resultList$result <- fcHurdleSig
+    # A data.frame like those of the other methods, not a data.table
+    resultList$result <- as.data.frame(fcHurdleSig)
     resultList$method <- 'MAST'
 
     if ("diffExp" %in% names(S4Vectors::metadata(inSCE))){
@@ -687,6 +801,13 @@ runWilcox <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
                       maxGroup2MeanExp = NULL, minGroup1ExprPerc = NULL,
                       maxGroup2ExprPerc = NULL, overwrite = FALSE,
                       verbose = TRUE){
+  # The defaults select groups by class. Drop those that were not asked for
+  # when the cells are selected by index.
+  if (!is.null(index1)) {
+    if (missing(class)) class <- NULL
+    if (missing(classGroup1)) classGroup1 <- NULL
+    if (missing(classGroup2)) classGroup2 <- NULL
+  }
   resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                class, classGroup1, classGroup2, groupName1,
                                groupName2, analysisName, covariates,

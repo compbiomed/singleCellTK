@@ -106,7 +106,8 @@ runMAST(
   maxGroup2ExprPerc = NULL,
   overwrite = FALSE,
   check_sanity = TRUE,
-  verbose = TRUE
+  verbose = TRUE,
+  useThresh = FALSE
 )
 
 runWilcox(
@@ -148,7 +149,9 @@ DE regression. Ignored when \code{useReducedDim} is specified. Default
 \code{"counts"} for DESeq2, \code{"logcounts"} for other methods.}
 
 \item{useReducedDim}{character. A string specifying which reducedDim to use
-for DE analysis. Will treat the dimensions as features. Default \code{NULL}.}
+for DE analysis. Will treat the dimensions as features. Not supported by
+DESeq2, which needs counts. MAST needs non-negative values. Default
+\code{NULL}.}
 
 \item{index1}{Any type of indices that can subset a
 \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object by cells. Specifies
@@ -185,8 +188,10 @@ Default \code{"cluster2"}.}
 building the model. All covariates must exist in
 \code{names(colData(inSCE))}. Default \code{NULL}.}
 
-\item{fullReduced}{Logical, DESeq2 only argument. Whether to apply LRT
-(Likelihood ratio test) with a 'full' model. Default \code{TRUE}.}
+\item{fullReduced}{Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
+(Likelihood ratio test) comparing the 'full' model, with the condition and
+any covariates, to a 'reduced' model without the condition. If
+\code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.}
 
 \item{onlyPos}{Whether to only output DEG with positive log2_FC value.
 Default \code{FALSE}.}
@@ -217,6 +222,14 @@ Default \code{FALSE}.}
 
 \item{check_sanity}{Logical, MAST only argument. Whether to perform MAST's
 sanity check to see if the counts are logged. Default \code{TRUE}.}
+
+\item{useThresh}{Logical, MAST only argument. If \code{TRUE}, values below
+MAST's adaptive threshold are set to zero before the test. If \code{FALSE},
+all values are used as they are. Turn it on for full-length data (such as
+Smart-seq2) with a background signal, which shows as a second, low peak in
+\code{\link{plotMASTThresholdGenes}}. Leave it off for UMI data, where it
+removes real expression. It needs at least 30 expressed genes and cannot be
+used with \code{useReducedDim}. Default \code{FALSE}.}
 }
 \value{
 The input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object, where
@@ -241,6 +254,20 @@ Condition specification allows two methods:
 1. Index level selection. Only use arguments \code{index1} and \code{index2}.
 2. Annotation level selection. Only use arguments \code{class},
 \code{classGroup1} and \code{classGroup2}.
+
+MAST cannot estimate a fold change if one of the groups has no cell in which
+the feature is detected. \code{Log2_FC} is then the difference between the
+group means of the values that MAST was given. It is not adjusted for
+covariates or for the number of detected features per cell, so it is only
+roughly comparable to the other fold changes. A message gives the number of
+such features, also when \code{verbose = FALSE}. The p-values are those of
+MAST. If too few cells are left to estimate a fold change for another reason,
+\code{Log2_FC} stays missing, and filters on it leave the feature out.
+
+MAST adjusts for the number of detected features per cell. If the two groups
+differ strongly in sequencing depth, this does not remove the whole
+difference, and some genes can be reported only because of it.
+\code{useThresh = TRUE} does not correct for depth either.
 }
 \examples{
 data(scExample, package = "singleCellTK")

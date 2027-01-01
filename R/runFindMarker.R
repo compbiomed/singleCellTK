@@ -36,6 +36,10 @@
 #' @param detectThresh A numeric scalar, above which a matrix value will be
 #' treated as expressed when calculating cluster/control expression percentage.
 #' Default \code{0}.
+#' @param useThresh Logical, used only if \code{method} is \code{"MAST"}. If
+#' \code{TRUE}, values below MAST's adaptive threshold are set to zero before
+#' the test. If \code{FALSE}, all values are used as they are. See
+#' \code{\link{runDEAnalysis}} for when to turn it on. Default \code{FALSE}.
 #' @details
 #' The returned marker table, in the \code{metadata} slot, consists of 8
 #' columns: \code{"Gene"}, \code{"Log2_FC"}, \code{"Pvalue"}, \code{"FDR"},
@@ -65,7 +69,8 @@ runFindMarker <- function(inSCE, useAssay = 'logcounts',
                           cluster = 'cluster', covariates = NULL,
                           log2fcThreshold = NULL, fdrThreshold = 0.05,
                           minClustExprPerc = NULL, maxCtrlExprPerc = NULL,
-                          minMeanExpr = NULL, detectThresh = 0){
+                          minMeanExpr = NULL, detectThresh = 0,
+                          useThresh = FALSE) {
   method <- match.arg(method, choices = c('wilcox', 'MAST', "DESeq2", "Limma",
                                          "ANOVA"))
   # Input checks will be done in `runDEAnalysis()`
@@ -89,20 +94,16 @@ runFindMarker <- function(inSCE, useAssay = 'logcounts',
     message(date(), " ... Identifying markers for cluster '", c,
             "', using DE method '", method, "'")
     clusterIndex <- clusterVar == c
-    inSCE <- runDEAnalysis(method = method, inSCE = inSCE,
-                           useAssay = useAssay,
-                           useReducedDim = useReducedDim,
-                           index1 = clusterIndex,
-                           class = NULL,
-                           classGroup1 = NULL,
-                           classGroup2 = NULL,
-                           analysisName = paste0('findMarker', c),
-                           onlyPos = TRUE,
-                           log2fcThreshold = log2fcThreshold,
-                           fdrThreshold = fdrThreshold,
-                           covariates = covariates,
-                           groupName1 = c, groupName2 = 'others',
-                           verbose = FALSE)
+    args <- list(method = method, inSCE = inSCE, useAssay = useAssay,
+                 useReducedDim = useReducedDim, index1 = clusterIndex,
+                 class = NULL, classGroup1 = NULL, classGroup2 = NULL,
+                 analysisName = paste0("findMarker", c), onlyPos = TRUE,
+                 log2fcThreshold = log2fcThreshold,
+                 fdrThreshold = fdrThreshold, covariates = covariates,
+                 groupName1 = c, groupName2 = "others", verbose = FALSE)
+    # Only MAST has this argument
+    if (method == "MAST") args$useThresh <- useThresh
+    inSCE <- do.call(runDEAnalysis, args)
   }
   message(date(), " ... Organizing findMarker result")
   degFull <- NULL

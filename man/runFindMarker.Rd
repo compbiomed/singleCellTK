@@ -17,7 +17,8 @@ runFindMarker(
   minClustExprPerc = NULL,
   maxCtrlExprPerc = NULL,
   minMeanExpr = NULL,
-  detectThresh = 0
+  detectThresh = 0,
+  useThresh = FALSE
 )
 
 findMarkerDiffExp(
@@ -79,6 +80,11 @@ expression value of the marker in the cluster of interests. Default
 \item{detectThresh}{A numeric scalar, above which a matrix value will be
 treated as expressed when calculating cluster/control expression percentage.
 Default \code{0}.}
+
+\item{useThresh}{Logical, used only if \code{method} is \code{"MAST"}. If
+\code{TRUE}, values below MAST's adaptive threshold are set to zero before
+the test. If \code{FALSE}, all values are used as they are. See
+\code{\link{runDEAnalysis}} for when to turn it on. Default \code{FALSE}.}
 }
 \value{
 The input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with

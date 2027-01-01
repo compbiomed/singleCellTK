@@ -16,6 +16,41 @@ test_that(desc = "Testing diffAbundanceFET", {
     testthat::expect_equal(ncol(result), 12)
 })
 
+test_that("diffAbundanceFET counts cells for any kind of cluster label", {
+  # Control and case cells in each of three clusters.
+  counts <- cbind(control = c(12, 5, 3), case = c(4, 6, 20))
+  cluster <- rep(rep(1:3, 2), counts)
+  variable <- rep(c("control", "case"), colSums(counts))
+  labels <- list(
+    integer = 1:3,
+    zeroBased = 0:2,
+    character = c("B cell", "Other", "T cell"),
+    factor = factor(c("z", "y", "x"), levels = c("z", "y", "x")),
+    subsetFactor = factor(c("b", "c", "d"), levels = c("a", "b", "c", "d"))
+  )
+  for (i in names(labels)) {
+    label <- labels[[i]]
+    sim <- SingleCellExperiment(list(counts = matrix(1, 2, length(cluster))),
+                                colData = DataFrame(cluster = label[cluster],
+                                                    variable = variable))
+    sim <- diffAbundanceFET(sim, cluster = "cluster", variable = "variable",
+                            control = "control", case = "case",
+                            analysisName = "sim")
+    res <- getDiffAbundanceResults(sim, "sim")
+    expect_equal(as.character(res$Cluster), as.character(label), info = i)
+    pValues <- numeric(3)
+    for (k in 1:3) {
+      cells <- rbind(counts[k, ], colSums(counts[-k, ]))
+      fet <- stats::fisher.test(cells)
+      pValues[k] <- fet$p.value
+      expected <- c(cells, prop.table(cells, 2), fet$estimate, fet$p.value)
+      expect_equal(unlist(res[k, 2:11], use.names = FALSE), unname(expected),
+                   info = paste(i, k))
+    }
+    expect_equal(res$FDR, stats::p.adjust(pValues, "fdr"), info = i)
+  }
+})
+
 test_that(desc = "Testing diffAbundanceFET", {
     plot1 <- plotClusterAbundance(sceBatches,
                                   cluster = "batch", 

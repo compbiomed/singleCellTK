@@ -9,6 +9,12 @@ shinyPanelfindMarker <- fluidPage(
       sidebarPanel(
         selectInput('fmMethod', "Select Differential Expression Method",
                     c("wilcox", "MAST", "DESeq2", "Limma", "ANOVA")),
+        conditionalPanel(
+          condition = "input.fmMethod == 'MAST'",
+          checkboxInput("fmUseThresh",
+                        "Set values below MAST's adaptive threshold to zero",
+                        value = FALSE)
+        ),
         selectizeInput(
           inputId = "fmAssay", 
           label = "Select input matrix:", 
