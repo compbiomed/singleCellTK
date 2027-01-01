@@ -63,7 +63,9 @@ character string for specifying clustering label stored in
 \code{colData(inSCE)}, or a character vector with as many elements as cells.
 When not supplied, cells are clustered with the steps of
 \code{scran::quickCluster} (method "igraph"), computed with scrapper and
-bluster.}
+bluster.
+Each sample needs at least two clusters. Automatic clustering merges clusters
+with fewer than 100 cells, so supply labels for small samples.}
 
 \item{reducedDimName}{A single character string of the prefix of output
 corrected embedding matrix for each sample. Default \code{"SoupX_UMAP_"} when
@@ -131,6 +133,15 @@ A wrapper function for \link[SoupX]{autoEstCont} and
 experimental factors such as ambient RNA. Visit
 \href{https://rawcdn.githack.com/constantAmateur/SoupX/204b602418df12e9fdb4b68775a8b486c6504fe4/inst/doc/pbmcTutorial.html}{their vignette}
 for better understanding.
+}
+\details{
+SoupX can fail on a sample, for example when it has too few cells or
+no clear marker genes. That sample is skipped with a warning that gives the
+reason, and the other samples are still corrected. For the cells of a skipped
+sample, the output assay holds their \bold{uncorrected} counts, the new
+\code{colData} columns are \code{NA}, and \code{getSoupX(inSCE)} has no
+entry. If SoupX fails on every sample, \code{inSCE} is returned unchanged,
+with a warning. Check for warnings before using the corrected assay.
 }
 \examples{
 \dontrun{

@@ -10,7 +10,9 @@ getSeuratVariableFeatures(inSCE)
 \item{inSCE}{Input \code{SingleCellExperiment} object.}
 }
 \value{
-A list of variable feature names.
+A character vector of the variable features that are still in
+\code{inSCE}, as named by Seurat (with "-" instead of "_" or "|"), or
+\code{NULL} if there are none.
 }
 \description{
 Get variable feature names after running runSeuratFindHVG function

@@ -252,7 +252,8 @@ runScanpyFindHVG <- function(inSCE,
     if (method == "cell_ranger"){
       # for cell_ranger method only
       fullSCE_cellranger <- inSCE
-      inSCE <- inSCE[which(rowSums(assay(inSCE, useAssay)) > 0), ]
+      expressed <- which(rowSums(assay(inSCE, useAssay)) > 0)
+      inSCE <- inSCE[expressed, ]
       #############################
     }
     scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
@@ -359,22 +360,16 @@ runScanpyFindHVG <- function(inSCE,
         unlist(scanpyObject$var['highly_variable'])
     }
     
-    metadata(inSCE)$sctk$runFeatureSelection$cell_ranger <-
-      list(
-        useAssay = useAssay,
-        rowData = c(
-          "dispersions",
-          "dispersions_norm",
-          "means",
-          "highly_variable"
-        )
-      )
-    
-    mergedRowData <- merge(rowData(fullSCE_cellranger), rowData(inSCE)[, metadata(inSCE)$sctk$runFeatureSelection$cell_ranger$rowData],
-                           by = 'row.names', all = TRUE)
-    row.names(mergedRowData) <- mergedRowData$Row.names
-    mergedRowData$Row.names <- NULL
-    rowData(fullSCE_cellranger) <- mergedRowData
+    metrics <- c("dispersions", "dispersions_norm", "means", "highly_variable")
+    # Back to all features, in their own order. Those that aren't expressed
+    # have no metrics.
+    allFeatures <- match(seq_len(nrow(fullSCE_cellranger)), expressed)
+    for (metric in metrics) {
+      rowData(fullSCE_cellranger)[[metric]] <-
+        rowData(inSCE)[[metric]][allFeatures]
+    }
+    metadata(fullSCE_cellranger)$sctk$runFeatureSelection$cell_ranger <-
+      list(useAssay = useAssay, rowData = metrics)
     inSCE <- fullSCE_cellranger
   }
   
@@ -847,11 +842,13 @@ runScanpyFindClusters <- function(inSCE,
   
   if (method == "louvain") {
     sc$tl$louvain(adata = scanpyObject,
+                  resolution = resolution,
                   key_added = colDataName,
                   flavor = flavor,
                   use_weights = use_weights)
   } else if (method == "leiden") {
     sc$tl$leiden(adata = scanpyObject,
+                 resolution = resolution,
                  key_added = colDataName,
                  n_iterations = as.integer(niterations))
   } 

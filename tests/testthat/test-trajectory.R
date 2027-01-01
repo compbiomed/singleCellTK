@@ -91,3 +91,51 @@ test_that(desc = "TSCAN cluster centroids ignore cells without a cluster", {
                     b = colMeans(emb[which(clusters == "b"), ]))
   expect_equal(.clusterCentroids(sce, clusters, "PCA"), expected)
 })
+
+test_that("TSCAN branch DE compares the same gene between paths", {
+  set.seed(1)
+  # Cluster 1 is the root of three arms. Genes 1-5, 6-10 and 11-15 increase
+  # along one arm each, genes 16-20 along all of them.
+  angles <- c(90, 210, 330) * pi / 180
+  arms <- cbind(cos(angles), sin(angles))
+  cluster <- rep(1:4, each = 60)
+  emb <- rbind(c(0, 0), 6 * arms)[cluster, ] + stats::rnorm(480)
+  dimnames(emb) <- list(paste0("c", 1:240), c("PC1", "PC2"))
+  mat <- matrix(stats::rnorm(100 * 240, mean = 5, sd = 0.5), nrow = 100,
+                dimnames = list(paste0("g", 1:100), rownames(emb)))
+  along <- pmax(emb %*% t(arms), 0)
+  for (arm in 1:3) {
+    genes <- 5 * (arm - 1) + 1:5
+    mat[genes, ] <- mat[genes, ] + rep(along[, arm], each = 5)
+  }
+  mat[16:20, ] <- mat[16:20, ] + rep(sqrt(rowSums(emb^2)), each = 5)
+  sim <- SingleCellExperiment(list(counts = round(2^mat), logcounts = mat),
+                              reducedDims = list(PCA = emb),
+                              colData = DataFrame(cluster = factor(cluster)))
+  sim <- suppressMessages(runTSCAN(sim, useReducedDim = "PCA",
+                                   cluster = "cluster"))
+  sim <- suppressMessages(runTSCANClusterDEAnalysis(sim, useCluster = 1))
+  res <- getTSCANResults(sim, "ClusterDEAnalysis", 1)$DEgenes
+  expect_named(res, c("2", "3", "4"))
+
+  # The same tests with TSCAN directly, matched by gene name.
+  root <- cluster == 1
+  tests <- lapply(names(res), function(path) {
+    pseudotime <- sim[[paste0("TSCAN_Cluster1_Path_", path, "_pseudotime")]]
+    TSCAN::testPseudotime(sim[, root], df = 1, pseudotime = pseudotime[root])
+  })
+  for (i in 1:3) {
+    keep <- tests[[i]]$FDR < 0.05
+    names(keep) <- rownames(tests[[i]])
+    for (other in tests[-i]) {
+      other <- other[names(keep), ]
+      keep <- keep & (other$p.value >= 0.05 |
+                        sign(other$logFC) != sign(tests[[i]]$logFC))
+    }
+    expect_setequal(rownames(res[[i]]), names(keep)[keep])
+    # Most genes of this arm are found, and none that all arms share.
+    expect_gte(sum(paste0("g", 5 * (i - 1) + 1:5) %in% rownames(res[[i]])), 3)
+    expect_false(any(paste0("g", 16:20) %in% rownames(res[[i]])))
+    expect_false(is.unsorted(res[[i]]$FDR))
+  }
+})

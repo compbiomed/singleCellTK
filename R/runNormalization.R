@@ -66,6 +66,8 @@ runNormalization <- function(inSCE,
 
   #Perform 'Pseudocounts' before Normalization
   if(!is.null(pseudocountsBeforeNorm)){
+    # Put back at the end, so the returned object keeps its input assay
+    originalAssay <- assay(inSCE, useAssay, withDimnames = FALSE)
     tempAssay <- assay(inSCE, useAssay)
     tempAssay <- tempAssay + pseudocountsBeforeNorm
     assay(inSCE, useAssay) <- tempAssay
@@ -85,6 +87,7 @@ runNormalization <- function(inSCE,
     #Perform 'Normalization' - normalizationMethod is selected
     if(normalizationMethod %in% seuratMethods){
       if(normalizationMethod == "SCTransform"){
+        inSCE <- .removeOldSCTCounts(inSCE, outAssayName)
         tempSCE <- runSeuratSCTransform(
           inSCE = inSCE,
           normAssayName = outAssayName,
@@ -192,6 +195,9 @@ runNormalization <- function(inSCE,
       message("Data trimmed between ", trim[1], " and ", trim[2], ".")
   }
 
+  if (!is.null(pseudocountsBeforeNorm)) {
+    assay(inSCE, useAssay, withDimnames = FALSE) <- originalAssay
+  }
   expData(inSCE, outAssayName, tag = tag, altExp = FALSE) <- tempAssay
 
   return(inSCE)

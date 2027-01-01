@@ -193,6 +193,22 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
 }
 
 
+# A preloaded object may have no assay tags, which the select boxes for assays
+# need. Uses the same tags as importMultipleSources() for an RDS file.
+.tagAssays <- function(inSCE) {
+  if (is.null(inSCE) || !is.null(S4Vectors::metadata(inSCE)$assayType)) {
+    return(inSCE)
+  }
+  tags <- c(counts = "raw", decontXcounts = "raw",
+            logcounts = "transformed", normcounts = "transformed")
+  for (assayName in SummarizedExperiment::assayNames(inSCE)) {
+    known <- assayName %in% names(tags)
+    tag <- if (known) tags[[assayName]] else "uncategorized"
+    inSCE <- expSetDataTag(inSCE, tag, assayName)
+  }
+  inSCE
+}
+
 #-----------#
 # Gene Sets #
 #-----------#
@@ -273,7 +289,15 @@ combineQCMPlots <- function(input, output, combineP, sampleList, plots, plotIds,
   }
 }
 
+# Shown instead of the plots of a sample that a tool has no results for
+.noQCPlotsNote <- function() {
+  tags$p("There are no results to plot for this sample. ",
+         "The R console may say why.")
+}
+
 combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds, statuses) {
+  # Plots are looked up by label. Factors and numbers would be used as positions
+  sampleList <- as.character(sampleList)
   if (length(sampleList) == 1) {
     # Plot output code from https://gist.github.com/wch/5436415/
     output[[plotIds[[algo]]]] <- renderUI({
@@ -281,6 +305,9 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
         subPlotID <- paste(c(algo, subScore), collapse="")
         plotOutput(subPlotID)
       })
+      if (length(plot_output_list) == 0) {
+        plot_output_list <- list(.noQCPlotsNote())
+      }
 
       # Convert the list to a tagList - this is necessary for the list of items
       # to display properly.
@@ -310,7 +337,7 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
       local({
         s <- sampleList[[i]]
         sID <- paste(c(algo, s, "Tab"), collapse = "")
-        if (is.null(statuses[[algo]][[s]])) {
+        if (!s %in% statuses[[algo]]$samples) {
           if (i == 1) {
             appendTab(tabsetID, tabPanel(s, uiOutput(sID)), select = TRUE)
           } else {
@@ -324,6 +351,9 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
             subPlotID <- paste(c(algo, s, subScore), collapse="")
             plotOutput(subPlotID)
           })
+          if (length(plot_output_list) == 0) {
+            plot_output_list <- list(.noQCPlotsNote())
+          }
 
           # Convert the list to a tagList - this is necessary for the list of items
           # to display properly.
@@ -347,10 +377,36 @@ combineQCSubPlots <- function(output, combineP, algo, sampleList, plots, plotIds
 }
 
 
+# If SoupX fails, runCellQC() keeps the results of an earlier run. Without this,
+# the app would plot them as if they came from the new run.
+.dropSoupXRun <- function(inSCE, algoList) {
+  if ("soupX" %in% algoList) {
+    S4Vectors::metadata(inSCE)$sctk$runSoupX <- NULL
+  }
+  inSCE
+}
+
+# Remembers which QC tabs the page has, so that they aren't added again.
+# `statuses` has a list for each tool, with the labels of its sample tabs.
+# For the tools in `failed`, no tabs were added for the samples.
+.recordQCTabs <- function(statuses, algoList, sampleNames,
+                          failed = character()) {
+  sampleNames <- as.character(sampleNames)
+  if (length(sampleNames) < 2) sampleNames <- character()
+  for (algo in algoList) {
+    added <- if (algo %in% failed) character() else sampleNames
+    known <- statuses[[algo]]$samples
+    statuses[[algo]] <- list(samples = union(known, added))
+  }
+}
+
+# Shows the plots of each tool. If one can't be plotted, the error is shown and
+# the others go on. Returns the names of the tools that failed.
 arrangeQCPlots <- function(inSCE, input, output, algoList, sampleList, plotIDs, statuses, redDimName) {
+  failed <- character()
   uniqueSampleNames <- unique(sampleList)
   combineP <- "none"
-  for (a in algoList) {
+  for (a in algoList) tryCatch({
     if (a == "scDblFinder") {
       dcPlots <- plotScDblFinderResults(inSCE, combinePlot = combineP, sample = sampleList,
                                          reducedDimName = redDimName)
@@ -383,14 +439,20 @@ arrangeQCPlots <- function(inSCE, input, output, algoList, sampleList, plotIDs, 
       sPlots <- plotScrubletResults(inSCE, combinePlot = combineP, sample = sampleList,
                                     reducedDimName = redDimName)
       combineQCSubPlots(output, combineP, a, uniqueSampleNames, sPlots, plotIDs, statuses)
-      return(sPlots)
 
     } else if (a == "doubletFinder") {
       dfPlots <- plotDoubletFinderResults(inSCE, combinePlot = combineP, sample = sampleList,
                                           reducedDimName = redDimName)
       combineQCSubPlots(output, combineP, a, uniqueSampleNames, dfPlots, plotIDs, statuses)
     }
-  }
+  }, error = function(e) {
+    text <- paste0("Could not plot the results of ", a, ": ",
+                   conditionMessage(e))
+    message(paste0(date(), " !!! ", text))
+    shinyalert("Error", text = text, type = "error")
+    failed <<- c(failed, a)
+  })
+  failed
 }
 
 
@@ -421,6 +483,13 @@ findOverlapping <- function(arr1, arr2) {
 .rowFilterLabel <- function(minCounts, minCells) {
   asText <- function(value) format(value, scientific = FALSE, digits = 15)
   paste(">", asText(minCounts), "counts in >", asText(minCells), "cells")
+}
+
+# Text shown for a filter on categories of `x` in the list of filters.
+# The browser sends "" for the NA box of the dialog.
+.categoryFilterLabel <- function(x, criteria) {
+  if (anyNA(x)) criteria[criteria == ""] <- "NA"
+  paste(criteria, collapse = ", ")
 }
 
 # Turns the choices in the "Add a Filter" dialog for cells into a filter.
@@ -481,9 +550,13 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
     if (length(criteria) == 0) {
       stop("Select at least one value of '", name, "' to keep.")
     }
-    criteria[is.na(criteria)] <- "NA"
+    # The browser sends "" for the NA box of the dialog
+    keepNA <- any(is.na(criteria) | criteria == "")
+    criteria <- criteria[!is.na(criteria)]
     # Same as the app's earlier expression: x == "a" | x == "b"
-    keep <- Reduce(`|`, lapply(criteria, function(value) x == value))
+    keep <- Reduce(`|`, lapply(criteria, function(value) x == value),
+                   rep(FALSE, length(x)))
+    if (keepNA) keep <- keep | is.na(x)
   } else {
     keep <- rep(TRUE, length(x))
     if (!is.null(entry$criteriaGT)) {
@@ -493,8 +566,8 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
       keep <- keep & x < .colFilterThreshold(entry$criteriaLT)
     }
   }
-  # Cells with NA in the column have always been kept
-  keep | is.na(keep)
+  # As in subsetSCECols(), a cell with NA doesn't pass
+  keep & !is.na(keep)
 }
 
 # The app shows thresholds with five decimals and has always filtered on
@@ -541,6 +614,10 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       for (entry in colFilter$params) {
         keep <- keep & .colFilterKeep(inSCE, entry)
       }
+      if (!any(keep)) {
+        stop("This filter will clear all cells. Filter has not been applied, ",
+             "and the data is unchanged.")
+      }
       inSCE <- subsetSCECols(inSCE, bool = keep)
     }
   }
@@ -554,7 +631,9 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       rowName <- paste0(entry$row, "_filter")
       keep <- keep & SummarizedExperiment::rowData(inSCE)[[rowName]]
     }
-    if (!any(keep | is.na(keep))) {
+    # As in subsetSCERows(), a feature with NA doesn't pass
+    keep <- keep & !is.na(keep)
+    if (!any(keep)) {
       stop("This filter will clear all rows. Filter has not been applied.")
     }
     inSCE <- subsetSCERows(inSCE, bool = keep, returnAsAltExp = FALSE)

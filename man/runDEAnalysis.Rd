@@ -185,8 +185,10 @@ Default \code{"cluster2"}.}
 building the model. All covariates must exist in
 \code{names(colData(inSCE))}. Default \code{NULL}.}
 
-\item{fullReduced}{Logical, DESeq2 only argument. Whether to apply LRT
-(Likelihood ratio test) with a 'full' model. Default \code{TRUE}.}
+\item{fullReduced}{Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
+(Likelihood ratio test) comparing the 'full' model, with the condition and
+any covariates, to a 'reduced' model without the condition. If
+\code{FALSE}, apply the Wald test on the condition. Default \code{TRUE}.}
 
 \item{onlyPos}{Whether to only output DEG with positive log2_FC value.
 Default \code{FALSE}.}
@@ -241,6 +243,15 @@ Condition specification allows two methods:
 1. Index level selection. Only use arguments \code{index1} and \code{index2}.
 2. Annotation level selection. Only use arguments \code{class},
 \code{classGroup1} and \code{classGroup2}.
+
+MAST cannot estimate a fold change if one of the groups has no cell in which
+the feature is detected. \code{Log2_FC} is then the difference between the
+group means of the values that MAST was given. It is not adjusted for
+covariates or for the number of detected features per cell, so it is only
+roughly comparable to the other fold changes. A message gives the number of
+such features, also when \code{verbose = FALSE}. The p-values are those of
+MAST. If too few cells are left to estimate a fold change for another reason,
+\code{Log2_FC} stays missing, and filters on it leave the feature out.
 }
 \examples{
 data(scExample, package = "singleCellTK")

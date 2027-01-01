@@ -7,7 +7,7 @@
 importSTARsolo(
   STARsoloDirs,
   samples,
-  STARsoloOuts = c("Gene", "GeneFull"),
+  STARsoloOuts = "Gene",
   matrixFileNames = "matrix.mtx",
   featuresFileNames = "features.tsv",
   barcodesFileNames = "barcodes.tsv",
@@ -31,7 +31,8 @@ imported. Must have the same length as \code{STARsoloDirs}.}
 folder to filtered or raw cell barcode, feature, and matrix files
 for each of \code{samples}. Default \code{"Gene"}.
 It can be either Gene or GeneFull as the main folder from
-which data needs to be imported.}
+which data needs to be imported. Must have length 1, which is used for
+every sample, or the same length as \code{samples}.}
 
 \item{matrixFileNames}{Filenames for the Market Exchange Format (MEX) sparse
 matrix file (.mtx file). Must have length 1 or the same

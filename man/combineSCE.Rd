@@ -24,10 +24,20 @@ Default is TRUE.}
 }
 \value{
 A \link[SingleCellExperiment]{SingleCellExperiment} object which combines all
-objects in sceList. The colData is merged.
+objects in sceList. The colData is merged. If only some objects have results
+of \code{\link{runSoupX}}, the others get their uncorrected counts in the
+SoupX assay, with a warning. An object without the assay of uncorrected
+counts gets zeros there, as in any other assay that it lacks, also with a
+warning.
 }
 \description{
 Combine a list of SingleCellExperiment objects as one SingleCellExperiment object
+}
+\details{
+Every cell keeps its own values. Cell names that occur more than
+once in the combined object get the name of their object in \code{sceList} as
+a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
+names). The original names are in the colData variable \code{rownames}.
 }
 \examples{
 data(scExample, package = "singleCellTK")

@@ -128,7 +128,10 @@ runPerCellQC <- function(inSCE,
   mitoIDType <- match.arg(mitoIDType)
   
   ## Add mito gene collection from built-in mito gene sets in SCTK package
-  if (!is.null(mitoGeneLocation) && mitoGeneLocation == "rownames") {
+  if (is.null(mitoGeneLocation)) {
+    # No mitochondrial metrics
+    features <- NULL
+  } else if (mitoGeneLocation == "rownames") {
     features <- rownames(inSCE)
   } else if (mitoGeneLocation %in% names(rowData(inSCE))) {
     features <- rowData(inSCE)[[mitoGeneLocation]]
@@ -208,9 +211,7 @@ runPerCellQC <- function(inSCE,
     #character(length(names(geneSetCollection)))
 
     ## If blank/null/NA, then set to rownames by default
-    ix <- geneSetCollectionLocation == "" ||
-      is.na(geneSetCollectionLocation) ||
-      is.null(geneSetCollectionLocation)
+    ix <- is.na(geneSetCollectionLocation) | geneSetCollectionLocation == ""
     geneSetCollectionLocation[ix] <- "rownames"
 
     ## Add gene sets to geneSetList

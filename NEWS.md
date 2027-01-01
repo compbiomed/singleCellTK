@@ -1,3 +1,237 @@
+Changes in Version 2.24.5 (2026-12-31)
+================================================================================
+* This version fixes wrong results in several functions. If you used one of
+  these, check the entry below to see if you need to run it again:
+    * Differential expression with Limma or DESeq2 and covariates,
+    * `runFindMarker()` or filtered differential expression with MAST,
+    * `diffAbundanceFET()` and `runTSCANClusterDEAnalysis()`,
+    * SCTransform and `runSeuratScaleData()`,
+    * `importSTARsolo()`, `importDropEst()` and `importGeneSetsFromMSigDB()`,
+    * `runNormalization()` with `pseudocountsBeforeNorm`,
+    * Filters on a variable with missing values,
+    * `combineSCE()` for objects with cell names in common,
+    * `runScanpyFindClusters()` and `runScanpyFindHVG()`,
+    * `runSoupX()` with numeric sample labels,
+    * `sampleSummaryStats()`, BCDS plots and cell QC reports,
+    * `plotSCEHeatmap()` with `useReducedDim`.
+* Fixed `runDEAnalysis()` with `method = "Limma"` and covariates. It tested
+  the condition and the covariates together, so genes that differ only by a
+  covariate such as batch were reported as differentially expressed, and the
+  `Pvalue` and `FDR` columns held other statistics. It now tests only the
+  condition, adjusted for the covariates. Rerun any `runLimmaDE()`,
+  `runDEAnalysis()` or `runFindMarker()` analysis that used Limma with
+  covariates. Results without covariates do not change. If the covariates
+  determine the condition, for example the sample when each sample belongs to
+  one group, the analysis stops with a message.
+* Fixed `runDEAnalysis()` with `method = "DESeq2"` and covariates. It reported
+  the fold change of a covariate instead of the condition, and tested the
+  condition and the covariates together. Rerun any `runDESeq2()`,
+  `runDEAnalysis()` or `runFindMarker()` analysis that used DESeq2 with
+  covariates. Results without covariates do not change.
+  `fullReduced = FALSE`, which always stopped with an error, now runs the Wald
+  test.
+* `runMAST()` no longer loses genes that only one of the two groups expresses. MAST
+  gives them no fold change, so `onlyPos`, `log2fcThreshold` and `runFindMarker()`
+  dropped them without a message, although they can be the best markers. `Log2_FC` is
+  now the difference of the group means for these genes, and a message gives their
+  number. P-values and other fold changes do not change. Rerun any `runFindMarker()`
+  analysis, and any filtered `runDEAnalysis()` analysis, that used MAST.
+* `runMAST()` now stops with a message if the covariates determine the condition, for
+  example the sample when each sample belongs to one group. MAST then compared single
+  samples instead of the two groups.
+* Fixed `diffAbundanceFET()` for most kinds of cluster labels: names, numbers
+  that start from 0 or have gaps, numbers stored as text (such as "1" to "12"),
+  and factors with unused levels. The affected clusters were reported with
+  0 cells and a p-value of 1, which also changed the `FDR` of the others. Rerun
+  the analysis if the table shows 0 cells for a cluster that is not empty. Not
+  affected: numbers 1, 2, 3, ... without gaps that are stored as numbers, and
+  factors with every level in use.
+* Fixed `runTSCANClusterDEAnalysis()` for clusters with two or more paths. Genes
+  were compared with unrelated genes of the other paths, so genes specific to a
+  path could be missed or wrongly reported. Rerun this analysis and
+  `plotTSCANClusterDEG()`.
+* Fixed SCTransform, which returned wrong values. `runSeuratSCTransform()` and
+  `runNormalization()` with the method "SCTransform" gave the log of the raw
+  counts, without correction for sequencing depth. Run SCTransform again, and
+  anything that used its result, also if you used it in the Shiny app.
+    * The values are now those of the "data" layer of Seurat's SCTransform.
+    * SCTransform drops genes that are found in fewer than 5 cells. They are
+      kept with a value of 0 in every cell, and a message says how many there
+      are.
+    * The result is now always an assay. With the default name "SCTCounts" it
+      was an `altExp`, so use `assay(sce, "SCTCounts")` instead of
+      `altExp(sce, "SCTCounts")`. `runNormalization()` failed with that name.
+* Fixed `runSeuratScaleData()`, which log-normalized data that was already
+  normalized once more before scaling when used with Seurat 5. Run it again,
+  and anything that used the scaled data. The results of `runSeuratPCA()` are
+  not affected. Raw counts are still log-normalized first, now with a message.
+* Fixed three importers that gave wrong data. Import again if you used one of
+  these:
+    * `importSTARsolo()` with two samples and the default `STARsoloOuts` read
+      the first sample from the "Gene" folder and the second from "GeneFull".
+      All samples are now read from "Gene", as documented. With three or more
+      samples, the default stopped with an error. A vector with one folder per
+      sample, such as `c("GeneFull", "Gene")`, now works in any order.
+    * `importDropEst()` gave each cell the barcode and QC values of another
+      cell, and stored the QC values as text. They now match the counts and
+      are numbers. Data imported with `dataType = "raw"` now gets its QC
+      values too.
+    * `importGeneSetsFromMSigDB()` with several categories in one call could
+      add gene sets of an earlier category to a later, smaller one. This also
+      affected scores calculated from these collections.
+* Fixed several functions that gave wrong results without a message:
+    * `runNormalization()` with `pseudocountsBeforeNorm` also added the
+      pseudocount to the input assay, so the raw counts in the returned object
+      were changed. The input assay is now left alone. The normalized assay is
+      the same as before. If you used this option, import or recreate the
+      counts, and rerun later steps that used them.
+    * `subsetSCECols()` and `subsetSCERows()` kept cells or features with `NA`
+      in the variable used to filter, as if they had passed. They are now
+      removed, also for `NA` in `bool`. Filter again if your variable has
+      missing values. To keep them, add `| is.na(variable)` to the expression.
+    * The filters in the Shiny app also kept cells and features with `NA`. They
+      are now removed too, unless you tick `NA` in a filter on categories.
+    * The Shiny app could show the QC plots of one sample in the tab of
+      another, if the sample variable is a factor or a number. The stored QC
+      results were right. Plot again if you used plots from these tabs.
+    * `combineSCE()` matched cells of different objects by name. If objects
+      had cells with the same name, such as plain barcodes, a `colData`
+      variable that only some of them had was copied to the wrong cells.
+      Combine the objects again if this applies to you. If the values
+      differed, it stopped with an error. Every cell now keeps its own
+      values. Cell names that occur more than once now start with the name of
+      their object in the list, such as `sample1_`; other names don't change.
+      Cells are also no longer lost if two objects in the list have the same
+      name.
+    * `runScanpyFindClusters()` ignored `resolution` and always used Scanpy's
+      default of 1. Cluster again if you set another value.
+    * `runScanpyFindHVG(method = "cell_ranger")` gave each gene the statistics
+      and the other `rowData` (such as symbols) of another gene, unless the
+      genes were sorted by name. Recreate the object and run it again if you
+      used this method. Running it twice, and using a feature subset made from
+      it, now also work.
+    * `plotSCEHeatmap()` with `useReducedDim` showed cell annotations and
+      `colSplitBy` groups next to the wrong cells. Plot again if you used them.
+      It also no longer stops with `colLabel = TRUE` when cell names contain
+      "-".
+    * `runSingleR()` with `labelByCluster` stored only the score of the first
+      label. It now stores the scores of all labels, as a matrix. The labels
+      themselves were right.
+* `runSoupX()` with numeric `sample` labels, such as batches 1, 2 and 3,
+  returned the uncorrected counts as its result, without a warning. Run it
+  again if you used numeric labels.
+* `sampleSummaryStats()` gave a wrong table when `sample` was the name of a
+  `colData` column: it had one column per `colData` column, each with 0 or 1
+  cells, instead of one per sample. Run it again if you passed a column name.
+  A vector with the sample of each cell gave the right results, except that
+  cells without a sample (`NA`) were reported as 0 cells.
+* `plotBcdsResults()` used CXDS results in two plots: the "BCDS Doublet
+  Assignment" plot, and the violin plot that compares the scores of several
+  samples. Without CXDS results, it stopped with an error. Make these plots,
+  and QC reports with a BCDS section, again. The stored BCDS scores and calls
+  were right.
+* `runDEAnalysis()` with the default Wilcoxon method no longer stops when cells
+  are selected with `index1`. This also fixes the two options of the app's
+  Differential Expression tab that select individual cells.
+* The Seurat functions and the Seurat tab of the Shiny app no longer fail with
+  "'meta.data' is not a slot in class 'Assay'". This happened when Seurat 5
+  objects used the older assay class, for example with
+  `options(Seurat.object.assay.version = "v3")` (#775).
+* The Seurat functions now work with gene names that contain "|", and with names
+  that become the same when Seurat changes "_" to "-". They failed, or with
+  Seurat 5 could leave out the genes with "|".
+* Seurat functions such as clustering, UMAP, tSNE, variable feature selection
+  and heatmaps no longer fail after genes or cells were removed from an object
+  that had been used with them before. The errors included "replacement has ...
+  rows", "Cannot add cells" and "undefined columns selected".
+    * They keep using the stored PCA. Run `runSeuratPCA()` again to compute it
+      from the remaining genes and cells.
+    * `runSeuratJackStraw()` needs a new PCA in this case, and now says so.
+    * `getSeuratVariableFeatures()` now returns only genes that are still in
+      the object.
+    * `nCount_RNA` and `nFeature_RNA` in the result of `convertSCEToSeurat()`
+      are now the totals of the genes in the object, not of an earlier step.
+* Reductions and cell annotations of an object from `convertSeuratToSCE()` are
+  now kept when the cell names contain "_".
+* `convertSeuratToSCE()` now converts Seurat 5 objects without normalized data,
+  such as one with only raw counts. Importing such an RDS file in the Shiny
+  app also works again (#785).
+* `runSingleR()` now works with your own reference (`useSCERef`), which always
+  stopped with an error. The names of the results start with
+  `SingleR_custom_<labelColName>_`.
+* `combineSCE()` now combines matrices and nested DataFrames in `colData`, such
+  as the scores of `runSingleR()`. It stopped with an error if two objects had
+  them. If only one did, or with `by.c`, it split them into separate variables
+  (such as `scores.B`); they now stay one variable, with `NA` for cells without
+  values.
+* `combineSCE()` now works if an object has a single cell, if there is only one
+  gene, if a reduced dimension has one column, or if genes are repeated and
+  there is no other `rowData`. Without other `rowData`, the variable with the
+  gene names is now always called `rownames`, not `features`.
+* `combineSCE()` can combine objects when only some of them have SoupX results.
+  The others get their uncorrected counts in the SoupX assay, with a warning. An
+  object without those counts gets zeros there, also with a warning.
+  Before, it stopped with "number of columns of matrices must match", also in
+  the command-line QC pipeline with `--splitSample FALSE`.
+* `combineSCE()` no longer stops with "`y` must be a data frame" when a later
+  object in the list has no assay type tags, for example because only the first
+  one was processed.
+* `runPerCellQC()` now works with `mitoGeneLocation = NULL`, which skips the
+  mitochondrial metrics, and with a `geneSetCollection` of two or more gene
+  sets. Both stopped with an error.
+* Fixed `runSoupX()` when SoupX fails on a sample, for example a small one:
+    * One failing sample no longer discards the results of the others. It is
+      skipped with a warning that gives the reason. Its counts in the SoupX
+      assay are uncorrected, and its SoupX annotations are `NA`, so check for
+      this warning before you use the assay. If SoupX fails on every sample,
+      the input is returned unchanged, with a warning (#798).
+    * In `runCellQC()` and the Shiny app, a SoupX failure no longer loses the
+      other QC results of the same run (#798). This includes invalid arguments,
+      such as a `background` with other genes: `runCellQC()` then gives a
+      warning and returns the results of the other algorithms.
+    * The error for samples with only one cell cluster now explains the cause
+      and suggests supplying `cluster`. It was "length of 'dimnames' [1] not
+      equal to array extent" (#797).
+    * Invalid arguments, such as a misspelled assay name, now stop with an
+      error. Before, the input could be returned without SoupX results.
+* `runSoupX()` now works with a dense count matrix, and with a vector of
+  cluster labels for data with several samples.
+* `runScrublet()` now gives a warning when Scrublet fails, instead of only a
+  message, and no longer keeps settings of samples that finished before the
+  failure.
+* `plotSoupXResults()` now works without `sample`, with a run of `runSoupX()`
+  that did not use `sample`, and with numeric or factor sample labels. Samples
+  that SoupX skipped are left out, with a warning, so the others can be plotted.
+* Fixed the report of `reportCellQC()`:
+    * It works again for data without a sample column, which is treated as one
+      sample (#778), and for sample columns with another name or stored as a
+      factor.
+    * If `sample` named another column but the data also had one called
+      "sample", the doublet summary was split by the wrong column. Make the
+      report again if this applies to you.
+    * It no longer stops with "cannot coerce type 'closure' to vector of type
+      'character'" (#751).
+    * The tables with the parameters of each tool were empty, except those of
+      DecontX. They now show the settings that were used for each sample.
+      Settings with a value for each cell, such as cluster labels, are
+      summarized.
+    * SoupX results are now shown for runs without `sample`. A sample without a
+      SoupX result is named, and the other samples are still shown.
+    * A sample column that does not exist, or that has missing values, now
+      gives a clear error.
+* `singleCellTK(inSCE)` now opens the Shiny app with your object. The session
+  ended right after the start.
+* The filters in the Shiny app now stop with a message if they would remove
+  every cell, as they already did for features. The data stays as it was.
+  Before, the app continued with an empty object.
+* If plotting the results of one QC tool fails in the Shiny app, the results of
+  the other tools are now still plotted, and a message names the tool. Samples
+  without results get a note in their tab. The results of doubletFinder are now
+  also plotted if you run scrublet at the same time.
+* "Update All" on the app's Differential Expression tab no longer ends the
+  session after a MAST run. `runMAST()` now stores its results as a plain
+  `data.frame`, like the other methods.
+
 Changes in Version 2.24.4 (2026-12-30)
 ================================================================================
 * Fixed variable feature selection with Seurat 5. Select variable features

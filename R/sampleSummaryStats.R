@@ -150,7 +150,9 @@ setMethod("listSampleSummaryStatsTables", "SingleCellExperiment", function(inSCE
 #'  input SingleCellExperiment object.
 #' @param inSCE Input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with saved
 #' \link[SummarizedExperiment]{assay} data and/or \link[SummarizedExperiment]{colData} data. Required.
-#' @param sample Character vector. Indicates which sample each cell belongs to.
+#' @param sample Character vector. Indicates which sample each cell belongs to,
+#'  or the name of the \code{colData} column that does. Default \code{NULL}
+#'  treats all cells as one sample.
 #' @param useAssay  A string specifying which assay in the SCE to use. Default
 #'  'counts'.
 #' @param simple Boolean. Indicates whether to generate a table of only
@@ -177,7 +179,7 @@ sampleSummaryStats <- function(inSCE,
         if(length(sample) == 1){
             if(length(which(colnames(
                 SummarizedExperiment::colData(inSCE)) == sample))){
-                sample = colnames(SummarizedExperiment::colData(inSCE))
+                sample <- SummarizedExperiment::colData(inSCE)[[sample]]
             }else{
                 stop("'sample' must be either stored in the colData",
                      "or the same length as the number of columns in 'inSCE'")
@@ -209,7 +211,8 @@ sampleSummaryStats <- function(inSCE,
 
     if(length(samples) > 1){
         forTable <- lapply(samples, function(x) {
-            sampleInd <- which(sample == x)
+            # %in% also matches NA, for cells without a sample
+            sampleInd <- which(sample %in% x)
             sampleSub <- sample[sampleInd]
             inSCESub <- inSCE[, sampleInd]
             qcDataFrame <- SummarizedExperiment::colData(inSCESub)

@@ -32,6 +32,8 @@
 #' When not supplied, cells are clustered with the steps of
 #' \code{scran::quickCluster} (method "igraph"), computed with scrapper and
 #' bluster.
+#' Each sample needs at least two clusters. Automatic clustering merges clusters
+#' with fewer than 100 cells, so supply labels for small samples.
 #' @param reducedDimName A single character string of the prefix of output
 #' corrected embedding matrix for each sample. Default \code{"SoupX_UMAP_"} when
 #' not using a background, otherwise, \code{"SoupX_bg_UMAP_"}.
@@ -77,6 +79,13 @@
 #' sample appended to \code{rowData} slot; and other computational metrics at
 #' \code{getSoupX(inSCE)}. Replace "soupX" to "soupX_bg" when \code{background}
 #' is used.
+#' @details SoupX can fail on a sample, for example when it has too few cells or
+#' no clear marker genes. That sample is skipped with a warning that gives the
+#' reason, and the other samples are still corrected. For the cells of a skipped
+#' sample, the output assay holds their \bold{uncorrected} counts, the new
+#' \code{colData} columns are \code{NA}, and \code{getSoupX(inSCE)} has no
+#' entry. If SoupX fails on every sample, \code{inSCE} is returned unchanged,
+#' with a warning. Check for warnings before using the corrected assay.
 #' @seealso plotSoupXResults
 #' @export
 #' @author Yichen Wang
@@ -110,325 +119,237 @@ runSoupX <- function(inSCE,
                      roundToInt = FALSE,
                      tol = 0.001,
                      pCut = 0.01) {
-    SingleBGBatchForAllBatch <- FALSE
-    adjustMethod <- match.arg(adjustMethod)
-    if (!is.null(sample)) {
-        sample <- .manageCellVar(inSCE, var = sample)
-        if (is.factor(sample)) {
-            sample <- as.character(sample)
-        }
-        uniqSample <- unique(sample)
-        if (!is.null(background)) {
-            if (is.null(bgBatch)) {
-                # 'sample' specified, 'bgBatch' not
-                bgBatch <- rep("all_cells", ncol(background))
-                SingleBGBatchForAllBatch <- TRUE
-            } else {
-                # 'sample' & 'bgBatch' both specified
-                if (length(bgBatch) == 1) {
-                    if (!bgBatch %in% names(SummarizedExperiment::colData(background))) {
-                        stop("Specified bgBatch variable not found ",
-                             "in background colData")
-                    }
-                    bgBatch <- SummarizedExperiment::colData(background)[[bgBatch]]
-                } else if (length(bgBatch) != ncol(background)) {
-                    stop("'bgBatch' must be the same length as ",
-                         "the number of columns in 'background'")
-                }
-                if (is.factor(bgBatch)) {
-                    bgBatch <- as.character(bgBatch)
-                }
-                # Check 'sample's in cell matrix can all be found in bgBatch
-                if (!all(sample %in% bgBatch)) {
-                    stop("Not all samples can be found in 'bgBatch'.")
-                }
-            }
-        }
-    } else {
-        # 'sample' not specified.
-        sample <- rep("all_cells", ncol(inSCE))
-        if (!is.null(background)) {
-            if (!is.null(bgBatch)) {
-                warning("Using all background because 'sample' not specified.")
-            }
-            bgBatch <- rep("all_cells", ncol(background))
-        }
-        uniqSample <- "all_cells"
+  SingleBGBatchForAllBatch <- FALSE
+  adjustMethod <- match.arg(adjustMethod)
+  .checkSoupXAssays(inSCE, useAssay, background, bgAssayName)
+  cellCluster <- .getSoupXClusters(inSCE, cluster)
+  if (!is.null(sample)) {
+    # Results are stored by sample name, so labels must be character
+    sample <- as.character(.manageCellVar(inSCE, var = sample))
+    if (anyNA(sample)) {
+      stop("'sample' must not have missing values")
     }
-    
-    p <- paste0(date(), " ... Running 'SoupX'")
-    message(p)
-
-    # try/catch block in case SoupX finds no marker genes
-    result <- tryCatch(
-        {
-            results <- list()
-            sampleIdx <- list()
-            for (s in uniqSample) {
-                p <- paste0(date(), " ... Running 'SoupX' on sample: ", s)
-                message(p)
-                cellIdx <- sample == s
-                sampleIdx[[s]] <- cellIdx
-                tempSCE <- inSCE[,cellIdx]
-                if (isTRUE(SingleBGBatchForAllBatch)) {
-                    res <- .SoupXOneBatch(inSCE = tempSCE,
-                                          useAssay = useAssay,
-                                          background = background,
-                                          bgAssayName = bgAssayName,
-                                          cluster = cluster,
-                                          reducedDimName = reducedDimName,
-                                          tfidfMin = tfidfMin,
-                                          soupQuantile = soupQuantile,
-                                          maxMarkers = maxMarkers,
-                                          contaminationRange = contaminationRange,
-                                          rhoMaxFDR = rhoMaxFDR,
-                                          priorRho = priorRho,
-                                          priorRhoStdDev = priorRhoStdDev,
-                                          forceAccept = forceAccept,
-                                          adjustMethod = adjustMethod,
-                                          roundToInt = roundToInt,
-                                          tol = tol,
-                                          pCut = pCut)
-                } else {
-                    if (!is.null(background)) {
-                        bgIdx <- bgBatch == s
-                        tempBG <- background[,bgIdx]
-                    } else {
-                        tempBG <- NULL
-                    }
-                    res <- .SoupXOneBatch(inSCE = tempSCE,
-                                          useAssay = useAssay,
-                                          background = tempBG,
-                                          bgAssayName = bgAssayName,
-                                          cluster = cluster,
-                                          reducedDimName = reducedDimName,
-                                          tfidfMin = tfidfMin,
-                                          soupQuantile = soupQuantile,
-                                          maxMarkers = maxMarkers,
-                                          contaminationRange = contaminationRange,
-                                          rhoMaxFDR = rhoMaxFDR,
-                                          priorRho = priorRho,
-                                          priorRhoStdDev = priorRhoStdDev,
-                                          forceAccept = forceAccept,
-                                          adjustMethod = adjustMethod,
-                                          roundToInt = roundToInt,
-                                          tol = tol,
-                                          pCut = pCut)
-                }
-                results[[s]] <- res
-            }
-            # Initiate new assay by copying the input selection
-            # And then replace with new value at sample indices
-            # Similarly for colData and rowData
-            corrAssay <- SummarizedExperiment::assay(inSCE, useAssay)
-            newColData <- SummarizedExperiment::colData(inSCE)
-            if (!is.null(background)) {
-                newColData$soupX_bg_nUMIs <- NA
-                newColData$soupX_bg_clusters <- NA
-                newColData$soupX_bg_contamination <- NA
-            } else {
-                newColData$soupX_nUMIs <- NA
-                newColData$soupX_clusters <- NA
-                newColData$soupX_contamination <- NA
-            }
-            newRowData <- SummarizedExperiment::rowData(inSCE)
-
-
-            for (s in names(results)) {
-                corrAssay[,sampleIdx[[s]]] <- results[[s]]$out
-                meta <- results[[s]]$sc$fit
-                meta$nDropUMIs <- results[[s]]$sc$nDropUMIs
-                meta$param <- list(sample = sample, useAssay = useAssay,
-                                   bgAssayName = bgAssayName, bgBatch = bgBatch,
-                                   assayName = assayName,
-                                   tfidfMin = tfidfMin,
-                                   soupQuantile = soupQuantile,
-                                   maxMarkers = maxMarkers,
-                                   contaminationRange = contaminationRange,
-                                   rhoMaxFDR = rhoMaxFDR,
-                                   priorRho = priorRho,
-                                   priorRhoStdDev = priorRhoStdDev,
-                                   forceAccept = forceAccept,
-                                   adjustMethod = adjustMethod,
-                                   roundToInt = roundToInt,
-                                   tol = tol,
-                                   pCut = pCut,
-                                   reducedDimName = paste0(reducedDimName, s),
-                                   sessionInfo = utils::sessionInfo())
-                # Output inSCE need to have separated UMAP calculated for each sample
-                sampleUMAP <- matrix(nrow = ncol(inSCE), ncol = 2)
-                rownames(sampleUMAP) <- colnames(inSCE)
-                sampleUMAP[sampleIdx[[s]]] <- results[[s]]$umap
-                if (!is.null(cluster)) {
-                    meta$param$cluster <- cluster
-                } else {
-                    if (!is.null(background)) {
-                        meta$param$cluster <- "soupX_bg_clusters"
-                    } else {
-                        meta$param$cluster <- "soupX_clusters"
-                    }
-                }
-                if (!is.null(background)) {
-                    newColData$soupX_bg_nUMIs[sampleIdx[[s]]] <- results[[s]]$sc$metaData$nUMIs
-                    newColData$soupX_bg_clusters[sampleIdx[[s]]] <- paste0(s, "-", results[[s]]$sc$metaData$clusters)
-                    newColData$soupX_bg_contamination[sampleIdx[[s]]] <- results[[s]]$sc$metaData$rho
-                    newRowData[[paste0("soupX_bg_",s,"_est")]] <- results[[s]]$sc$soupProfile$est
-                    newRowData[[paste0("soupX_bg_",s,"_counts")]] <- results[[s]]$sc$soupProfile$counts
-                    getSoupX(inSCE, sampleID = s, background = TRUE) <- meta
-                } else {
-                    newColData$soupX_nUMIs[sampleIdx[[s]]] <- results[[s]]$sc$metaData$nUMIs
-                    newColData$soupX_clusters[sampleIdx[[s]]] <- paste0(s, "-", results[[s]]$sc$metaData$clusters)
-                    newColData$soupX_contamination[sampleIdx[[s]]] <- results[[s]]$sc$metaData$rho
-                    newRowData[[paste0("soupX_",s,"_est")]] <- results[[s]]$sc$soupProfile$est
-                    newRowData[[paste0("soupX_",s,"_counts")]] <- results[[s]]$sc$soupProfile$counts
-                    getSoupX(inSCE, sampleID = s) <- meta
-                }
-                SingleCellExperiment::reducedDim(inSCE,
-                                                paste0(reducedDimName,
-                                                        s)) <- sampleUMAP
-            }
-            expData(inSCE, assayName, tag = "raw") <- corrAssay
-            inSCE <- expSetDataTag(inSCE, "raw", assayName)
-            SummarizedExperiment::colData(inSCE) <- newColData
-            SummarizedExperiment::rowData(inSCE) <- newRowData
-        }, 
-        error=function(cond) {
-            p <- paste0(date(), " ... Error occured in 'SoupX'; skipping 'SoupX'. Details as follows:")
-            message(p)
-            message(cond)
+    uniqSample <- unique(sample)
+    if (!is.null(background)) {
+      if (is.null(bgBatch)) {
+        # 'sample' specified, 'bgBatch' not
+        bgBatch <- rep("all_cells", ncol(background))
+        SingleBGBatchForAllBatch <- TRUE
+      } else {
+        # 'sample' & 'bgBatch' both specified
+        if (length(bgBatch) == 1) {
+          bgAnnotations <- SummarizedExperiment::colData(background)
+          if (!bgBatch %in% names(bgAnnotations)) {
+            stop("Specified bgBatch variable not found in background colData")
+          }
+          bgBatch <- bgAnnotations[[bgBatch]]
+        } else if (length(bgBatch) != ncol(background)) {
+          stop("'bgBatch' must be the same length as the number of columns ",
+               "in 'background'")
         }
+        bgBatch <- as.character(bgBatch)
+        if (anyNA(bgBatch)) {
+          stop("'bgBatch' must not have missing values")
+        }
+        # Check 'sample's in cell matrix can all be found in bgBatch
+        if (!all(sample %in% bgBatch)) {
+          stop("Not all samples can be found in 'bgBatch'.")
+        }
+      }
+    }
+  } else {
+    # 'sample' not specified.
+    sample <- rep("all_cells", ncol(inSCE))
+    if (!is.null(background)) {
+      if (!is.null(bgBatch)) {
+        warning("Using all background because 'sample' not specified.")
+      }
+      bgBatch <- rep("all_cells", ncol(background))
+    }
+    uniqSample <- "all_cells"
+  }
+
+  message(date(), " ... Running 'SoupX'")
+
+  results <- list()
+  sampleIdx <- list()
+  failures <- character()
+  for (s in uniqSample) {
+    message(date(), " ... Running 'SoupX' on sample: ", s)
+    cellIdx <- sample == s
+    sampleIdx[[s]] <- cellIdx
+    tempBG <- background
+    if (!is.null(background) && !isTRUE(SingleBGBatchForAllBatch)) {
+      tempBG <- background[, bgBatch == s, drop = FALSE]
+    }
+    # SoupX can fail on one sample, for example if it finds no marker genes
+    res <- tryCatch(
+      .SoupXOneBatch(inSCE = inSCE[, cellIdx],
+                     useAssay = useAssay,
+                     background = tempBG,
+                     bgAssayName = bgAssayName,
+                     cluster = cellCluster[cellIdx],
+                     reducedDimName = reducedDimName,
+                     tfidfMin = tfidfMin,
+                     soupQuantile = soupQuantile,
+                     maxMarkers = maxMarkers,
+                     contaminationRange = contaminationRange,
+                     rhoMaxFDR = rhoMaxFDR,
+                     priorRho = priorRho,
+                     priorRhoStdDev = priorRhoStdDev,
+                     forceAccept = forceAccept,
+                     adjustMethod = adjustMethod,
+                     roundToInt = roundToInt,
+                     tol = tol,
+                     pCut = pCut),
+      error = function(cond) cond
     )
+    if (inherits(res, "error")) {
+      failures[s] <- conditionMessage(res)
+    } else {
+      results[[s]] <- res
+    }
+  }
+  if (length(results) == 0) {
+    warning("SoupX failed, so 'inSCE' is returned unchanged.",
+            paste0("\nSample '", names(failures), "': ", failures),
+            call. = FALSE)
     return(inSCE)
+  }
 
-    # results <- list()
-    # sampleIdx <- list()
-    # for (s in uniqSample) {
-    #     message(paste0(date(), " ... Running 'SoupX' on sample: ", s))
-    #     cellIdx <- sample == s
-    #     sampleIdx[[s]] <- cellIdx
-    #     tempSCE <- inSCE[,cellIdx]
-    #     if (isTRUE(SingleBGBatchForAllBatch)) {
-    #         res <- .SoupXOneBatch(inSCE = tempSCE,
-    #                               useAssay = useAssay,
-    #                               background = background,
-    #                               bgAssayName = bgAssayName,
-    #                               cluster = cluster,
-    #                               reducedDimName = reducedDimName,
-    #                               tfidfMin = tfidfMin,
-    #                               soupQuantile = soupQuantile,
-    #                               maxMarkers = maxMarkers,
-    #                               contaminationRange = contaminationRange,
-    #                               rhoMaxFDR = rhoMaxFDR,
-    #                               priorRho = priorRho,
-    #                               priorRhoStdDev = priorRhoStdDev,
-    #                               forceAccept = forceAccept,
-    #                               adjustMethod = adjustMethod,
-    #                               roundToInt = roundToInt,
-    #                               tol = tol,
-    #                               pCut = pCut)
-    #     } else {
-    #         if (!is.null(background)) {
-    #             bgIdx <- bgBatch == s
-    #             tempBG <- background[,bgIdx]
-    #         } else {
-    #             tempBG <- NULL
-    #         }
-    #         res <- .SoupXOneBatch(inSCE = tempSCE,
-    #                               useAssay = useAssay,
-    #                               background = tempBG,
-    #                               bgAssayName = bgAssayName,
-    #                               cluster = cluster,
-    #                               reducedDimName = reducedDimName,
-    #                               tfidfMin = tfidfMin,
-    #                               soupQuantile = soupQuantile,
-    #                               maxMarkers = maxMarkers,
-    #                               contaminationRange = contaminationRange,
-    #                               rhoMaxFDR = rhoMaxFDR,
-    #                               priorRho = priorRho,
-    #                               priorRhoStdDev = priorRhoStdDev,
-    #                               forceAccept = forceAccept,
-    #                               adjustMethod = adjustMethod,
-    #                               roundToInt = roundToInt,
-    #                               tol = tol,
-    #                               pCut = pCut)
-    #     }
-    #     results[[s]] <- res
-    # }
-    # # Initiate new assay by copying the input selection
-    # # And then replace with new value at sample indices
-    # # Similarly for colData and rowData
-    # corrAssay <- SummarizedExperiment::assay(inSCE, useAssay)
-    # newColData <- SummarizedExperiment::colData(inSCE)
-    # if (!is.null(background)) {
-    #     newColData$soupX_bg_nUMIs <- NA
-    #     newColData$soupX_bg_clusters <- NA
-    #     newColData$soupX_bg_contamination <- NA
-    # } else {
-    #     newColData$soupX_nUMIs <- NA
-    #     newColData$soupX_clusters <- NA
-    #     newColData$soupX_contamination <- NA
-    # }
-    # newRowData <- SummarizedExperiment::rowData(inSCE)
+  # Names of the outputs in colData and rowData, and in the metadata
+  resultName <- ifelse(is.null(background), "soupX", "soupX_bg")
+  metaName <- ifelse(is.null(background), "runSoupX", "runSoupX_bg")
+  nUMIsCol <- paste0(resultName, "_nUMIs")
+  clustersCol <- paste0(resultName, "_clusters")
+  contaminationCol <- paste0(resultName, "_contamination")
 
+  # Initiate new assay by copying the input selection
+  # And then replace with new value at sample indices
+  # Similarly for colData and rowData
+  corrAssay <- SummarizedExperiment::assay(inSCE, useAssay)
+  newColData <- SummarizedExperiment::colData(inSCE)
+  newColData[[nUMIsCol]] <- NA
+  newColData[[clustersCol]] <- NA
+  newColData[[contaminationCol]] <- NA
+  newRowData <- SummarizedExperiment::rowData(inSCE)
 
-    # for (s in names(results)) {
-    #     corrAssay[,sampleIdx[[s]]] <- results[[s]]$out
-    #     meta <- results[[s]]$sc$fit
-    #     meta$nDropUMIs <- results[[s]]$sc$nDropUMIs
-    #     meta$param <- list(sample = sample, useAssay = useAssay,
-    #                        bgAssayName = bgAssayName, bgBatch = bgBatch,
-    #                        assayName = assayName,
-    #                        tfidfMin = tfidfMin,
-    #                        soupQuantile = soupQuantile,
-    #                        maxMarkers = maxMarkers,
-    #                        contaminationRange = contaminationRange,
-    #                        rhoMaxFDR = rhoMaxFDR,
-    #                        priorRho = priorRho,
-    #                        priorRhoStdDev = priorRhoStdDev,
-    #                        forceAccept = forceAccept,
-    #                        adjustMethod = adjustMethod,
-    #                        roundToInt = roundToInt,
-    #                        tol = tol,
-    #                        pCut = pCut,
-    #                        reducedDimName = paste0(reducedDimName, s),
-    #                        sessionInfo = utils::sessionInfo())
-    #     # Output inSCE need to have separated UMAP calculated for each sample
-    #     sampleUMAP <- matrix(nrow = ncol(inSCE), ncol = 2)
-    #     rownames(sampleUMAP) <- colnames(inSCE)
-    #     sampleUMAP[sampleIdx[[s]]] <- results[[s]]$umap
-    #     if (!is.null(cluster)) {
-    #         meta$param$cluster <- cluster
-    #     } else {
-    #         if (!is.null(background)) {
-    #             meta$param$cluster <- "soupX_bg_clusters"
-    #         } else {
-    #             meta$param$cluster <- "soupX_clusters"
-    #         }
-    #     }
-    #     if (!is.null(background)) {
-    #         newColData$soupX_bg_nUMIs[sampleIdx[[s]]] <- results[[s]]$sc$metaData$nUMIs
-    #         newColData$soupX_bg_clusters[sampleIdx[[s]]] <- paste0(s, "-", results[[s]]$sc$metaData$clusters)
-    #         newColData$soupX_bg_contamination[sampleIdx[[s]]] <- results[[s]]$sc$metaData$rho
-    #         newRowData[[paste0("soupX_bg_",s,"_est")]] <- results[[s]]$sc$soupProfile$est
-    #         newRowData[[paste0("soupX_bg_",s,"_counts")]] <- results[[s]]$sc$soupProfile$counts
-    #         getSoupX(inSCE, sampleID = s, background = TRUE) <- meta
-    #     } else {
-    #         newColData$soupX_nUMIs[sampleIdx[[s]]] <- results[[s]]$sc$metaData$nUMIs
-    #         newColData$soupX_clusters[sampleIdx[[s]]] <- paste0(s, "-", results[[s]]$sc$metaData$clusters)
-    #         newColData$soupX_contamination[sampleIdx[[s]]] <- results[[s]]$sc$metaData$rho
-    #         newRowData[[paste0("soupX_",s,"_est")]] <- results[[s]]$sc$soupProfile$est
-    #         newRowData[[paste0("soupX_",s,"_counts")]] <- results[[s]]$sc$soupProfile$counts
-    #         getSoupX(inSCE, sampleID = s) <- meta
-    #     }
-    #     SingleCellExperiment::reducedDim(inSCE,
-    #                                      paste0(reducedDimName,
-    #                                             s)) <- sampleUMAP
-    # }
-    # expData(inSCE, assayName, tag = "raw") <- corrAssay
-    # inSCE <- expSetDataTag(inSCE, "raw", assayName)
-    # SummarizedExperiment::colData(inSCE) <- newColData
-    # SummarizedExperiment::rowData(inSCE) <- newRowData
-    # return(inSCE)
+  # The new columns replace those of an earlier run, so drop the rest of it
+  S4Vectors::metadata(inSCE)$sctk[[metaName]] <- NULL
+  for (s in names(failures)) {
+    newRowData[[paste0(resultName, "_", s, "_est")]] <- NULL
+    newRowData[[paste0(resultName, "_", s, "_counts")]] <- NULL
+    oldDim <- paste0(reducedDimName, s)
+    if (oldDim %in% SingleCellExperiment::reducedDimNames(inSCE)) {
+      SingleCellExperiment::reducedDim(inSCE, oldDim) <- NULL
+    }
+  }
+
+  for (s in names(results)) {
+    idx <- sampleIdx[[s]]
+    sc <- results[[s]]$sc
+    corrected <- results[[s]]$out
+    if (is.matrix(corrAssay)) {
+      # A sparse matrix can't be assigned into a dense one
+      corrected <- as.matrix(corrected)
+    }
+    corrAssay[, idx] <- corrected
+    meta <- sc$fit
+    meta$nDropUMIs <- sc$nDropUMIs
+    meta$param <- list(sample = sample, useAssay = useAssay,
+                       bgAssayName = bgAssayName, bgBatch = bgBatch,
+                       assayName = assayName,
+                       tfidfMin = tfidfMin,
+                       soupQuantile = soupQuantile,
+                       maxMarkers = maxMarkers,
+                       contaminationRange = contaminationRange,
+                       rhoMaxFDR = rhoMaxFDR,
+                       priorRho = priorRho,
+                       priorRhoStdDev = priorRhoStdDev,
+                       forceAccept = forceAccept,
+                       adjustMethod = adjustMethod,
+                       roundToInt = roundToInt,
+                       tol = tol,
+                       pCut = pCut,
+                       reducedDimName = paste0(reducedDimName, s),
+                       sessionInfo = utils::sessionInfo())
+    if (!is.null(cluster)) {
+      meta$param$cluster <- cluster
+    } else {
+      meta$param$cluster <- clustersCol
+    }
+    getSoupX(inSCE, sampleID = s, background = !is.null(background)) <- meta
+
+    # Output inSCE need to have separated UMAP calculated for each sample
+    sampleUMAP <- matrix(nrow = ncol(inSCE), ncol = 2)
+    rownames(sampleUMAP) <- colnames(inSCE)
+    sampleUMAP[idx] <- results[[s]]$umap
+    newDim <- paste0(reducedDimName, s)
+    SingleCellExperiment::reducedDim(inSCE, newDim) <- sampleUMAP
+
+    newColData[[nUMIsCol]][idx] <- sc$metaData$nUMIs
+    newColData[[clustersCol]][idx] <- paste0(s, "-", sc$metaData$clusters)
+    newColData[[contaminationCol]][idx] <- sc$metaData$rho
+    newRowData[[paste0(resultName, "_", s, "_est")]] <- sc$soupProfile$est
+    newRowData[[paste0(resultName, "_", s, "_counts")]] <-
+      sc$soupProfile$counts
+  }
+  expData(inSCE, assayName, tag = "raw") <- corrAssay
+  inSCE <- expSetDataTag(inSCE, "raw", assayName)
+  SummarizedExperiment::colData(inSCE) <- newColData
+  SummarizedExperiment::rowData(inSCE) <- newRowData
+
+  for (s in names(failures)) {
+    warning("SoupX failed for sample '", s, "', which was skipped: ",
+            failures[s], "\nThe counts of this sample in assay '", assayName,
+            "' are uncorrected.", call. = FALSE)
+  }
+  inSCE
+}
+
+# Stop if the assays that runSoupX() needs are missing or don't match
+.checkSoupXAssays <- function(inSCE, useAssay, background, bgAssayName) {
+  if (!isTRUE(useAssay %in% SummarizedExperiment::assayNames(inSCE))) {
+    stop("'useAssay' must be the name of one assay in 'inSCE'")
+  }
+  if (is.null(background)) {
+    return(invisible(NULL))
+  }
+  if (inherits(background, "SingleCellExperiment")) {
+    if (is.null(bgAssayName)) {
+      bgAssayName <- useAssay
+    }
+    bgAssays <- SummarizedExperiment::assayNames(background)
+    if (!isTRUE(bgAssayName %in% bgAssays)) {
+      stop("'bgAssayName' must be the name of one assay in 'background'. If ",
+           "it is NULL, 'useAssay' is used.")
+    }
+  }
+  if (length(dim(background)) != 2 || is.character(background)) {
+    stop("'background' must be a SingleCellExperiment or a numeric matrix")
+  }
+  if (nrow(background) != nrow(inSCE) ||
+        !identical(rownames(background), rownames(inSCE))) {
+    stop("'background' must have the same features (row names) as 'inSCE', ",
+         "in the same order")
+  }
+}
+
+# The cluster label of each cell, or NULL if 'cluster' is not supplied
+.getSoupXClusters <- function(inSCE, cluster) {
+  if (is.null(cluster)) {
+    return(NULL)
+  }
+  annotations <- SummarizedExperiment::colData(inSCE)
+  if (is.character(cluster) && length(cluster) == 1 &&
+        cluster %in% names(annotations)) {
+    return(annotations[[cluster]])
+  }
+  if (length(cluster) != ncol(inSCE)) {
+    stop("'cluster' must be the name of one column in colData(inSCE), or have ",
+         "one label for each cell")
+  }
+  cluster
 }
 
 .SoupXOneBatch <- function(inSCE,
@@ -471,16 +392,8 @@ runSoupX <- function(inSCE,
 
     # Adding cluster info
     if (!is.null(cluster)) {
-        if (is.character(cluster) & length(cluster) == 1) {
-            cluster <- SummarizedExperiment::colData(inSCE)[[cluster]]
-            names(cluster) <- colnames(inSCE)
-            sc <- SoupX::setClusters(sc, cluster)
-        } else if (length(cluster) == ncol(inSCE)) {
-            names(cluster) <- colnames(inSCE)
-            sc <- SoupX::setClusters(sc, cluster)
-        } else {
-            stop("Invalid cluster specification")
-        }
+        names(cluster) <- colnames(inSCE)
+        sc <- SoupX::setClusters(sc, cluster)
     } else {
         p <- paste0(date(), " ... Cluster info not supplied. ",
                     "Generating clusters with SNN graph")
@@ -492,6 +405,7 @@ runSoupX <- function(inSCE,
         sc <- SoupX::setClusters(sc, stats::setNames(inSCE$SoupX_cluster,
                                                     colnames(inSCE)))
     }
+    .checkSoupXClusters(sc$metaData$clusters)
 
     sc <- SoupX::autoEstCont(sc, doPlot = FALSE, tfidfMin = tfidfMin,
                              soupQuantile = soupQuantile,
@@ -507,6 +421,16 @@ runSoupX <- function(inSCE,
                           reducedDimName = "sampleUMAP", verbose = FALSE)
     return(list(sc = sc, out = out,
                 umap = SingleCellExperiment::reducedDim(inSCE, "sampleUMAP")))
+}
+
+# SoupX finds marker genes by comparing clusters, so one cluster is not enough
+.checkSoupXClusters <- function(clusters) {
+  if (length(unique(clusters)) < 2) {
+    stop("SoupX needs at least two cell clusters, but there is only one. ",
+         "Automatic clustering merges clusters with fewer than 100 cells, so ",
+         "it often finds only one in small samples. Supply cluster labels ",
+         "with 'cluster'.")
+  }
 }
 
 #' @title Get or Set SoupX Result
@@ -571,6 +495,8 @@ setMethod("getSoupX",
     }
     results <- all.results
     if (!is.null(sampleID)) {
+        # A factor or number would select results by position
+        sampleID <- as.character(sampleID)
         if (!all(sampleID  %in% names(all.results))) {
             stop("Sample(s) not found in the results for tool 'SoupX': ",
                  paste(sampleID[!sampleID %in% names(all.results)], 
@@ -590,6 +516,8 @@ setReplaceMethod("getSoupX",
                           sampleID,
                           background = FALSE,
                           value) {
+                     # A factor or number would set results by position
+                     sampleID <- as.character(sampleID)
                      if (isTRUE(background)) {
                          inSCE@metadata$sctk$runSoupX_bg[[sampleID]] <- value
                      } else {
@@ -597,6 +525,47 @@ setReplaceMethod("getSoupX",
                      }
                      return(inSCE)
                  })
+
+# The sample label of each cell and the results to plot for each sample. Results
+# of a run without 'sample' are saved as "all_cells", which users won't know.
+.getSoupXToPlot <- function(inSCE, sample, background) {
+  results <- getSoupX(inSCE, background = background)
+  # Objects from earlier versions can also hold "all_cells" from an older run
+  # next to the results of each sample. Don't use it for a skipped sample.
+  ranTogether <- identical(names(results), "all_cells")
+  if (is.null(sample)) {
+    if (!ranTogether) {
+      stop("runSoupX() was run separately for each sample. Supply 'sample' ",
+           "to plot the results.")
+    }
+    sample <- rep("all_cells", ncol(inSCE))
+  } else {
+    sample <- as.character(.manageCellVar(inSCE, var = sample))
+    if (anyNA(sample)) {
+      stop("'sample' must not have missing values")
+    }
+  }
+  samples <- unique(sample)
+  if (ranTogether) {
+    # The samples were run together, so each one shows its part of that run
+    results <- results[rep("all_cells", length(samples))]
+    names(results) <- samples
+  } else {
+    skipped <- setdiff(samples, names(results))
+    if (length(skipped) == length(samples)) {
+      stop("Sample(s) not found in the results for tool 'SoupX': ",
+           paste(samples, collapse = ", "))
+    }
+    results <- results[setdiff(samples, skipped)]
+    if (length(skipped) > 0) {
+      warning("SoupX has no results for sample(s) ",
+              paste0("'", skipped, "'", collapse = ", "),
+              ", so they are not plotted. runSoupX() skips samples on which ",
+              "SoupX fails.", call. = FALSE)
+    }
+  }
+  list(sample = sample, results = results)
+}
 
 #' Plot SoupX Result
 #' @description This function will generate a combination of plots basing on the
@@ -608,8 +577,11 @@ setReplaceMethod("getSoupX",
 #' input matrix, and then devided by the input.
 #' @param inSCE A \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object. With
 #' \code{\link{runSoupX}} already applied.
-#' @param sample Character vector. Indicates which sample each cell belongs to.
-#' Default \code{NULL}.
+#' @param sample A single character specifying a name that can be found in
+#' \code{colData(inSCE)}, or a vector with the sample of each cell. Use the same
+#' as for \code{\link{runSoupX}}. If that was run without \code{sample}, all
+#' cells are plotted together when this is \code{NULL}, or separately for each
+#' sample given here. Default \code{NULL}.
 #' @param background Logical. Whether \code{background} was applied when
 #' running \code{\link{runSoupX}}. Default \code{FALSE}.
 #' @param reducedDimName Character. The embedding to use for plotting. Leave it
@@ -646,7 +618,9 @@ setReplaceMethod("getSoupX",
 #' @param axisSize Numeric. Size of x/y-axis ticks. Default \code{NULL}.
 #' @param legendSize Numeric. Size of legend. Default \code{NULL}.
 #' @param legendTitleSize Numeric. Size of legend title. Default \code{NULL}.
-#' @return ggplot object of the combination of UMAPs. See description.
+#' @return ggplot object of the combination of UMAPs. See description. Samples
+#' that \code{\link{runSoupX}} skipped have no plots, with a warning that names
+#' them.
 #' @seealso runSoupX
 #' @export
 #' @examples
@@ -680,14 +654,13 @@ plotSoupXResults <- function(inSCE,
                             )
 {
     combinePlot <- match.arg(combinePlot)
-    sample <- .manageCellVar(inSCE, var = sample)
+    saved <- .getSoupXToPlot(inSCE, sample, background)
+    sample <- saved$sample
     samples <- unique(sample)
-    results <- getSoupX(inSCE, sampleID = samples, background = background)
-    # Doing this redundancy-like step because: If sample given NULL when running
-    # runSoupX(), the actual sample label saved will be "all_cells", which users
-    # won't know.
+    results <- saved$results
     samplePlots <- list()
-    for (s in samples) {
+    # Without the samples that have no results
+    for (s in names(results)) {
         param <- results[[s]]$param
         sampleIdx <- sample == s
         tmpSCE <- inSCE[,sampleIdx]
@@ -717,10 +690,16 @@ plotSoupXResults <- function(inSCE,
         if (is.null(reducedDimName)) {
             useRedDim <- param$reducedDimName
         }
+        clusterCol <- param$cluster
+        if (length(clusterCol) > 1) {
+            # A vector of labels. runSoupX() also saved them in colData.
+            clusterCol <- ifelse(isTRUE(background),
+                                 "soupX_bg_clusters", "soupX_clusters")
+        }
         plotList <- list(
             scatter_soupXClusters =
                 plotSCEDimReduceColData(tmpSCE,
-                                        param$cluster,
+                                        clusterCol,
                                         useRedDim,
                                         title = "Cluster",
                                         labelClusters = labelClusters,

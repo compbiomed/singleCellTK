@@ -26,11 +26,19 @@ be displayed. Default is \code{TRUE}.}
 }
 \value{
 Updated SingleCellExperiment object containing the transformed data
+in the assay \code{normAssayName}
 }
 \description{
 runSeuratSCTransform
 Runs the \link[Seurat]{SCTransform} function to transform/normalize the input
 data
+}
+\details{
+The output assay is the \code{data} layer of Seurat's SCTransform
+assay: the log1p of the counts after correction for sequencing depth.
+SCTransform drops genes that are found in fewer than 5 cells. These genes
+are kept in the output with a value of 0 in every cell, and a message says
+how many there are.
 }
 \examples{
 data("mouseBrainSubsetSCE", package = "singleCellTK")
