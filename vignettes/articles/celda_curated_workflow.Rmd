@@ -252,7 +252,7 @@ moduleSplit <- recursiveSplitModule(sce, useAssay = useAssay, altExpName = altEx
 
 #plots to decide value of L
 plotGridSearchPerplexity(moduleSplit, altExpName = altExpName, sep = 10)
-plotRPC(moduleSplit, altExpName = altExpName, sep = 10, n = 30)
+plotRPC(moduleSplit, altExpName = altExpName, sep = 10)
 ```
 
 Using the plots visualization we can then decide the value for L i.e. the number of modules. The point at which RPC curve tends to level off can be taken as the best value for L. 

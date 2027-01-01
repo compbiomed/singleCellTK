@@ -13,8 +13,8 @@
 #' Default \code{NULL}.
 #' @param bool Boolean vector. Vector of \code{TRUE} or \code{FALSE}
 #' indicating which rows should be kept. Needs to be the same length as the
-#' number of rows in \code{inSCE}. If \code{NULL}, this will not be used
-#' for subsetting. Default \code{NULL}.
+#' number of rows in \code{inSCE}. Rows with \code{NA} are not kept. If
+#' \code{NULL}, this will not be used for subsetting. Default \code{NULL}.
 #' @param rowData Character. An expression that will identify a subset of rows
 #' using variables found in the \code{rowData} of \code{inSCE}. For example,
 #' if \code{x} is a numeric vector in \code{rowData}, then \code{"x < 5"} will
@@ -22,8 +22,9 @@
 #' character strings. For example, \code{"y == 'yes'"} will return all
 #' rows where y is "yes". Multiple expressions can be evaluated by placing them
 #' in a vector. For example \code{c("x < 5", "y =='yes'")} will apply both
-#' operations for subsetting. If \code{NULL}, this will not be used for
-#' subsetting. Default \code{NULL}.
+#' operations for subsetting. Rows for which an expression gives \code{NA},
+#' because the variable is missing there, are not kept. If \code{NULL}, this
+#' will not be used for subsetting. Default \code{NULL}.
 #' @param returnAsAltExp Boolean. If \code{TRUE}, the subsetted
 #' \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object will be returned in the
 #' \code{altExp} slot of \code{inSCE}. If \code{FALSE}, the subsetted
@@ -56,7 +57,7 @@ subsetSCERows <- function(inSCE, index = NULL, bool = NULL, rowData = NULL,
 
   # Parse index containing integers
   if(!is.null(index)) {
-    if(min(index) < 1 | max(index) > nrow(inSCE)) {
+    if (anyNA(index) || min(index) < 1 || max(index) > nrow(inSCE)) {
       stop("'index' must contain integers between 1 and the number of rows ",
            "in 'inSCE': ", nrow(inSCE))
     }
@@ -69,7 +70,7 @@ subsetSCERows <- function(inSCE, index = NULL, bool = NULL, rowData = NULL,
       stop("'bool' must be a logical vector the same length as the number of ",
            "rows in 'inSCE': ", nrow(inSCE))
     }
-    final.ix[!bool] <- FALSE
+    final.ix[!(bool %in% TRUE)] <- FALSE
   }
 
   # Parse expressions for rowData variables
@@ -84,7 +85,7 @@ subsetSCERows <- function(inSCE, index = NULL, bool = NULL, rowData = NULL,
              "trying to use matches one of the column names in ",
              "'rowData(inSCE)' and that your expression is valid.")
       }
-      final.ix[!temp] <- FALSE
+      final.ix[!(temp %in% TRUE)] <- FALSE
     }
   }
 
@@ -118,8 +119,8 @@ subsetSCERows <- function(inSCE, index = NULL, bool = NULL, rowData = NULL,
 #' Default \code{NULL}.
 #' @param bool Boolean vector. Vector of \code{TRUE} or \code{FALSE}
 #' indicating which columns should be kept. Needs to be the same length as the
-#' number of columns in \code{inSCE}. If \code{NULL}, this will not be used
-#' for subsetting. Default \code{NULL}.
+#' number of columns in \code{inSCE}. Columns with \code{NA} are not kept. If
+#' \code{NULL}, this will not be used for subsetting. Default \code{NULL}.
 #' @param colData Character. An expression that will identify a subset of
 #' columns using variables found in the \code{colData} of \code{inSCE}.
 #' For example, if \code{x} is a numeric vector in \code{colData},
@@ -128,8 +129,9 @@ subsetSCERows <- function(inSCE, index = NULL, bool = NULL, rowData = NULL,
 #' \code{"y == 'yes'"} will return all columns where y is "yes".
 #' Multiple expressions can be evaluated by placing them in a vector.
 #' For example \code{c("x < 5", "y =='yes'")} will apply both operations for
-#' subsetting. If \code{NULL}, this will not be used for subsetting.
-#' Default \code{NULL}.
+#' subsetting. Columns for which an expression gives \code{NA}, because the
+#' variable is missing there, are not kept. If \code{NULL}, this will not be
+#' used for subsetting. Default \code{NULL}.
 #' @return A \link[SingleCellExperiment]{SingleCellExperiment} object that has
 #' been subsetted by colData.
 #' @author Joshua D. Campbell
@@ -146,7 +148,7 @@ subsetSCECols <- function(inSCE, index = NULL, bool = NULL, colData = NULL) {
 
   # Parse index containing integers
   if(!is.null(index)) {
-    if(min(index) < 1 | max(index) > ncol(inSCE)) {
+    if (anyNA(index) || min(index) < 1 || max(index) > ncol(inSCE)) {
       stop("'index' must contain integers between 1 and the number of columns ",
            "in 'inSCE': ", ncol(inSCE))
     }
@@ -159,7 +161,7 @@ subsetSCECols <- function(inSCE, index = NULL, bool = NULL, colData = NULL) {
       stop("'bool' must be a logical vector the same length as the number of ",
            "colmns in 'inSCE': ", ncol(inSCE))
     }
-    final.ix[!bool] <- FALSE
+    final.ix[!(bool %in% TRUE)] <- FALSE
   }
 
   # Parse expressions for colData variables
@@ -174,7 +176,7 @@ subsetSCECols <- function(inSCE, index = NULL, bool = NULL, colData = NULL) {
              "trying to use matches one of the column names in ",
              "'colData(inSCE)' and that your expression is valid.")
       }
-      final.ix[!temp] <- FALSE
+      final.ix[!(temp %in% TRUE)] <- FALSE
     }
   }
 

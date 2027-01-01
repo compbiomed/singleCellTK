@@ -15,8 +15,8 @@ Default \code{NULL}.}
 
 \item{bool}{Boolean vector. Vector of \code{TRUE} or \code{FALSE}
 indicating which columns should be kept. Needs to be the same length as the
-number of columns in \code{inSCE}. If \code{NULL}, this will not be used
-for subsetting. Default \code{NULL}.}
+number of columns in \code{inSCE}. Columns with \code{NA} are not kept. If
+\code{NULL}, this will not be used for subsetting. Default \code{NULL}.}
 
 \item{colData}{Character. An expression that will identify a subset of
 columns using variables found in the \code{colData} of \code{inSCE}.
@@ -26,8 +26,9 @@ Single quotes should be used for character strings. For example,
 \code{"y == 'yes'"} will return all columns where y is "yes".
 Multiple expressions can be evaluated by placing them in a vector.
 For example \code{c("x < 5", "y =='yes'")} will apply both operations for
-subsetting. If \code{NULL}, this will not be used for subsetting.
-Default \code{NULL}.}
+subsetting. Columns for which an expression gives \code{NA}, because the
+variable is missing there, are not kept. If \code{NULL}, this will not be
+used for subsetting. Default \code{NULL}.}
 }
 \value{
 A \link[SingleCellExperiment]{SingleCellExperiment} object that has

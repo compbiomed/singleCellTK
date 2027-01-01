@@ -27,6 +27,48 @@ ad <- NULL
   ad <<- reticulate::import('anndata',delay_load = TRUE,convert = FALSE)
 }
 
+# Check that a Python module can be used. If not, give a warning that says why
+# and return FALSE. py_module_available() is also FALSE for a module that is
+# installed but fails to load, for example because of a package it needs, so
+# these two cases are told apart here (#702).
+.checkPythonModule <- function(module) {
+  pythonError <- tryCatch({
+    reticulate::import(module)
+    NULL
+  }, error = function(e) conditionMessage(e))
+  if (is.null(pythonError)) {
+    return(TRUE)
+  }
+
+  inPython <- ""
+  if (isTRUE(reticulate::py_available(initialize = FALSE))) {
+    python <- reticulate::py_config()$python
+    installed <- tryCatch({
+      importlib <- reticulate::import("importlib.util")
+      !is.null(importlib$find_spec(module))
+    }, error = function(e) FALSE)
+    if (isTRUE(installed)) {
+      warning("The python module '", module, "' is installed, but it could ",
+              "not be loaded. Python (", python, ") gave this error:\n",
+              pythonError, call. = FALSE)
+      return(FALSE)
+    }
+    inPython <- paste0(" in the Python that is in use (", python, ")")
+  }
+
+  warning("Cannot find python module '", module, "'", inPython,
+          ". Please install Conda and run sctkPythonInstallConda() or run ",
+          "sctkPythonInstallVirtualEnv(). If one of these have been ",
+          "previously run to install the modules, make sure to run ",
+          "selectSCTKConda() or selectSCTKVirtualEnvironment(), ",
+          "respectively, if R has been restarted since the module ",
+          "installation. Alternatively, ", module, " can be installed on the ",
+          "local machine with pip (e.g. pip install ", module, ") and then ",
+          "the 'use_python()' function from the 'reticulate' package can be ",
+          "used to select the correct Python environment.", call. = FALSE)
+  return(FALSE)
+}
+
 #' @name sctkPythonInstallConda
 #' @title Installs Python packages into a Conda environment
 #' @description Install all Python packages used in the \code{\link{singleCellTK}} package

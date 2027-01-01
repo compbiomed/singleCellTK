@@ -2385,7 +2385,9 @@ shinyServer(function(input, output, session) {
                            id = id,
                            paramsReactive = filteringParams)
       if (choices$categorical) {
-        threshStr <- paste(choices$criteria, collapse = ", ")
+        threshStr <- .categoryFilterLabel(
+          vals$original[[input$filterColSelect]], choices$criteria
+        )
       } else if (is.null(choices$criteriaGT)) {
         threshStr <- sprintf("< %.5f", choices$criteriaLT)
       } else if (is.null(choices$criteriaLT)) {

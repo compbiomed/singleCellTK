@@ -46,9 +46,9 @@
     
     mat <- rbind(matOrigin, missMat)
     if (anyDuplicated(rownames(mat))) {
-      mat <- mat[!duplicated(rownames(mat)), ]
+      mat <- mat[!duplicated(rownames(mat)), , drop = FALSE]
     }
-    matOrigin <- mat[row, ]
+    matOrigin <- mat[row, , drop = FALSE]
   }
   
   ### combine cols
@@ -62,9 +62,9 @@
     
     mat <- cbind(matOrigin, missMat)
     if (anyDuplicated(colnames(mat))) {
-      mat <- mat[, !duplicated(colnames(mat))]
+      mat <- mat[, !duplicated(colnames(mat)), drop = FALSE]
     }
-    matOrigin <- mat[, col]
+    matOrigin <- mat[, col, drop = FALSE]
   }
   return(matOrigin)
 }
@@ -95,35 +95,128 @@
                 "Resolved the conflicts by choosing the first entries.",
                 "To avoid conflicts, please provide the 'by.r' arguments to ",
                 "specify columns in rowData that does not have conflict between two singleCellExperiment object. ")
-        newFe <- newFe[!duplicated(newFe$rownames), ]
+        newFe <- newFe[!duplicated(newFe$rownames), , drop = FALSE]
     }
     rownames(newFe) <- newFe[['rownames']]
-    newFe <- newFe[allGenes,]
+    newFe <- newFe[allGenes, , drop = FALSE]
     return(newFe)
 }
 
+.isTable <- function(x) length(dim(x)) == 2
+
+# Give one colData column the same form in all objects, so that they can be
+# combined. `values` has the column of each object, or NULL if an object doesn't
+# have it, and `nCells` their numbers of cells. Matrices and nested DataFrames
+# get the union of their columns, matched by name. What is missing becomes NA.
+.alignColData <- function(values, nCells, name) {
+  present <- values[!vapply(values, is.null, logical(1))]
+  template <- present[[1]]
+  tables <- vapply(present, .isTable, logical(1))
+  frames <- vapply(present, function(x) {
+    methods::is(x, "DataFrame") || is.data.frame(x)
+  }, logical(1))
+  if (length(unique(tables)) > 1 || length(unique(frames)) > 1) {
+    stop("The colData variable '", name, "' is a table in some objects, but ",
+         "not of the same type in the others. Rename or remove it first.")
+  }
+  if (!tables[1]) {
+    return(Map(function(x, n) {
+      if (is.null(x)) template[rep(NA_integer_, n)] else x
+    }, values, nCells))
+  }
+  columns <- lapply(present, colnames)
+  if (frames[1]) {
+    parts <- lapply(stats::setNames(nm = unique(unlist(columns))), function(v) {
+      .alignColData(lapply(values, function(x) x[[v]]), nCells,
+                    paste0(name, "$", v))
+    })
+    return(lapply(seq_along(values), function(i) {
+      res <- S4Vectors::make_zero_col_DFrame(nCells[i])
+      for (v in names(parts)) res[[v]] <- parts[[v]][[i]]
+      res
+    }))
+  }
+  same <- length(unique(columns)) == 1 &&
+    length(unique(vapply(present, ncol, integer(1)))) == 1
+  unnamed <- vapply(columns, function(x) {
+    is.null(x) || anyDuplicated(x) > 0
+  }, logical(1))
+  if (!same && any(unnamed)) {
+    stop("The columns of the colData variable '", name, "' can't be matched ",
+         "between the objects, because they don't have unique names.")
+  }
+  allColumns <- if (same) columns[[1]] else unique(unlist(columns))
+  nColumns <- if (same) ncol(template) else length(allColumns)
+  Map(function(x, n) {
+    if (same && !is.null(x)) return(x)
+    res <- matrix(template[NA_integer_], nrow = n, ncol = nColumns,
+                  dimnames = list(NULL, allColumns))
+    if (!is.null(x)) res[, colnames(x)] <- as.matrix(x)
+    res
+  }, values, nCells)
+}
+
 .mergeColDataSCE <- function(sceList, by.c) {
-  cbList <- lapply(sceList, function(x) {
+  # merge() can't handle matrices and nested DataFrames, so they are set apart
+  # here and added at the end
+  tableNames <- unique(unlist(lapply(sceList, function(x) {
     cD <- SummarizedExperiment::colData(x)
+    names(cD)[vapply(as.list(cD), .isTable, logical(1))]
+  })))
+  by.c <- setdiff(by.c, tableNames)
+  if (length(by.c) == 0) by.c <- NULL
+  # Different objects can use the same cell names, so cells are told apart by
+  # their object and position. Without this, merge() would join their rows.
+  cellID <- ".combineSCECellID"
+  cellIDs <- lapply(seq_along(sceList), function(i) {
+    paste(rep(i, ncol(sceList[[i]])), seq_len(ncol(sceList[[i]])))
+  })
+  cbList <- lapply(seq_along(sceList), function(i) {
+    cD <- SummarizedExperiment::colData(sceList[[i]])
+    cD <- cD[, !names(cD) %in% tableNames, drop = FALSE]
     cD[['rownames']] <- rownames(cD)
+    cD[[cellID]] <- cellIDs[[i]]
+    rownames(cD) <- NULL
     return(cD)
   })
   
   # Merge columns
   if (is.null(by.c)) {
-    by.c <- unique(c("rownames", by.c))
+    by.c <- unique(c(cellID, "rownames", by.c))
     unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=unique(c(by.c, intersect(names(c1), names(c2)))), all=TRUE), cbList)
   }
   else {
-    by.c <- unique(c("rownames", by.c))
+    by.c <- unique(c(cellID, "rownames", by.c))
     unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=by.c, all=TRUE), cbList)
   }
-  rownames(unionCb) <- unionCb[['rownames']]
+  # Unlike the data.frame from merge(), this allows repeated row names
+  unionCb <- S4Vectors::DataFrame(unionCb)
   newCbList <- list()
   for (i in seq_along(sceList)) {
-    newCbList[[i]] <- unionCb[colnames(sceList[[i]]), , drop=FALSE]
+    cells <- match(cellIDs[[i]], unionCb[[cellID]])
+    newCbList[[i]] <- unionCb[cells, names(unionCb) != cellID, drop = FALSE]
+    rownames(newCbList[[i]]) <- colnames(sceList[[i]])
+  }
+  for (v in tableNames) {
+    aligned <- .alignColData(lapply(sceList, function(x) x[[v]]),
+                             vapply(sceList, ncol, integer(1)), v)
+    for (i in seq_along(sceList)) newCbList[[i]][[v]] <- aligned[[i]]
   }
   return(newCbList)
+}
+
+# Names for the cells of the combined object. `samples` has the object of each
+# cell. Names that occur once are kept, and the others get their object's name.
+.getCombinedCellNames <- function(cellNames, samples) {
+  shared <- cellNames %in% cellNames[duplicated(cellNames)]
+  if (!any(shared)) {
+    return(cellNames)
+  }
+  message("Some cells have the same name. In the combined object, the names ",
+          "of these ", sum(shared), " cells start with their object's name, ",
+          "such as '", samples[shared][1], "_", cellNames[shared][1], "'.")
+  cellNames[shared] <- paste(samples, cellNames, sep = "_")[shared]
+  make.unique(cellNames)
 }
 
 .mergeRedimSCE <- function(sceList, reduceList) {
@@ -256,6 +349,10 @@
 }
 
 #' Combine a list of SingleCellExperiment objects as one SingleCellExperiment object
+#' @details Every cell keeps its own values. Cell names that occur more than
+#' once in the combined object get the name of their object in \code{sceList} as
+#' a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
+#' names). The original names are in the colData variable \code{rownames}.
 #' @param sceList A list contains \link[SingleCellExperiment]{SingleCellExperiment} objects.
 #' Currently, combineSCE function only support combining SCE objects with assay in dgCMatrix format.
 #' It does not support combining SCE with assay in delayedArray format.
@@ -280,6 +377,12 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   }
   if (typeof(sceList) != "list") {
     stop("Error in combineSCE: input must be a list of SCE objects")
+  }
+  if (!is.null(names(sceList))) {
+    # Every object needs its own name, or it would replace another one
+    unnamed <- which(names(sceList) %in% c("", NA))
+    names(sceList)[unnamed] <- paste0("sample", unnamed)
+    names(sceList) <- make.unique(names(sceList))
   }
   ##  rowData
   newFeList <- .mergeRowDataSCE(sceList, by.r)
@@ -306,6 +409,9 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   
   if (isTRUE(combined)) {
     sce <- do.call(SingleCellExperiment::cbind, New_SCE)
+    nCells <- vapply(New_SCE, ncol, integer(1))
+    colnames(sce) <- .getCombinedCellNames(colnames(sce),
+                                           rep(names(New_SCE), nCells))
     meta <- .mergeMetaSCE(New_SCE)
     S4Vectors::metadata(sce) <- meta
     return(sce)

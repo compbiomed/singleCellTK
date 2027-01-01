@@ -423,6 +423,13 @@ findOverlapping <- function(arr1, arr2) {
   paste(">", asText(minCounts), "counts in >", asText(minCells), "cells")
 }
 
+# Text shown for a filter on categories of `x` in the list of filters.
+# The browser sends "" for the NA box of the dialog.
+.categoryFilterLabel <- function(x, criteria) {
+  if (anyNA(x)) criteria[criteria == ""] <- "NA"
+  paste(criteria, collapse = ", ")
+}
+
 # Turns the choices in the "Add a Filter" dialog for cells into a filter.
 # Shiny keeps the last value of an input after it is removed from the page, so
 # the column itself decides which choices count. Returns a list with either
@@ -481,9 +488,13 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
     if (length(criteria) == 0) {
       stop("Select at least one value of '", name, "' to keep.")
     }
-    criteria[is.na(criteria)] <- "NA"
+    # The browser sends "" for the NA box of the dialog
+    keepNA <- any(is.na(criteria) | criteria == "")
+    criteria <- criteria[!is.na(criteria)]
     # Same as the app's earlier expression: x == "a" | x == "b"
-    keep <- Reduce(`|`, lapply(criteria, function(value) x == value))
+    keep <- Reduce(`|`, lapply(criteria, function(value) x == value),
+                   rep(FALSE, length(x)))
+    if (keepNA) keep <- keep | is.na(x)
   } else {
     keep <- rep(TRUE, length(x))
     if (!is.null(entry$criteriaGT)) {
@@ -493,8 +504,8 @@ addToColFilterParams <- function(name, categorial, criteria, criteriaGT, criteri
       keep <- keep & x < .colFilterThreshold(entry$criteriaLT)
     }
   }
-  # Cells with NA in the column have always been kept
-  keep | is.na(keep)
+  # As in subsetSCECols(), a cell with NA doesn't pass
+  keep & !is.na(keep)
 }
 
 # The app shows thresholds with five decimals and has always filtered on
@@ -541,6 +552,10 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       for (entry in colFilter$params) {
         keep <- keep & .colFilterKeep(inSCE, entry)
       }
+      if (!any(keep)) {
+        stop("This filter will clear all cells. Filter has not been applied, ",
+             "and the data is unchanged.")
+      }
       inSCE <- subsetSCECols(inSCE, bool = keep)
     }
   }
@@ -554,7 +569,9 @@ filterSCE <- function(inSCE, colFilter, rowFilter) {
       rowName <- paste0(entry$row, "_filter")
       keep <- keep & SummarizedExperiment::rowData(inSCE)[[rowName]]
     }
-    if (!any(keep | is.na(keep))) {
+    # As in subsetSCERows(), a feature with NA doesn't pass
+    keep <- keep & !is.na(keep)
+    if (!any(keep)) {
       stop("This filter will clear all rows. Filter has not been applied.")
     }
     inSCE <- subsetSCERows(inSCE, bool = keep, returnAsAltExp = FALSE)

@@ -350,7 +350,7 @@ The outputs of `runDecontX()` are `decontX_contamination` and `decontX_clusters`
 
 ```{r run_decontx, eval = FALSE, message=FALSE}
 pbmc.combined <- runDecontX(
-  inSCE = pbmc.combined, useAssay = "counts"
+  inSCE = pbmc.combined, useAssay = "counts",
   sample = colData(pbmc.combined)$sample
 )
 ```
@@ -370,7 +370,7 @@ he main outputs of `runSoupX` are `soupX_contamination`, `soupX_clusters`, and t
 
 ```{r run_soupx, eval = FALSE, message=FALSE}
 pbmc.combined <- runSoupX(
-  inSCE = pbmc.combined, useAssay = "counts"
+  inSCE = pbmc.combined, useAssay = "counts",
   sample = colData(pbmc.combined)$sample
 )
 ```

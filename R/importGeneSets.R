@@ -397,8 +397,9 @@ importGeneSetsFromMSigDB <- function(inSCE, categoryIDs = "H",
   }
 
   rownames(msigdb_table) <- msigdb_table$ID
-  gs.list <- list()
   for(i in seq_along(categoryIDs)) {
+    # start empty, so that no gene sets are left from the previous category
+    gs.list <- list()
 
     category <- msigdb_table[categoryIDs[i],"Category"]
     subcat <- msigdb_table[categoryIDs[i],"Subcategory"]

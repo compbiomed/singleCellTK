@@ -77,7 +77,8 @@
 #' (if \code{useApproxNeighbors} is  \code{FALSE}). 
 #' @return A \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with
 #' \code{scrub_doublets} output appended to the \link[SummarizedExperiment]{colData} slot. The columns
-#' include \code{scrublet_score} and \code{scrublet_call}.
+#' include \code{scrublet_score} and \code{scrublet_call}. If Scrublet fails on
+#' any sample, \code{inSCE} is returned unchanged, with a warning.
 #' @seealso \code{\link{plotScrubletResults}}, \code{\link{runCellQC}}
 #' @examples
 #' data(scExample, package = "singleCellTK")
@@ -114,16 +115,7 @@ runScrublet <- function(inSCE,
                         verbose = TRUE,
                         seed = 12345) {
   
-  if (!reticulate::py_module_available(module = "scrublet")) {
-    warning("Cannot find python module 'scrublet', please install Conda and",
-            " run sctkPythonInstallConda() or run sctkPythonInstallVirtualEnv().",
-            "If one of these have been previously run to install the modules,",
-            "make sure to run selectSCTKConda() or selectSCTKVirtualEnvironment(),",
-            " respectively, if R has been restarted since the module installation.",
-            " Alternatively, Scrublet can be installed on the local machine",
-            "with pip (e.g. pip install scrublet) and then the 'use_python()'",
-            " function from the 'reticulate' package can be used to select the",
-            " correct Python environment.")
+  if (!.checkPythonModule("scrublet")) {
     return(inSCE)
   }
   
@@ -155,9 +147,6 @@ runScrublet <- function(inSCE,
   ## Loop through each sample and run scrublet
 
   # try/catch block for when Scrublet fails (which can be often)
-
-  # boolean flag variable for if the try/catch works
-  successful = FALSE
 
   result <- tryCatch(
     {
@@ -256,22 +245,14 @@ runScrublet <- function(inSCE,
         metadata(tempSCE) <- metadata(inSCE)
         reducedDims(tempSCE) <- reducedDims(inSCE)
         
-        successful = TRUE
         return(tempSCE)   
     },
-    error=function(cond) {
-        p <- paste0(date(), " ... Scrublet did not complete successfully; Returning SCE without changes. Scrublet error:")
-        message(p)
-        message(cond)
-        return(inSCE)
-    },
-    finally={
-        if (isTRUE(successful)) {
-          return(tempSCE)
-        }
-        else {
-          return(inSCE)
-        }
+    # inSCE may already hold the metadata of samples that succeeded, so return
+    # the untouched copy
+    error = function(cond) {
+      warning("Scrublet failed, so 'inSCE' is returned unchanged: ",
+              conditionMessage(cond), call. = FALSE)
+      tempSCE
     }
     # if (inherits(error, "try-error")) {
   #   warning("Scrublet did not complete successfully. Returning SCE without",

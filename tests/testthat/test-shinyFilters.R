@@ -227,9 +227,10 @@ test_that("filterSCE does not run code in a cell filter value", {
   params <- .filterParams()
   payload <- "x' | {options(sctkInjected = TRUE); TRUE} | 'y"
   .addColFilter(params, name = "group", criteria = payload)
-  res <- try(shinyEnv$filterSCE(cellsSCE, params, NULL), silent = TRUE)
+  # No cell has this value
+  expect_error(shinyEnv$filterSCE(cellsSCE, params, NULL),
+               "will clear all cells")
   expect_null(getOption("sctkInjected"))
-  expect_equal(ncol(res), 0)
 })
 
 test_that("filterSCE does not run code in a cell filter column name", {
@@ -259,18 +260,96 @@ test_that("filterSCE applies categorical and numeric cell filters", {
   expect_equal(colnames(res), colnames(cellsSCE)[1:3])
 })
 
-test_that("filterSCE keeps cells with NA in a filtered column", {
+test_that("filterSCE drops cells with NA in a filtered column", {
   naSCE <- cellsSCE
   naSCE$group[2] <- NA
   naSCE$score[1] <- NA
+  keptCells <- function(...) {
+    params <- .filterParams()
+    for (filter in list(...)) {
+      do.call(.addColFilter, c(list(params), filter))
+    }
+    match(colnames(shinyEnv$filterSCE(naSCE, params, NULL)), colnames(naSCE))
+  }
+  groupX <- list(name = "group", criteria = "x")
+  groupXY <- list(name = "group", criteria = c("x", "y"))
+  expect_equal(keptCells(groupX), c(1, 4, 7, 10))
+  expect_equal(keptCells(groupXY), c(1, 4, 5, 7, 8, 10, 11))
+  expect_equal(keptCells(list(name = "score", gt = 0.35)), 4:12)
+  expect_equal(keptCells(list(name = "score", lt = 0.35)), 2:3)
+  expect_equal(keptCells(list(name = "score", gt = 0.15, lt = 0.35)), 2:3)
+  # several filters, in both orders
+  low <- list(name = "score", lt = 0.75)
+  expect_equal(keptCells(groupXY, low), c(4, 5, 7))
+  expect_equal(keptCells(low, groupXY), c(4, 5, 7))
+  naSCE$score <- NA_real_
+  expect_error(keptCells(low), "will clear all cells")
+})
+
+test_that("filterSCE keeps cells with NA if NA is one of the categories", {
+  # The browser sends "" for the NA box of the dialog
+  keptCells <- function(sce, criteria, gt = NULL) {
+    params <- .filterParams()
+    .addColFilter(params, name = "group", criteria = criteria)
+    if (!is.null(gt)) .addColFilter(params, name = "score", gt = gt)
+    match(colnames(shinyEnv$filterSCE(sce, params, NULL)), colnames(sce))
+  }
+  naSCE <- cellsSCE
+  naSCE$group[c(2, 6)] <- NA
+  asNumbers <- naSCE
+  asNumbers$group <- match(naSCE$group, c("x", "y", "z"))
+  asFactor <- naSCE
+  asFactor$group <- factor(naSCE$group)
+  expect_equal(keptCells(naSCE, ""), c(2, 6))
+  expect_equal(keptCells(naSCE, NA), c(2, 6))
+  expect_equal(keptCells(naSCE, c("x", "")), c(1, 2, 4, 6, 7, 10))
+  expect_equal(keptCells(asFactor, c("x", "")), c(1, 2, 4, 6, 7, 10))
+  expect_equal(keptCells(asNumbers, c("1", "")), c(1, 2, 4, 6, 7, 10))
+  # The other filters still apply
+  expect_equal(keptCells(naSCE, "", gt = 0.35), 6)
+  naSCE$score[6] <- NA
+  expect_error(keptCells(naSCE, "", gt = 0.35), "will clear all cells")
+})
+
+test_that("filterSCE stops if the cell filters leave no cells", {
   params <- .filterParams()
-  .addColFilter(params, name = "group", criteria = "x")
-  res <- shinyEnv$filterSCE(naSCE, params, NULL)
-  expect_equal(colnames(res), colnames(naSCE)[c(1, 2, 4, 7, 10)])
+  .addColFilter(params, name = "score", lt = 0.15)
+  res <- shinyEnv$filterSCE(cellsSCE, params, NULL)
+  expect_equal(colnames(res), colnames(cellsSCE)[1])
+  # Each filter keeps cells, but both together don't
+  .addColFilter(params, name = "group", criteria = "y")
+  expect_error(shinyEnv$filterSCE(cellsSCE, params, NULL),
+               "will clear all cells.*data is unchanged")
+  # and before the feature filters are used
+  rowParams <- .filterParams()
+  shinyEnv$addToRowFilterParams("counts", 0, 1, "r0", rowParams)
+  expect_error(shiny::isolate(shinyEnv$filterSCE(cellsSCE, params, rowParams)),
+               "will clear all cells")
+  # In the console, subsetSCECols() can still return no cells
+  expect_equal(ncol(subsetSCECols(cellsSCE, bool = rep(FALSE, 12))), 0)
+})
+
+test_that("the app shows filterSCE's error and keeps its data", {
+  skip_if_not_installed("shinyjs")
+  local_mocked_bindings(html = function(...) NULL, .package = "shinyjs")
+  # Without a browser, the pop-up and the spinner are replaced
+  env <- .sourceShinyFilters()
+  env$.loadOpen <- env$.loadClose <- function(...) NULL
+  shown <- NULL
+  env$shinyalert <- function(title, text, ...) shown <<- c(title, text)
   params <- .filterParams()
-  .addColFilter(params, name = "score", gt = 0.35)
-  res <- shinyEnv$filterSCE(naSCE, params, NULL)
-  expect_equal(colnames(res), colnames(naSCE)[c(1, 4:12)])
+  .addColFilter(params, name = "score", gt = 5)
+  # As in observeEvent(input$filterSCE)
+  vals <- list(original = cellsSCE, counts = cellsSCE[, 1:3])
+  reached <- FALSE
+  suppressMessages(env$withConsoleMsgRedirect({
+    vals$counts <- env$filterSCE(vals$original, params, NULL)
+    reached <- TRUE
+  }))
+  expect_equal(shown[1], "Error")
+  expect_match(shown[2], "will clear all cells")
+  expect_equal(vals$counts, cellsSCE[, 1:3])
+  expect_false(reached)
 })
 
 test_that("filterSCE rounds thresholds to five decimals", {
@@ -335,6 +414,30 @@ test_that("filterSCE applies feature filters on different assays", {
   expect_equal(rownames(res), rownames(twoSCE)[keep])
 })
 
+test_that("filterSCE drops features with NA in a filtered assay", {
+  naSCE <- cellsSCE
+  counts <- as.matrix(assay(naSCE, "counts"))
+  passes <- which(rowSums(counts > 0) > 1)
+  # A feature that passes, and still would without its missing value
+  missing <- passes[which.max(rowSums(counts[passes, ] > 0))]
+  counts[missing, 1] <- NA
+  assay(naSCE, "scaled") <- counts
+  expected <- rownames(naSCE)[setdiff(passes, missing)]
+  params <- .filterParams()
+  shinyEnv$addToRowFilterParams("scaled", 0, 1, "r0", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(naSCE, NULL, params))
+  expect_equal(rownames(res), expected)
+  expect_true(all(rowData(res)$scaled_filter))
+  # with a filter on another assay too
+  shinyEnv$addToRowFilterParams("counts", 0, 1, "r1", params)
+  res <- shiny::isolate(shinyEnv$filterSCE(naSCE, NULL, params))
+  expect_equal(rownames(res), expected)
+  # and if nothing is left
+  assay(naSCE, "scaled")[, 1] <- NA
+  expect_error(shiny::isolate(shinyEnv$filterSCE(naSCE, NULL, params)),
+               "will clear all rows")
+})
+
 test_that("filterSCE ignores the result of an earlier feature filter", {
   earlierSCE <- cellsSCE
   rowData(earlierSCE)$counts_filter <- FALSE
@@ -350,6 +453,16 @@ test_that("a feature filter label shows its thresholds as entered", {
                "> 0.5 counts in > 10 cells")
   expect_equal(shinyEnv$.rowFilterLabel(100000, 0),
                "> 100000 counts in > 0 cells")
+})
+
+test_that("the list of cell filters shows NA for the NA box", {
+  # see "filterSCE keeps cells with NA if NA is one of the categories"
+  label <- shinyEnv$.categoryFilterLabel
+  expect_equal(label(c("x", "y", NA), c("x", "")), "x, NA")
+  expect_equal(label(c("x", "y", NA), ""), "NA")
+  expect_equal(label(c("x", "y", ""), c("x", "y")), "x, y")
+  # Here the box is a real, empty value
+  expect_equal(label(c("x", ""), c("x", "")), "x, ")
 })
 
 # Choices as the cell filter dialog sends them. An input keeps its last value

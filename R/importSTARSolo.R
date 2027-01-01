@@ -49,13 +49,10 @@
 
     res <- vector("list", length = length(samples))
 
-    temp <- STARsoloOuts
     # in case the old style arguments get passed in
-    if (length(STARsoloOuts) == 2 && identical(STARsoloOuts, c("Gene", "GeneFull"))) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    } else if (length(STARsoloOuts) == 1 && (STARsoloOuts == "Gene" || STARsoloOuts == "GeneFull")) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    }
+    isMainFolder <- STARsoloOuts %in% c("Gene", "GeneFull")
+    STARsoloOuts[isMainFolder] <- paste0(STARsoloOuts[isMainFolder],
+        "/filtered")
     STARsoloOuts <- .getVectorized(STARsoloOuts, length(samples))
     matrixFileNames <- .getVectorized(matrixFileNames, length(samples))
     featuresFileNames <- .getVectorized(featuresFileNames, length(samples))
@@ -87,13 +84,13 @@
 
     # Load metrics summary and store in sce
     metrics_summary <- .importMetricsStarSolo(
-      samplePaths = STARsoloDirs, 
-      sampleNames = samples, 
-      metricsPath = temp, 
-      metricsFile = "Summary.csv")
+      samplePaths = STARsoloDirs,
+      sampleNames = samples,
+      STARsoloOuts = STARsoloOuts)
     # sce <- setSampleSummaryStatsTable(sce, "starsolo", metrics_summary)
-    if (ncol(metrics_summary) > 0) {
-      sce@metadata$sctk$sample_summary[["starsolo"]] <- metrics_summary
+    if (nrow(metrics_summary) > 0) {
+      S4Vectors::metadata(sce)$sctk$sample_summary[["starsolo"]] <-
+        metrics_summary
     }
 
     return(sce)
@@ -116,7 +113,8 @@
 #'  folder to filtered or raw cell barcode, feature, and matrix files
 #'  for each of \code{samples}. Default \code{"Gene"}.
 #'  It can be either Gene or GeneFull as the main folder from
-#'  which data needs to be imported. 
+#'  which data needs to be imported. Must have length 1, which is used for
+#'  every sample, or the same length as \code{samples}.
 #' @param matrixFileNames Filenames for the Market Exchange Format (MEX) sparse
 #'  matrix file (.mtx file). Must have length 1 or the same
 #'  length as \code{samples}.
@@ -174,7 +172,7 @@
 importSTARsolo <- function(
     STARsoloDirs,
     samples,
-    STARsoloOuts = c("Gene", "GeneFull"),
+    STARsoloOuts = "Gene",
     matrixFileNames = "matrix.mtx",
     featuresFileNames = "features.tsv",
     barcodesFileNames = "barcodes.tsv",
@@ -187,11 +185,6 @@ importSTARsolo <- function(
     STARsoloOutputs <- c("Gene", "GeneFull", "Gene/filtered", "Gene/raw", "GeneFull/raw", "GeneFull/filtered")
     class <- match.arg(class)
     STARsoloOuts <- match.arg(STARsoloOuts, STARsoloOutputs, several.ok = TRUE)
-    # in case the old style arguments get passed in
-    if (identical(STARsoloOuts, c("Gene", "GeneFull"))) {
-        STARsoloOuts <- paste0(STARsoloOuts, "/filtered")
-    }
-
     .importSTARsolo(
         STARsoloDirs = STARsoloDirs,
         samples = samples,
@@ -206,39 +199,46 @@ importSTARsolo <- function(
 }
 
 
-# Find metrics_summary.csv file in each sample and merge them into a single dataframe
-# Additionally, if file not available for a sample, fill that sample with NA
-.importMetricsStarSolo <- function(samplePaths, sampleNames, metricsPath, metricsFile){
+# Read the Summary.csv file of each sample and merge them into a matrix with one
+# column per sample. Samples without this file are filled with NA.
+# STARsolo writes it to the Gene or GeneFull folder, which holds the "filtered"
+# and "raw" matrix folders given in STARsoloOuts.
+.importMetricsStarSolo <- function(samplePaths, sampleNames, STARsoloOuts) {
   # Check if samplePaths and sampleNames are equal in length
-  if(!identical(length(samplePaths), length(sampleNames))){
+  if (!identical(length(samplePaths), length(sampleNames))) {
     stop("Vectors samplePaths and sampleNames must be equal in length.")
   }
-  
-  # Processing
-  metrics_summary <- list()
-  for(i in seq(samplePaths)){
-    metricsPath <- paste0(samplePaths[i], "/", metricsPath)
-    metrics_summary[[i]] <- list.files(pattern= paste0("*", metricsFile, "$"), path = metricsPath, full.names = TRUE)
-    if(length(metrics_summary[[i]]) > 0){
-      metrics_summary[[i]] <- lapply(metrics_summary[[i]], utils::read.csv, header = FALSE, check.names = FALSE, row.names = 1)[[1]]
+
+  metrics_summary <- vector("list", length(samplePaths))
+  for (i in seq_along(samplePaths)) {
+    # one row without columns, which becomes a row of NA when merged
+    metrics_summary[[i]] <- data.frame(matrix(nrow = 1, ncol = 0))
+    metricsPath <- file.path(samplePaths[i],
+                             sub("/(filtered|raw)$", "", STARsoloOuts[i]))
+    metricsFile <- list.files(metricsPath, pattern = "Summary\\.csv$",
+                              full.names = TRUE)
+    if (length(metricsFile) == 0) {
+      message("Metrics summary file (Summary.csv) not found for sample: ",
+              sampleNames[i])
+      next
     }
-    else{
-      message("Metrics summary file (", metricsFile, ") not found for sample: ", sampleNames[i])
-      ms_colnames_union <- Reduce(union, lapply(metrics_summary, colnames))
-      metrics_summary[[i]] <- data.frame(matrix(data = NA, nrow = 1, ncol = length(ms_colnames_union)))
-      colnames(metrics_summary[[i]]) <- ms_colnames_union
+    metrics <- tryCatch(
+      utils::read.csv(metricsFile[1], header = FALSE, check.names = FALSE,
+                      row.names = 1),
+      error = function(e) NULL)
+    if (is.null(metrics) || ncol(metrics) != 1) {
+      message("Metrics summary file for sample ", sampleNames[i],
+              " was skipped, because it doesn't have exactly one value per ",
+              "metric: ", metricsFile[1])
+      next
     }
+    metrics_summary[[i]] <- as.data.frame(t(metrics))
   }
 
-  # Merge StarSolo summary csv files from all/multiple samples into a single data.frame
-  for(i in seq_along(metrics_summary)){
-    metrics_summary[[i]] <- as.data.frame(t(metrics_summary[[i]]))
-  }
+  # Merge the metrics of all samples into a single matrix
   metrics_summary <- plyr::rbind.fill(metrics_summary)
   metrics_summary <- t(metrics_summary)
-  if (ncol(metrics_summary) > 0) {
-    colnames(metrics_summary) <- sampleNames
-  }
+  colnames(metrics_summary) <- sampleNames
 
   return(metrics_summary)
 }
