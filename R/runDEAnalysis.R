@@ -220,6 +220,10 @@
 #' MAST. If too few cells are left to estimate a fold change for another reason,
 #' \code{Log2_FC} stays missing, and filters on it leave the feature out.
 #'
+#' With numeric covariates, \code{Log2_FC} from MAST is the fold change for cells
+#' with the average value of each covariate among the compared cells. With
+#' categorical covariates, it is the fold change for the first level.
+#'
 #' MAST adjusts for the number of detected features per cell. If the two groups
 #' differ strongly in sequencing depth, this does not remove the whole
 #' difference, and some genes can be reported only because of it.
@@ -691,6 +695,12 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       covSafe <- paste0(".sctkVar", seq_along(covariates))
       names(covariateDat) <- covSafe
     }
+    # MAST computes fold changes for cells in which every covariate is zero.
+    # Centering makes that the average cell. It does not change the p-values.
+    isNumeric <- vapply(covariateDat, is.numeric, logical(1))
+    covariateDat[isNumeric] <- lapply(covariateDat[isNumeric], function(x) {
+      x - mean(x, na.rm = TRUE)
+    })
     # A level that no selected cell has cannot be estimated.
     cdat <- cbind(cdat, droplevels(covariateDat))
     if (length(covSafe) > 0) {

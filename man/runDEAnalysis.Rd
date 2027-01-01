@@ -264,6 +264,10 @@ such features, also when \code{verbose = FALSE}. The p-values are those of
 MAST. If too few cells are left to estimate a fold change for another reason,
 \code{Log2_FC} stays missing, and filters on it leave the feature out.
 
+With numeric covariates, \code{Log2_FC} from MAST is the fold change for cells
+with the average value of each covariate among the compared cells. With
+categorical covariates, it is the fold change for the first level.
+
 MAST adjusts for the number of detected features per cell. If the two groups
 differ strongly in sequencing depth, this does not remove the whole
 difference, and some genes can be reported only because of it.

@@ -623,3 +623,29 @@ test_that("DE methods refuse a reducedDim that they cannot model", {
   expect_error(.runScores(sim, "MAST", "signed"),
                regexp = "MAST needs non-negative values")
 })
+
+test_that("the scale of a numeric covariate doesn't change MAST's fold changes", {
+  sim <- .simOnOff()
+  age <- withr::with_seed(2, sample(20:80, ncol(sim), replace = TRUE))
+  run <- function(values) {
+    sim$age <- values
+    .runSimMAST(sim, covariates = c("age", "batch"))
+  }
+  res <- run(age - mean(age))
+  expect_false(all(is.na(res$Log2_FC)))
+  for (values in list(age, age + 1000, age - 1000)) {
+    shifted <- run(values)
+    shifted <- shifted[match(res$Gene, shifted$Gene), ]
+    expect_equal(shifted$Log2_FC, res$Log2_FC, tolerance = 1e-5)
+    expect_equal(shifted$Pvalue, res$Pvalue, tolerance = 1e-5)
+  }
+  # Only the cells of the two groups count, not the others
+  other <- sim
+  colnames(other) <- paste0("other", seq_len(ncol(other)))
+  other$cond <- "C"
+  other$age <- 5000
+  sim$age <- age
+  all <- .runSimMAST(cbind(sim, other), covariates = c("age", "batch"))
+  expect_equal(all$Log2_FC[match(res$Gene, all$Gene)], res$Log2_FC,
+               tolerance = 1e-5)
+})
