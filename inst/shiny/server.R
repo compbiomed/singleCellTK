@@ -4708,51 +4708,6 @@ shinyServer(function(input, output, session) {
     }
   })
   
-  testvar <- reactive({
-    event.data <- event_data("plotly_selected")
-    #curveNumber pointNumber x y
-    #pointnumbers <- event.data[["pointNumber"]]
-  })
-  
-  observeEvent(input$subsetCelda, {
-    if(!is.null(vals$counts)){
-      copy <- vals$counts
-      if(!("featureSubset" %in% altExpNames(copy))){
-        copy <- selectFeatures(copy)
-      }
-      selection <- event_data("plotly_selected")
-      copy2 <- subsetSCECols(copy, index = testvar()$pointNumber)
-      clustersog <- celdaClusters(copy)[testvar()$pointNumber]
-      #copy2 <- subsetSCECols(copy, index = testvar())
-      maxclust <- max(celdaClusters(copy))
-      #celdaClusters(copy) <- 0
-      #celdaClusters(copy) <- celdaClusters(copy2)
-      #celdaClusters(copy)[testvar()$pointNumber] <- maxclust + 1
-      #celdaClusters(copy)[colnames(copy) %in% colnames(copy2)] <- clustersog
-      #celdaClusters(copy)[testvar()] <- 2
-      saveRDS(copy, "celdasubsettest.RDS")
-    }
-    #subset <- testvar()
-  })
-  
-  observeEvent(input$subsetCelda2, {
-    if(!is.null(vals$counts)){
-      copy <- vals$counts
-      if(!("featureSubset" %in% altExpNames(copy))){
-        copy <- selectFeatures(copy)
-      }
-      selection <- event_data("plotly_selected")
-      #copy2 <- subsetSCECols(copy, index = testvar())
-      #maxclust <- max(celdaClusters(copy))
-      celdaClusters(copy) <- 1
-      celdaClusters(copy)[testvar()$pointNumber] <- 2
-      saveRDS(copy, "celdasubsettest2.RDS")
-    }
-    #subset <- testvar()
-  })
-  
-  output$testprint <- renderText({as.character(testvar())})
-  
   #-+-+-+-+-+-cellviewer prepare step1: choose data. (next steps included)###########################################################
   #cellviewer <- eventReactive(input$runCellViewer,{
   observeEvent(input$runCellViewer,{

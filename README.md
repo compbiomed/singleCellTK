@@ -53,4 +53,6 @@ If you use SCTK for analysis in the Rconsole or the interactive graphical user i
 
 ## Report Issues
 
+Please report security problems privately, as described in the [security policy](https://github.com/compbiomed/singleCellTK/security/policy), and not in a public issue.
+
 If you face any difficulty in installing or have identified a bug in the toolkit, please feel free to open up an [Issue](https://github.com/compbiomed/singleCellTK/issues) on GitHub. Questions about how to best analyze your scRNA-seq data can be asked in the [Discussions](https://github.com/compbiomed/singleCellTK/discussions) page on GitHub.
