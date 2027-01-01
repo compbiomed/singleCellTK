@@ -27,8 +27,9 @@ A \link[SingleCellExperiment]{SingleCellExperiment} object which combines all
 objects in sceList. The colData is merged. If only some objects have results
 of \code{\link{runSoupX}}, the others get their uncorrected counts in the
 SoupX assay, with a warning. An object without the assay of uncorrected
-counts gets zeros there, as in any other assay that it lacks, also with a
-warning.
+counts gets zeros there, also with a warning. The same happens with any other
+assay that only some objects have, such as \code{logcounts}: the cells of the
+others get zeros, and a warning names the assay and the objects.
 }
 \description{
 Combine a list of SingleCellExperiment objects as one SingleCellExperiment object

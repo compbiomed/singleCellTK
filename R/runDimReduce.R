@@ -27,7 +27,11 @@
 #' Default \code{TRUE}.
 #' @param nComponents Specify the number of dimensions to compute with the
 #'  selected method in case of PCA/ICA and the number of components to
-#'  use in the case of TSNE/UMAP methods.
+#'  use in the case of TSNE/UMAP methods. Default \code{20} for PCA/ICA. If it
+#'  is not given for a TSNE/UMAP method, the default of that method is used:
+#'  \code{initialDims} of \code{\link{runTSNE}} and \code{\link{runUMAP}}, or
+#'  \code{dims} of the Seurat and Scanpy functions. If that argument is given
+#'  too, \code{nComponents} is ignored with a warning.
 #' @param seed Random seed for reproducibility of results.
 #' Default \code{NULL} will use global seed in use by the R environment.
 #' @param ... The other arguments for running a specific algorithm. Please refer
@@ -63,6 +67,26 @@ runDimReduce <- function(inSCE,
 
   method <- match.arg(method)
   args <- list(...)
+  # For UMAP and tSNE, `nComponents` is another name for the method's argument
+  dimsArg <- switch(method, rTSNE = , scaterUMAP = "initialDims",
+                    seuratTSNE = , seuratUMAP = ,
+                    scanpyTSNE = , scanpyUMAP = "dims")
+  if (!is.null(dimsArg) && !missing(nComponents) && !is.null(nComponents)) {
+    if (!dimsArg %in% names(args)) {
+      rerun <- function(...) {
+        runDimReduce(inSCE, method = method, useAssay = useAssay,
+                     useReducedDim = useReducedDim, useAltExp = useAltExp,
+                     reducedDimName = reducedDimName,
+                     useFeatureSubset = useFeatureSubset, scale = scale,
+                     seed = seed, ...)
+      }
+      if (dimsArg == "initialDims") {
+        return(rerun(initialDims = nComponents, ...))
+      }
+      return(rerun(dims = nComponents, ...))
+    }
+    warning("'nComponents' is ignored, because '", dimsArg, "' is given.")
+  }
   if (method %in% c("scaterPCA", "seuratPCA", "seuratICA") &
       !is.null(useReducedDim)) {
     stop("`useReducedDim` is not allowed for linear dimension reduction.")
@@ -144,12 +168,14 @@ runDimReduce <- function(inSCE,
         if (!"useReduction" %in% names(args)) {
           stop("Must specify `useReduction` when using `useAssay` in seuratUMAP/TSNE")
         }
+        nFirst <- .nFirstComponents(tempSCE, args$dims, useFeatureSubset)
         if (args$useReduction == "pca") {
           p <- paste0(date(), " ... Computing Seurat PCA.")
           message(p)
           tempSCE <- runSeuratPCA(inSCE = tempSCE,
                                useAssay = useAssay,
                                reducedDimName = paste0(useAssay, "_seuratPCA"),
+                               nPCs = nFirst,
                                useFeatureSubset = useFeatureSubset, seed = seed)
         } else if (args$useReduction == "ica") {
           p <- paste0(date(), " ... Computing Seurat ICA.")
@@ -157,6 +183,7 @@ runDimReduce <- function(inSCE,
           tempSCE <- runSeuratICA(inSCE = tempSCE,
                                useAssay = useAssay,
                                reducedDimName = paste0(useAssay, "_seuratICA"),
+                               nics = nFirst,
                                useFeatureSubset = useFeatureSubset, seed = seed)
         }
         if (method == "seuratUMAP") {
@@ -211,4 +238,20 @@ runDimReduce <- function(inSCE,
       SingleCellExperiment::reducedDim(tempSCE, reducedDimName)
   }
   return(inSCE)
+}
+
+# The number of components to compute in the PCA or ICA before a Seurat UMAP or
+# tSNE of an assay: enough for `dims`, but at least the default of 20. Seurat's
+# ICA stops if there are more components than genes or cells.
+.nFirstComponents <- function(inSCE, dims, useFeatureSubset) {
+  default <- 20
+  if (is.null(dims) || max(.getDims(dims)) <= default) {
+    return(default)
+  }
+  features <- .parseUseFeatureSubset(inSCE, useFeatureSubset,
+                                     altExpObj = NULL,
+                                     returnType = "character")
+  if (is.null(features)) features <- getSeuratVariableFeatures(inSCE)
+  if (is.null(features)) features <- rownames(inSCE)
+  max(default, min(max(dims), length(features), ncol(inSCE) - 1))
 }

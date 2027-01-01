@@ -1,3 +1,24 @@
+Changes in Version 2.25.7 (2027-01-01)
+================================================================================
+* `runMAST()` now centers numeric covariates, such as age. Before, `Log2_FC` was
+  the fold change for cells in which the covariate is zero, so it could be far
+  off and even have the wrong sign. It is now the fold change for the average
+  cell. Rerun any `runMAST()`, `runDEAnalysis()` or `runFindMarker()` analysis
+  that used MAST with a numeric covariate. P-values do not change, but
+  filters on `Log2_FC`, such as `onlyPos`, can now give other genes (#834).
+* `combineSCE()` now gives a warning when only some objects have an assay, such
+  as `logcounts`. The cells of the other objects get zeros in it, as before, and
+  these are not real values. The warning names the assay and the objects (#835).
+* `runUMAP()` with several samples now uses `nNeighbors` for every sample. A
+  sample with fewer cells than that also lowered the number for all samples
+  after it. UMAPs change for those samples. The help page now says that
+  `initialDims`, 10 by default, also limits the dimensions of `useReducedDim`
+  (#839).
+* `runDimReduce()` now uses `nComponents` for UMAP and tSNE, as its help page
+  says. It was ignored, without a message. Results change only if you set it.
+  Without it, every method keeps its own default. Seurat UMAP and tSNE of an
+  assay can now also use more than 20 components (#848).
+
 Changes in Version 2.25.6 (2026-12-31)
 ================================================================================
 * This version fixes wrong results in several functions. If you used one of

@@ -40,7 +40,11 @@ selected variable features. Default \code{NULL}.}
 
 \item{nComponents}{Specify the number of dimensions to compute with the
 selected method in case of PCA/ICA and the number of components to
-use in the case of TSNE/UMAP methods.}
+use in the case of TSNE/UMAP methods. Default \code{20} for PCA/ICA. If it
+is not given for a TSNE/UMAP method, the default of that method is used:
+\code{initialDims} of \code{\link{runTSNE}} and \code{\link{runUMAP}}, or
+\code{dims} of the Seurat and Scanpy functions. If that argument is given
+too, \code{nComponents} is ignored with a warning.}
 
 \item{useFeatureSubset}{Subset of feature to use for dimension reduction. A
 character string indicating a \code{rowData} variable that stores the logical

@@ -193,3 +193,105 @@ test_that("Seurat embeddings accept 'dims' as a vector", {
                  .embed(method, pcs[, 1:5], dims = 5), info = method)
   }
 })
+
+test_that("a small sample doesn't change the UMAP of the next sample", {
+  sce$size <- rep(c("small", "big"), c(15, ncol(sce) - 15))
+  reducedDim(sce, "PCs") <- pcs
+  umap <- function(x, ...) {
+    reducedDim(runUMAP(x, useReducedDim = "PCs", verbose = FALSE, ...), "UMAP")
+  }
+  isBig <- sce$size == "big"
+  expect_equal(unname(umap(sce, sample = "size")[isBig, ]),
+               unname(umap(sce[, isBig])))
+})
+
+test_that("runDimReduce uses nComponents for UMAP and tSNE", {
+  reducedDim(sce, "PCs") <- pcs
+  reduce <- function(...) {
+    reducedDim(suppressWarnings(suppressMessages(
+      runDimReduce(sce, useReducedDim = "PCs", reducedDimName = "embedding",
+                   seed = 1, ...)
+    )), "embedding")
+  }
+  dimsArgs <- c(scaterUMAP = "initialDims", rTSNE = "initialDims",
+                seuratUMAP = "dims", seuratTSNE = "dims")
+  defaults <- c(scaterUMAP = 10, rTSNE = 25, seuratUMAP = 10, seuratTSNE = 10)
+  for (method in names(dimsArgs)) {
+    withDims <- function(n) {
+      do.call(reduce, c(list(method = method),
+                        stats::setNames(list(n), dimsArgs[[method]])))
+    }
+    expect_equal(reduce(method = method, nComponents = 4), withDims(4),
+                 info = method)
+    # Without it, each method keeps its own default
+    expect_equal(reduce(method = method), withDims(defaults[[method]]),
+                 info = method)
+    # The method's own argument is used if both are given
+    both <- stats::setNames(list(5), dimsArgs[[method]])
+    expect_equal(do.call(reduce, c(list(method = method, nComponents = 4),
+                                   both)), withDims(5), info = method)
+    messages <- testthat::capture_warnings(suppressMessages(do.call(
+      runDimReduce, c(list(sce, method = method, useReducedDim = "PCs",
+                           reducedDimName = "embedding", nComponents = 4), both)
+    )))
+    expect_match(messages, paste0("'nComponents' is ignored.*",
+                                  dimsArgs[[method]]), all = FALSE)
+  }
+})
+
+test_that("runDimReduce passes nComponents to Scanpy's UMAP and tSNE", {
+  used <- NULL
+  fake <- function(inSCE, useAssay, useReducedDim, reducedDimName, dims = 40) {
+    used <<- dims
+    inSCE
+  }
+  testthat::local_mocked_bindings(runScanpyUMAP = fake, runScanpyTSNE = fake,
+                                  .package = "singleCellTK")
+  for (method in c("scanpyUMAP", "scanpyTSNE")) {
+    runDimReduce(sce, method = method, nComponents = 4)
+    expect_equal(used, 4, info = method)
+    runDimReduce(sce, method = method)
+    expect_equal(used, 40, info = method)
+  }
+})
+
+# Seurat's UMAP of an assay, with the PCA or ICA that is computed first
+.embedAssay <- function(..., useReduction = "pca") {
+  suppressWarnings(
+    runDimReduce(sce, method = "seuratUMAP", useAssay = "logcounts",
+                 useReduction = useReduction, reducedDimName = "embedding",
+                 seed = 1, ...)
+  )
+}
+
+test_that("Seurat embeddings of an assay can use more than 20 components", {
+  # The PCA has 20 components by default
+  messages <- testthat::capture_messages(res <- .embedAssay(dims = 25))
+  expect_no_match(messages, "only 20 components")
+  embedding <- reducedDim(res, "embedding")
+  suppressMessages({
+    expect_equal(reducedDim(.embedAssay(nComponents = 25), "embedding"),
+                 embedding)
+    expect_false(isTRUE(all.equal(
+      reducedDim(.embedAssay(dims = 20), "embedding"), embedding
+    )))
+  })
+})
+
+test_that("Seurat embeddings don't ask for more components than genes", {
+  genes <- rownames(sce)[1:25]
+  for (useReduction in c("pca", "ica")) {
+    res <- suppressMessages(.embedAssay(
+      dims = 40, useReduction = useReduction, useFeatureSubset = genes
+    ))
+    expect_true(all(is.finite(reducedDim(res, "embedding"))),
+                info = useReduction)
+  }
+})
+
+test_that("Seurat embeddings of an assay check 'dims' first", {
+  for (dims in list(c(1, NA), "5", "bad", Inf, 0)) {
+    expect_error(suppressMessages(.embedAssay(dims = dims)),
+                 "'dims' must be one number of components")
+  }
+})
