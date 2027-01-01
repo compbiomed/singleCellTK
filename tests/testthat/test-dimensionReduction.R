@@ -119,3 +119,15 @@ test_that(desc = "Testing Rtsne TSNE", {
     expect_is(p3, "ggplot")
     expect_is(p4, "ggplot")
 })
+
+test_that("a small sample doesn't change the UMAP of the next sample", {
+  sce$size <- rep(c("small", "big"), c(15, ncol(sce) - 15))
+  pca <- stats::prcomp(t(as.matrix(assay(sce, "logcounts"))), rank. = 15)
+  reducedDim(sce, "PCs") <- pca$x
+  umap <- function(x, ...) {
+    reducedDim(runUMAP(x, useReducedDim = "PCs", verbose = FALSE, ...), "UMAP")
+  }
+  isBig <- sce$size == "big"
+  expect_equal(unname(umap(sce, sample = "size")[isBig, ]),
+               unname(umap(sce[, isBig])))
+})
