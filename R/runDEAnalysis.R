@@ -204,6 +204,10 @@
 #' such features, also when \code{verbose = FALSE}. The p-values are those of
 #' MAST. If too few cells are left to estimate a fold change for another reason,
 #' \code{Log2_FC} stays missing, and filters on it leave the feature out.
+#'
+#' With numeric covariates, \code{Log2_FC} from MAST is the fold change for cells
+#' with the average value of each covariate among the compared cells. With
+#' categorical covariates, it is the fold change for the first level.
 #' @seealso See \code{\link{plotDEGHeatmap}}, \code{\link{plotDEGRegression}},
 #' \code{\link{plotDEGViolin}} and \code{\link{plotDEGVolcano}} for
 #' visualization method after running DE analysis.
@@ -646,6 +650,12 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       covSafe <- paste0(".sctkVar", seq_along(covariates))
       names(covariateDat) <- covSafe
     }
+    # MAST computes fold changes for cells in which every covariate is zero.
+    # Centering makes that the average cell. It does not change the p-values.
+    isNumeric <- vapply(covariateDat, is.numeric, logical(1))
+    covariateDat[isNumeric] <- lapply(covariateDat[isNumeric], function(x) {
+      x - mean(x, na.rm = TRUE)
+    })
     # A level that no selected cell has cannot be estimated.
     cdat <- cbind(cdat, droplevels(covariateDat))
     if (length(covSafe) > 0) {
