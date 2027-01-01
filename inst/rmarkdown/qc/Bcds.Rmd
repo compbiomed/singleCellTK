@@ -15,15 +15,26 @@ require(singleCellTK)
 require(ggplot2)
 ```
 
+```{r, "Bcds-import", warning=FALSE, include=FALSE}
+sce.qc <- params$object
+```
+
 ```{r, "Bcds", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-  plotBcds<- plotBcdsResults(sce.qc, reducedDimName = "UMAP")
+plotBcds <- plotBcdsResults(
+  sce.qc,
+  reducedDimName = "UMAP",
+  combinePlot = "none"
+)
     i="Bcds"
     cat(paste0('# ', i, ' {.tabset} \n\n'))
     cat(paste0('## Scatter Score \n\n'))
     plotBcds$scatter_doubletScore
     
-    cat(paste0('## Scatter Call \n\n'))
-    plotBcds$scatter_doubletCall
+    # runBcds() only makes doublet calls with estNdbl = TRUE
+    if (!is.null(plotBcds$scatter_doubletCall)) {
+      cat("## Scatter Call \n\n")
+      print(plotBcds$scatter_doubletCall)
+    }
    
     cat(paste0('## Density Score \n\n'))
     plotBcds$density_doubletScore
@@ -32,7 +43,10 @@ require(ggplot2)
     plotBcds$violin_doubletScore
     
     cat(paste0('## Session info \n\n'))
-    sce.qc@metadata$runBcds
+```
+
+```{r, "Bcds-parameters"}
+S4Vectors::metadata(sce.qc)$sctk$runBcds
 ```
 
 ```{r, "Bcds-description", include=FALSE, warning=FALSE, message=FALSE}

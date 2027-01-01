@@ -79,7 +79,9 @@ algorithms "decontX" and "soupX". Default to NULL.}
 \value{
 SingleCellExperiment object containing the outputs of the
  specified algorithms in the \link[SummarizedExperiment]{colData}
-of \code{inSCE}.
+of \code{inSCE}. If SoupX cannot run, for example because the genes of
+\code{background} are not those of \code{inSCE}, there is a warning, and the
+results of the other algorithms are returned.
 }
 \description{
 A wrapper function to run several QC algorithms on a

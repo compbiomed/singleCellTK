@@ -19,13 +19,16 @@ sce<- params$object
 ```
 
 ```{r, "EmptyDrops", results="asis", fig.align="center", warning=FALSE, message=FALSE}
-    plotsEmptyDrops<- plotEmptyDropsResults(sce)
+plotsEmptyDrops <- plotEmptyDropsResults(sce, combinePlot = "none")
     i="EmptyDrops"
     cat(paste0('# ', i, ' {.tabset .tabset-fade} \n\n'))
     cat(paste0('## EmptyDrops, Total UMI counts vs Log-Probability \n\n'))
-    plotsEmptyDrops$scatterEmptyDrops[[1]]
+    plotsEmptyDrops$scatterEmptyDrops
     cat(paste0('## Session info \n\n'))
-    sce@metadata$runEmptyDrops
+```
+
+```{r, "EmptyDrops-parameters"}
+S4Vectors::metadata(sce)$sctk$runEmptyDrops
 ```
 
 ```{r, "EmptyDrops-description", include=FALSE, warning=FALSE, message=FALSE}

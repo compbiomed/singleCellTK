@@ -34,8 +34,8 @@ shinyServer(function(input, output, session) {
   
   #reactive values object
   vals <- reactiveValues(
-    counts = getShinyOption("inputSCEset"),
-    original = getShinyOption("inputSCEset"),
+    counts = .tagAssays(getShinyOption("inputSCEset")),
+    original = .tagAssays(getShinyOption("inputSCEset")),
     batchRes = NULL,
     gsvaRes = NULL,
     gsvaLimma = NULL,
@@ -2088,19 +2088,14 @@ shinyServer(function(input, output, session) {
       # show the tabs for the result plots  output[[qc_plot_ids[[a]]]]
       
       showQCResTabs(vals, algoList, qc_algo_status, qc_plot_ids)
-      arrangeQCPlots(vals$original, input, output, algoList,
-                     colData(vals$original)[[input$qcSampleSelect]], qc_plot_ids,
-                     qc_algo_status, input$QCUMAPName)
+      failed <- arrangeQCPlots(
+        vals$original, input, output, algoList,
+        colData(vals$original)[[input$qcSampleSelect]], qc_plot_ids,
+        qc_algo_status, input$QCUMAPName
+      )
       
       uniqueSampleNames = unique(colData(vals$original)[[input$qcSampleSelect]])
-      for (algo in algoList) {
-        qc_algo_status[[algo]] <- list(self="done")
-        if (length(uniqueSampleNames) > 1) {
-          for (s in uniqueSampleNames) {
-            qc_algo_status[[algo]][[s]] = TRUE
-          }
-        }
-      }
+      .recordQCTabs(qc_algo_status, algoList, uniqueSampleNames, failed)
     }
   }
   
@@ -2202,7 +2197,8 @@ shinyServer(function(input, output, session) {
           }
         }
         # run selected cell QC algorithms
-        vals$original <- runCellQC(inSCE = vals$original,
+        vals$original <- runCellQC(inSCE = .dropSoupXRun(vals$original,
+                                                         algoList),
                                    algorithms = algoList,
                                    sample = qcSample,
                                    collectionName = qcCollName,
@@ -3885,7 +3881,8 @@ shinyServer(function(input, output, session) {
   ###  Run STEP 2: Identify expressive genes
   ###################################################
   observeEvent(input$pathIndexx, {
-    req(vals$counts)
+    # The box is empty until there are TSCAN results
+    req(vals$counts, input$pathIndexx)
     results <- getTSCANResults(vals$counts, analysisName = "Pseudotime")
     choices <- results$pathClusters[[input$pathIndexx]]
     updatePickerInput(session, "discardCluster", choices = choices,
@@ -4058,7 +4055,8 @@ shinyServer(function(input, output, session) {
   
   # Plot Top DEG expression on cluster
   observeEvent(input$plotTSCANClusterDEG_useCluster, {
-    req(vals$counts)
+    # The box is empty until there are results
+    req(vals$counts, input$plotTSCANClusterDEG_useCluster)
     results <- getTSCANResults(vals$counts,
                                analysisName = "ClusterDEAnalysis",
                                pathName = input$plotTSCANClusterDEG_useCluster)
@@ -7386,7 +7384,9 @@ shinyServer(function(input, output, session) {
   ))
   
   observeEvent(input$pathwayRedDimNames, {
-    if (!is.null(vals$counts)) {
+    # The box is empty until there are pathway scores
+    if (!is.null(vals$counts) &&
+          input$pathwayRedDimNames %in% reducedDimNames(vals$counts)) {
       updateSelectizeInput(session, "pathwayPlotGS",
                            choices = colnames(reducedDim(vals$counts, input$pathwayRedDimNames)))
     }

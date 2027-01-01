@@ -5,6 +5,7 @@ params:
   object: object
   subTitle: subTitle
   studyDesign: studyDesign
+  sample: sample
 output:
   html_document:
     number_sections: yes
@@ -53,7 +54,18 @@ preprocessMeta <- function(meta, ignore=c("geneSetCollection", "sample")){
 sce<-params$object
 subTitle <- params$subTitle
 studyDesign <- params$studyDesign
-samples <- unique(colData(sce)$sample)
+sampleColumn <- params$sample
+if (!sampleColumn %in% names(colData(sce))) {
+  ### without a sample column, all droplets are one sample
+  colData(sce)[[sampleColumn]] <- "sample"
+}
+sceSample <- as.character(colData(sce)[[sampleColumn]])
+samples <- unique(sceSample)
+
+### the summary table needs "sum" and "detected", which this adds if missing
+if (!all(c("sum", "detected") %in% names(colData(sce)))) {
+  sce <- sampleSummaryStats(sce)
+}
 ```
 
 ---
@@ -98,11 +110,11 @@ if (skipRunEmpty) {
   plotsEmptyDrops <- NULL
 } else {
     plotsEmptyDrops <- tryCatch(
-    { plotEmptyDropsResults(sce,sample = colData(sce)$sample,
+    { plotEmptyDropsResults(sce, sample = sceSample,
                                              combinePlot = "none") },
       error = function(e) {
         cat("runEmptyDrops did not run successfully. The section of EmptyDrops is skipped")
-        skipRunEmpty <- TRUE
+        skipRunEmpty <<- TRUE
         return(NA)
       }
   )
@@ -137,10 +149,9 @@ for (i in seq_along(samples)) {
   cat("\n\n")
   
   cat("#### Parameters \n\n")
-  runEmptyMeta <- sce@metadata$runEmptyDrops
-  if(length(samples) == 1) {runEmptyMeta <- list(runEmptyMeta)}
-  
-  x <- preprocessMeta(runEmptyMeta[[i]])
+  x <- preprocessMeta(
+    singleCellTK:::.getReportParams(sce, "runEmptyDrops", samples[i], samples)
+  )
   cat(t(as.data.frame(x)) %>%
     knitr::kable(format = "html") %>% kableExtra::kable_styling() %>%
     kableExtra::scroll_box(width = "80%"))
@@ -161,24 +172,30 @@ i="BarcodeRanks"
 # cat("\n")
 
 
-barcodeData <- c("dropletUtils_barcodeRank_rank", "dropletUtils_barcodeRank_total", "dropletUtils_barcodeRank_knee", "dropletUtils_barcodeRank_inflection",  "dropletUtils_barcodeRank_fitted") #"sample",
-
-skipBarcode <- (!"runBarcodeRanksMetaOutput" %in% names(S4Vectors::metadata(sce))) || 
-              (any(!barcodeData %in% names(S4Vectors::metadata(sce)$runBarcodeRanksMetaOutput[[1]])))
+barcodeRuns <- Filter(Negate(is.null),
+                      S4Vectors::metadata(sce)$sctk$runBarcodeRankDrops)
+skipBarcode <- is.null(barcodeRuns)
 
 if (skipBarcode) {
   cat("runBarcodeRankDrops did not run successfully. The section of BarcodeRanks is skipped")
-  plotsBarcodeRank <- NA
+  plotsBarcodeRank <- NULL
 } else {
+  ### the stored run of each sample, which can be one run for all droplets
+  barcodeMatch <- singleCellTK:::.matchReportRuns(sceSample, names(barcodeRuns))
+  barcodeRunNames <- unique(barcodeMatch$cellRun)
   plotsBarcodeRank <- tryCatch(
-    {plotBarcodeRankScatter(sce,
-                            sample = colData(sce)$sample, 
-                            title="BarcodeRanks Rank Plot",
-                            combinePlot = "none")},
+    {lapply(barcodeRunNames, function(run) {
+      if (run %in% names(barcodeRuns)) {
+        plotBarcodeRankScatter(sce,
+                               sample = rep(run, ncol(sce)),
+                               title = "BarcodeRanks Rank Plot",
+                               combinePlot = "none")
+      }
+    })},
       error = function(e) {
         cat("runBarcodeRankDrops did not run successfully. The section of BarcodeRanks is skipped")
-        skipBarcode <- TRUE
-        return(NA)
+        skipBarcode <<- TRUE
+        return(NULL)
       }
   )
 }
@@ -186,12 +203,6 @@ if (skipBarcode) {
 if(!skipBarcode) {
   cat(paste0('## ', i, ' \n'))
   cat("\n")
-  if(length(samples) == 1) {
-    plotsBarcodeRank <- list(Sample = list(plotsBarcodeRank))
-    names(plotsBarcodeRank$Sample) <- samples
-  }
-  
-  #names(plotsBarcodeRank) <- samples
   cat(description_runBarcodeRank$introduction)
   cat(description_runBarcodeRank$runBarcodeRankDrops)
   cat(description_runBarcodeRank$plotBarcodeRankDropsResults)
@@ -203,18 +214,20 @@ if(!skipBarcode) {
 ```{r "BarcodeRanks-plot", results="asis", eval=!(skipBarcode), fig.align="center", warning=FALSE, message=FALSE, echo=FALSE}
 cat("## {.unlisted .unnumbered .toc-ignore .tabset .tabset-fade}")
 cat("\n")
-for (i in seq_along(samples)) {
-  cat(paste0("### ", samples[i], " {.tabset .tabset-fade} \n"))
+for (i in seq_along(barcodeRunNames)) {
+  cat(paste0("### ", barcodeMatch$titles[i], " {.tabset .tabset-fade} \n"))
   cat("\n\n")
+  if (is.null(plotsBarcodeRank[[i]])) {
+    cat("There is no barcode rank result for this sample.\n\n")
+    next
+  }
   
   cat("#### Total UMI counts vs Rank {.tabset .tabset-fade} \n\n")
-  print(plotsBarcodeRank$Sample[[samples[i]]])
+  print(plotsBarcodeRank[[i]])
   cat("\n\n")
   
   cat("#### Parameters {.tabset .tabset-fade} \n\n")
-  runBarcodeMeta <- sce@metadata$runBarcodeRankDrops
-  if (length(samples) == 1) { runBarcodeMeta <- list(runBarcodeMeta) }
-  x <- preprocessMeta(runBarcodeMeta[[i]])
+  x <- preprocessMeta(barcodeRuns[[barcodeRunNames[i]]]$argsList)
   cat(t(as.data.frame(x)) %>%
     knitr::kable(format = "html") %>% kableExtra::kable_styling() %>%
     kableExtra::scroll_box(width = "80%"))
@@ -233,7 +246,7 @@ for (i in seq_along(samples)) {
   cat(paste0("## ", samples[i], " {.tabset .tabset-fade} \n"))
   cat("\n\n")
   sceColData <- colData(sce) %>% as.data.frame()
-  sceColData <- sceColData[sceColData$sample == samples[i], ]
+  sceColData <- sceColData[sceSample == samples[i], ]
 
   idx <- list(
           'Knee'= sceColData$dropletUtils_BarcodeRank_Knee == 1,

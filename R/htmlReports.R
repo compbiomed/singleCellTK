@@ -6,6 +6,9 @@
 #' @param studyDesign description of the data set and experiment design. It would be shown at the top of QC HTML report. Default is NULL.
 #' @param output_file name of the generated file. If NULL/default then the output file name will be based on the name of the Rmarkdown template
 #' @param output_dir name of the output directory to save the rendered file. If NULL/default the file is stored to the current working directory
+#' @param sample Character. The name of the \code{colData} column with the sample
+#'  of each droplet. Default is \code{"sample"}. If there is no column with the
+#'  default name, all droplets are treated as one sample.
 #' @return .html file
 #' @examples
 #' data(scExample, package = "singleCellTK")
@@ -17,8 +20,10 @@
 reportDropletQC <- function(inSCE, output_file = NULL,
                                    output_dir = NULL,
                                    subTitle = NULL,
-                                   studyDesign = NULL) {
+                                   studyDesign = NULL,
+                                   sample = "sample") {
 
+  .checkReportSample(inSCE, sample)
   if (is.null(output_dir)){
     output_dir<- getwd()
     }
@@ -28,7 +33,12 @@ reportDropletQC <- function(inSCE, output_file = NULL,
 
   ## create temp Rmd file to bypass permission issue on server
   rmarkdown::render(system.file("rmarkdown/qc/DropletQC.Rmd", package = "singleCellTK"),
-    params = list(object = inSCE, subTitle = subTitle, studyDesign = studyDesign),
+    params = list(
+      object = inSCE,
+      subTitle = subTitle,
+      studyDesign = studyDesign,
+      sample = sample
+    ),
     output_file = output_file,
     output_dir = output_dir,
     intermediates_dir = output_dir,
@@ -40,7 +50,9 @@ reportDropletQC <- function(inSCE, output_file = NULL,
 #' @description A  function to generate .html Rmarkdown report containing the visualizations of the runCellQC function output
 #' @param inSCE A \link[SingleCellExperiment]{SingleCellExperiment} object containing
 #' the filtered count matrix with the output from runCellQC function
-#' @param sample Character. The name of the saved column from the colData indicating the sample grouping variable. Default is "sample"
+#' @param sample Character. The name of the \code{colData} column with the
+#'  sample of each cell. Default is \code{"sample"}. If there is no column
+#'  with the default name, all cells are treated as one sample.
 #' @param useReducedDim Character. The name of the saved dimension reduction slot including cells
 #' from all samples in then\link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object, Default is NULL
 #' @param subTitle subtitle of the QC HTML report. Default is NULL.
@@ -62,6 +74,7 @@ reportCellQC <- function(inSCE, sample = "sample",
                                 subTitle = NULL,
                                 studyDesign = NULL,
                                 useReducedDim = NULL) {
+  .checkReportSample(inSCE, sample)
   if (is.null(output_dir)){
     output_dir<- getwd()
   }
@@ -1297,4 +1310,106 @@ reportClusterAbundance <- function(inSCE,
         output_file = output_file,
         output_dir = output_dir
     )
+}
+
+# Stop if a report can't be split by the colData column `sample`. The default
+# column may be missing; all cells are then one sample.
+.checkReportSample <- function(inSCE, sample) {
+  if (!is.character(sample) || length(sample) != 1) {
+    stop("'sample' must be the name of one column in colData(inSCE).")
+  }
+  cellData <- SummarizedExperiment::colData(inSCE)
+  if (!sample %in% names(cellData)) {
+    if (sample %in% "sample") {
+      return(invisible(NULL))
+    }
+    stop("'sample' must be the name of a column in colData(inSCE), but there ",
+         "is no column '", sample, "'.")
+  }
+  if (anyNA(cellData[[sample]])) {
+    stop("The 'sample' column '", sample, "' in colData(inSCE) has missing ",
+         "values. Every cell needs a sample name.")
+  }
+}
+
+# The stored run that each cell belongs to. QC results are stored by sample, or
+# as "all_cells" if the tool ran on all cells together. `titles` has the report
+# title of each unique run.
+.matchReportRuns <- function(sample, runs) {
+  samples <- unique(sample)
+  cellRun <- sample
+  titles <- samples
+  if (!any(samples %in% runs)) {
+    if ("all_cells" %in% runs) {
+      cellRun[] <- "all_cells"
+    } else if (length(samples) == 1 && length(runs) == 1) {
+      cellRun[] <- runs
+    }
+    if (length(samples) > length(unique(cellRun))) {
+      titles <- "All samples"
+    }
+  }
+  list(cellRun = cellRun, titles = titles)
+}
+
+# The parameters stored by a QC function for `sample`. `samples` has all samples
+# of the report.
+.getReportParams <- function(inSCE, tool, sample, samples) {
+  runs <- Filter(Negate(is.null), S4Vectors::metadata(inSCE)$sctk[[tool]])
+  for (run in c(sample, "all_cells")) {
+    if (run %in% names(runs)) {
+      return(.shortenParams(runs[[run]]))
+    }
+  }
+  # Some functions store runs without names if the samples were a factor or
+  # numbers. One call stores the same parameters for every sample. A run with
+  # another name is only certain to be of this sample if there is one of each.
+  isOnly <- length(samples) == 1 && length(runs) == 1
+  if (length(runs) > 0 && (is.null(names(runs)) || isOnly)) {
+    return(.shortenParams(runs[[1]]))
+  }
+  list(note = "No parameters are stored for this sample.")
+}
+
+# Some parameters can have a value for each cell, such as cluster labels. These
+# would fill the report, so show only how many there are.
+.shortenParams <- function(params) {
+  lapply(params, function(x) {
+    if (is.factor(x)) {
+      x <- as.character(x)
+    }
+    if (is.atomic(x) && length(x) > 20) {
+      x <- paste("vector of", length(x), "values")
+    }
+    x
+  })
+}
+
+# The SoupX plots and parameters of each sample, for the cell QC report. A
+# sample without them has a `note` that says why.
+.getSoupXReport <- function(inSCE, sample, background = FALSE) {
+  tool <- ifelse(background, "runSoupX_bg", "runSoupX")
+  runs <- Filter(Negate(is.null), S4Vectors::metadata(inSCE)$sctk[[tool]])
+  matched <- .matchReportRuns(sample, names(runs))
+  report <- lapply(unique(matched$cellRun), function(run) {
+    if (!run %in% names(runs)) {
+      return(list(note = paste("There is no SoupX result for this sample.",
+                               "It was skipped, or its results are stored",
+                               "under another name.")))
+    }
+    isRun <- matched$cellRun == run
+    tryCatch(
+      list(plots = plotSoupXResults(inSCE[, isRun],
+                                    sample = matched$cellRun[isRun],
+                                    background = background,
+                                    combinePlot = "none"),
+           param = .shortenParams(runs[[run]]$param)),
+      error = function(e) {
+        message("SoupX plots of '", run, "' failed: ", conditionMessage(e))
+        list(note = "The SoupX plots of this sample could not be made.")
+      }
+    )
+  })
+  names(report) <- matched$titles
+  report
 }

@@ -96,7 +96,8 @@
 .quickClusterRNA <- function(counts, minSize = 100, k = 10, minRank = 5,
                              maxRank = 50) {
   if (ncol(counts) < minSize) {
-    stop("fewer cells than the minimum cluster size")
+    stop("Automatic clustering needs at least ", minSize, " cells, but there ",
+         "are only ", ncol(counts), ". Supply cluster labels instead.")
   }
   sizeFactors <- scrapper::centerSizeFactors(colSums(counts))
   logc <- scrapper::normalizeCounts(counts, sizeFactors, delayed = FALSE)
