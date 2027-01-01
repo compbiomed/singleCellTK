@@ -180,14 +180,16 @@ runDimReduce <- function(inSCE,
         tempSCE <- inSCE
         seuratObj <- convertSCEToSeurat(inSCE)
         tempSCE@metadata$seurat$obj <- seuratObj
-        reDim <- SingleCellExperiment::reducedDim(inSCE, useReducedDim)
-        colnames(reDim) <- paste0(useReducedDim, "_", seq_len(length(colnames(reDim))))
+        reDim <- as.matrix(
+          SingleCellExperiment::reducedDim(inSCE, useReducedDim)
+        )
+        # Not every name of a reducedDim is a valid key, so use a fixed one
+        colnames(reDim) <- paste0("PC_", seq_len(ncol(reDim)))
         rownames(reDim) <- gsub('_', '-', rownames(reDim))
-        key <-  gsub('_', '', useReducedDim)
         # hard-code "pca"
         tempSCE@metadata$seurat$obj@reductions$pca <-
           Seurat::CreateDimReducObject(embeddings = reDim,
-                                       key = paste0(key, "_"), assay = "RNA")
+                                       key = "PC_", assay = "RNA")
         if (method == "seuratUMAP") {
           # hard-code useReduction="pca"
           p <- paste0(date(), " ... Computing Seurat UMAP.")

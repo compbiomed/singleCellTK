@@ -18,8 +18,12 @@ plotSeuratJackStraw(
 \item{inSCE}{(sce) object from which to compute the jackstraw plot (pca
 should be computed)}
 
-\item{dims}{Number of components to plot in Jackstraw. If \code{NULL}, then
-all components are plotted Default \code{NULL}.}
+\item{dims}{Components to plot in Jackstraw. One number n means the
+components 1 to n, and a vector such as \code{2:8} means exactly those
+components. One later component can't be chosen alone. They must have been
+tested by \code{\link{runSeuratJackStraw}}. Components that the reduction
+doesn't have are left out, with a message. If \code{NULL}, then all
+components are plotted. Default \code{NULL}.}
 
 \item{xmax}{X-axis maximum on each QQ plot. Default \code{0.1}.}
 

@@ -25,8 +25,10 @@ One of "pca" or "ica". Default \code{"pca"}.}
 \item{reducedDimName}{Name of new reducedDims object containing Seurat tSNE
 Default \code{seuratTSNE}.}
 
-\item{dims}{Number of reduction components to use for tSNE computation.
-Default \code{10}.}
+\item{dims}{Reduction components to use for tSNE computation. One number n
+means the components 1 to n, and a vector such as \code{2:10} means exactly
+those components. Components that the reduction doesn't have are left out,
+with a message. Default \code{10}.}
 
 \item{perplexity}{Adjust the perplexity tuneable parameter for the underlying
 tSNE call. Default \code{30}.}

@@ -25,8 +25,10 @@ computeHeatmap(
 \item{useAssay}{Specify the name of the assay that will be scaled
 by this function for the features that are used in the heatmap.}
 
-\item{dims}{Specify the number of dimensions to use for heatmap. Default
-\code{10}.}
+\item{dims}{Specify the dimensions to use for heatmap. One number n means the
+dimensions 1 to n, and a vector such as \code{c(2, 5)} means exactly those
+dimensions. One later dimension can't be chosen alone. Dimensions that the
+reduction doesn't have are left out, with a message. Default \code{10}.}
 
 \item{nfeatures}{Specify the number of features to use for heatmap. Default
 is \code{30}.}
@@ -54,7 +56,8 @@ the input object. This external reduction should be created
 using \code{CreateDimReducObject} function.}
 }
 \value{
-Heatmap plot object.
+A list with one heatmap plot object for each dimension. If the
+dimensions aren't 1 to n, they are the names of the list.
 }
 \description{
 The computeHeatmap method computes the heatmap visualization for a set

@@ -8,7 +8,8 @@ Converts the input seurat object to a sce object}
 convertSeuratToSCE(
   seuratObject,
   normAssayName = "seuratNormData",
-  scaledAssayName = "seuratScaledData"
+  scaledAssayName = "seuratScaledData",
+  useAssay = NULL
 )
 }
 \arguments{
@@ -19,9 +20,17 @@ convertSeuratToSCE(
 
 \item{scaledAssayName}{Name of assay to store the scaled data. Default
 \code{"seuratScaledData"}.}
+
+\item{useAssay}{Name of the Seurat assay to convert, such as \code{"SCT"} for
+the results of SCTransform. The counts, normalized data and scaled data all
+come from this assay, and a message names the assays that are left out.
+Default \code{NULL} uses \code{"RNA"}, or the first assay if there is none
+with that name. An assay with split layers has to be joined first with
+\code{JoinLayers()} from Seurat.}
 }
 \value{
-\code{SingleCellExperiment} output object
+\code{SingleCellExperiment} output object. The normalized assay and
+the scaled data are only added if the Seurat object has them.
 }
 \description{
 convertSeuratToSCE

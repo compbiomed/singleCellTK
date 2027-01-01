@@ -87,6 +87,7 @@ runNormalization <- function(inSCE,
     #Perform 'Normalization' - normalizationMethod is selected
     if(normalizationMethod %in% seuratMethods){
       if(normalizationMethod == "SCTransform"){
+        inSCE <- .removeOldSCTCounts(inSCE, outAssayName)
         tempSCE <- runSeuratSCTransform(
           inSCE = inSCE,
           normAssayName = outAssayName,

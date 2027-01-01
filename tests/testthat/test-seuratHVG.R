@@ -74,6 +74,17 @@ test_that("vst matches Seurat run on the raw counts", {
   expect_setequal(gsub("_", "-", rownames(res)[metrics$hvf]), ref$genes)
 })
 
+test_that("vst gives the same results with altExp = TRUE (#825)", {
+  ref <- .findHVG(sce, "counts", "vst")
+  res <- try(suppressMessages(
+    runSeuratFindHVG(sce, method = "vst", hvgNumber = 50, altExp = TRUE,
+                     verbose = FALSE)
+  ), silent = TRUE)
+  expect_s4_class(res, "SingleCellExperiment")
+  skip_if_not(is(res, "SingleCellExperiment"))
+  expect_equal(rowData(res), rowData(ref))
+})
+
 test_that("dispersion methods reject an assay that is not log-normalized", {
   tooLarge <- sce
   assay(tooLarge, "scaled") <- assay(sce, "counts") * 1.5

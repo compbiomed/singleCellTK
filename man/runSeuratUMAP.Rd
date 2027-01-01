@@ -28,8 +28,10 @@ runSeuratUMAP(
 \item{reducedDimName}{Name of new reducedDims object containing Seurat UMAP
 Default \code{seuratUMAP}.}
 
-\item{dims}{Numerical value of how many reduction components to use for UMAP
-computation. Default \code{10}.}
+\item{dims}{Reduction components to use for UMAP computation. One number n
+means the components 1 to n, and a vector such as \code{2:10} means exactly
+those components. Components that the reduction doesn't have are left out,
+with a message. Default \code{10}.}
 
 \item{minDist}{Sets the \code{"min.dist"} parameter to the underlying UMAP
 call. See \link[Seurat]{RunUMAP} for more information. Default \code{0.3}.}

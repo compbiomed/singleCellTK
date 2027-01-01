@@ -28,8 +28,10 @@ in}
 \item{useReduction}{Reduction method to use for computing clusters. One of
 "pca" or "ica". Default \code{"pca"}.}
 
-\item{dims}{numeric value of how many components to use for computing
-clusters. Default \code{10}.}
+\item{dims}{Components to use for computing clusters. One number n means the
+components 1 to n, and a vector such as \code{2:10} means exactly those
+components. Components that the reduction doesn't have are left out with a
+message. Default \code{10}.}
 
 \item{algorithm}{selected algorithm to compute clusters. One of "louvain",
 "multilevel", or "SLM". Use \code{louvain} for "original Louvain algorithm"

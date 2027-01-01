@@ -7,6 +7,25 @@
     return(v)
 }
 
+#' Check whether a Seurat assay has the class of Seurat 5
+#' SeuratObject 5 can also hold the older class \code{Assay}, and SCTransform
+#' always returns one, so the version of the package or object doesn't tell.
+#' @param assay An assay of a Seurat object
+#' @return \code{TRUE} for \code{Assay5}, \code{FALSE} for \code{Assay}
+#' @noRd
+.isAssay5 <- function(assay) {
+  methods::is(assay, "Assay5")
+}
+
+#' Get the names that Seurat uses for the genes of an object
+#' Seurat changes "_" and "|" to "-" and needs unique names.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @return Character vector, in the order of \code{rownames(inSCE)}
+#' @noRd
+.seuratGeneNames <- function(inSCE) {
+  make.unique(gsub("[_|]", "-", rownames(inSCE)))
+}
+
 # Helper/Wrapper Functions ---
 
 #' .getComponentNames
@@ -46,9 +65,7 @@
 #' seurat object in its metadata slot (excluding data matrices)
 #' @noRd
 .addSeuratToMetaDataSCE <- function(inSCE, seuratObject) {
-  seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
-
-  if(seurat.version >= 5.0){
+  if (.isAssay5(seuratObject@assays$RNA)) {
 
     seuratObject@assays$RNA@layers$counts <- methods::new("dgCMatrix")
     seuratObject@assays$RNA@layers$data <- methods::new("dgCMatrix")
@@ -173,7 +190,13 @@ runSeuratNormalizeData <- function(inSCE,
 #' runSeuratScaleData
 #' Scales the input sce object according to the input parameters
 #' @param inSCE (sce) object to scale
-#' @param useAssay Assay containing normalized counts to scale.
+#' @param useAssay Assay containing log-normalized values to scale, such as the
+#' output of \code{\link{runSeuratNormalizeData}}. Default
+#' \code{"seuratNormData"}. Raw counts are also accepted: they are
+#' log-normalized with Seurat's default settings first, and a message says so.
+#' An assay is treated as raw counts if it is tagged as "raw", has only whole
+#' numbers, or has values too large to be on a log scale. Other corrected counts
+#' that have fractions can't be recognized, so normalize them first.
 #' @param scaledAssayName Name of new assay containing scaled data. Default
 #' \code{seuratScaledData}.
 #' @param model selected model to use for scaling data. Default \code{"linear"}.
@@ -188,7 +211,7 @@ runSeuratNormalizeData <- function(inSCE,
 #' \dontrun{
 #' sce <- runSeuratNormalizeData(sce, useAssay = "counts")
 #' sce <- runSeuratFindHVG(sce, useAssay = "counts")
-#' sce <- runSeuratScaleData(sce, useAssay = "counts")
+#' sce <- runSeuratScaleData(sce, useAssay = "seuratNormData")
 #' }
 #' @return Scaled \code{SingleCellExperiment} object
 #' @export
@@ -200,7 +223,14 @@ runSeuratScaleData <- function(inSCE,
                                center = TRUE,
                                scaleMax = 10,
                                verbose = TRUE) {
-  seuratObject <- convertSCEToSeurat(inSCE, useAssay)
+  if (.isRawAssay(inSCE, useAssay)) {
+    message("'", useAssay, "' looks like raw or unlogged counts. It is ",
+            "log-normalized before scaling.")
+    seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
+  } else {
+    # With 'countsAssay', convertSCEToSeurat() would normalize the values again
+    seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
+  }
   seuratObject <- Seurat::ScaleData(
     seuratObject,
     features = getSeuratVariableFeatures(inSCE),
@@ -219,6 +249,36 @@ runSeuratScaleData <- function(inSCE,
   return(inSCE)
 }
 
+#' Check whether a matrix can't be log-normalized data
+#' @param mat Matrix of expression values
+#' @return \code{TRUE} if all values are whole numbers, or if some are too
+#' large to be on a log scale
+#' @noRd
+.isUnlogged <- function(mat) {
+  mat <- .convertToMatrix(mat)
+  # '!=' keeps sparse matrices sparse
+  isWhole <- !any(mat != round(mat), na.rm = TRUE)
+  isWhole || max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
+}
+
+#' Check whether an assay holds raw or unlogged counts
+#' The tag is checked too, since corrected counts, such as those from decontX,
+#' can have fractions.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of the assay to check. A name that isn't an assay is
+#' left to \code{\link{convertSCEToSeurat}} to report.
+#' @return \code{TRUE} or \code{FALSE}
+#' @noRd
+.isRawAssay <- function(inSCE, useAssay) {
+  if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
+    return(FALSE)
+  }
+  tags <- S4Vectors::metadata(inSCE)$assayType
+  # Storing an assay again adds a tag and keeps the old one, so use the last
+  tag <- utils::tail(tags$assayTag[which(tags$assayName == useAssay)], 1)
+  identical(tag, "raw") || .isUnlogged(assay(inSCE, useAssay))
+}
+
 #' Stop if an assay can't be log-normalized data
 #' Seurat's \code{"dispersion"} and \code{"mean.var.plot"} methods take the
 #' exponential of the values, so raw counts give wrong results or overflow.
@@ -232,11 +292,7 @@ runSeuratScaleData <- function(inSCE,
   if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
     return(invisible(NULL))
   }
-  mat <- .convertToMatrix(assay(inSCE, useAssay))
-  # '!=' keeps sparse matrices sparse
-  isWhole <- !any(mat != round(mat), na.rm = TRUE)
-  overflows <- max(mat, na.rm = TRUE) > log(.Machine$double.xmax)
-  if (isWhole || overflows) {
+  if (.isUnlogged(assay(inSCE, useAssay))) {
     stop("'useAssay' must be a log-normalized assay for method '", method,
          "', but '", useAssay, "' looks like raw or unlogged counts. ",
          "Use the output of runSeuratNormalizeData() with ",
@@ -253,7 +309,7 @@ runSeuratScaleData <- function(inSCE,
 #' \code{dispersionScaled} and \code{mean}, one row per feature
 #' @noRd
 .getSeuratDispersionMetrics <- function(seuratObject, method) {
-  if (.getSeuratObjectMajorVersion(seuratObject) >= 5.0) {
+  if (.isAssay5(seuratObject[["RNA"]])) {
     # Name the method: metrics of earlier runs are kept in the same object
     key <- switch(method, dispersion = "disp", mean.var.plot = "mvp")
     info <- Seurat::HVFInfo(seuratObject[["RNA"]], method = key,
@@ -286,7 +342,8 @@ runSeuratScaleData <- function(inSCE,
 #' Leave it \code{NULL} if you do not want to create a subset of
 #' variable features.
 #' @param altExp Logical value indicating if the input object is an
-#' altExperiment. Default \code{FALSE}.
+#' altExperiment. The result is the same for both values. Default
+#' \code{FALSE}.
 #' @param verbose Logical value indicating if informative messages should
 #'  be displayed. Default is \code{TRUE}.
 #' @examples
@@ -327,8 +384,7 @@ runSeuratFindHVG <- function(inSCE,
     seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
   }
 
-  # Get version number of object
-  seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
+  isAssay5 <- .isAssay5(seuratObject[["RNA"]])
 
   seuratObject <- Seurat::FindVariableFeatures(
     seuratObject,
@@ -338,55 +394,18 @@ runSeuratFindHVG <- function(inSCE,
   )
   inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
   if (method == "vst") {
-    if(seurat.version >= 5.0){
-      cn <- colnames(seuratObject@assays$RNA@meta.data)
-      if (!altExp) {
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"])
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          unlist(seuratObject@assays$RNA@meta.data["vf_vst_counts_mean"])
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data
-      }
-      else{
-        # remove this part of code when updating to ExperimentSubset and add the
-        # above code in if clause as the complete code
-        altExpRows <-
-          match(rownames(inSCE),
-                seuratObject@assays$RNA@meta.data["var.features"][,1]
-          )
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          unlist(
-            seuratObject@assays$RNA@meta.data["vf_vst_counts_variance.standardized"][[1]][altExpRows])
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          unlist(
-            seuratObject@assays$RNA@meta.data["vst.mean"][[1]][altExpRows])
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.data[altExpRows,]
-      }
+    if (isAssay5) {
+      featureData <- seuratObject@assays$RNA@meta.data
+      vstPrefix <- "vf_vst_counts_"
+    } else {
+      featureData <- seuratObject@assays$RNA@meta.features
+      vstPrefix <- "vst."
     }
-    else{
-      cn <- colnames(seuratObject@assays$RNA@meta.features)
-      if (!altExp) {
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.variance.standardized
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.mean
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features
-      }
-      else{
-        # remove this part of code when updating to ExperimentSubset and add the
-        # above code in if clause as the complete code
-        altExpRows <-
-          match(rownames(inSCE),
-                rownames(
-                  methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features
-                ))
-        rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.variance.standardized[altExpRows]
-        rowData(inSCE)$seurat_variableFeatures_vst_mean <-
-          methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features$vst.mean[altExpRows]
-        rowData(inSCE)[,cn] <- seuratObject@assays$RNA@meta.features[altExpRows,]
-      }
-    }
+    rowData(inSCE)$seurat_variableFeatures_vst_varianceStandardized <-
+      unlist(featureData[paste0(vstPrefix, "variance.standardized")])
+    rowData(inSCE)$seurat_variableFeatures_vst_mean <-
+      unlist(featureData[paste0(vstPrefix, "mean")])
+    rowData(inSCE)[, colnames(featureData)] <- featureData
 
     metadata(inSCE)$sctk$runFeatureSelection$vst <-
       list(
@@ -400,7 +419,7 @@ runSeuratFindHVG <- function(inSCE,
     metrics <- .getSeuratDispersionMetrics(seuratObject, method)
     metricNames <- paste0(prefix, colnames(metrics))
     rowData(inSCE)[, metricNames] <- metrics
-    if (seurat.version >= 5.0) {
+    if (isAssay5) {
       featureData <- seuratObject@assays$RNA@meta.data
     } else {
       featureData <- seuratObject@assays$RNA@meta.features
@@ -614,8 +633,11 @@ runSeuratICA <-
 #'  provided against this parameter is scaled by the function and used
 #'  for the computation of JackStraw scores along with the reduced dimensions
 #'  specified by the \code{dims} parameter.
-#' @param dims Number of components to test in Jackstraw. If \code{NULL}, then
-#' all components are used. Default \code{NULL}.
+#' @param dims Number of components to test in Jackstraw, starting with the
+#' first. A vector is only accepted if it is \code{1:n}, because Seurat always
+#' tests the components from 1 to n. Components that the reduction doesn't have
+#' are left out, with a message. If \code{NULL}, then all components are used.
+#' Default \code{NULL}.
 #' @param numReplicate Numeric value indicating the number of replicate
 #' samplings to perform.
 #'  Default value is \code{100}.
@@ -688,18 +710,32 @@ runSeuratJackStraw <- function(inSCE,
   if (is.null(seuratObject@reductions[["pca"]])) {
     stop("'runSeuratPCA' must be run before JackStraw can be computed.")
   }
+  if (isTRUE(seuratObject@reductions[["pca"]]@misc$isSubset)) {
+    # JackStraw compares the PCA with PCAs of permuted current data
+    stop("Genes or cells were removed after the PCA was computed, so ",
+         "JackStraw can't use it. Run 'runSeuratPCA' again first.")
+  }
+  available <- ncol(seuratObject@reductions[["pca"]])
   if (is.null(dims)) {
-    dims <- ncol(seuratObject@reductions[["pca"]])
+    dims <- available
+  }
+  asked <- dims
+  dims <- .getDims(dims, available)
+  if (length(asked) > 1 && any(asked != seq_along(asked))) {
+    # ScoreJackStraw() would give the scores of other components
+    stop("JackStraw always tests the components from 1 to a number. Use ",
+         "'dims = ", max(dims), "', and choose the components to plot with ",
+         "'dims' in 'plotSeuratJackStraw'.")
   }
   seuratObject <-
     Seurat::JackStraw(
       seuratObject,
-      dims = as.double(dims),
+      dims = as.double(length(dims)),
       num.replicate = numReplicate,
       prop.freq = propFreq
     )
   seuratObject <-
-    Seurat::ScoreJackStraw(seuratObject, dims = seq(dims))
+    Seurat::ScoreJackStraw(seuratObject, dims = dims)
   inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
   return(inSCE)
 }
@@ -709,8 +745,12 @@ runSeuratJackStraw <- function(inSCE,
 #' sce object
 #' @param inSCE (sce) object from which to compute the jackstraw plot (pca
 #' should be computed)
-#' @param dims Number of components to plot in Jackstraw. If \code{NULL}, then
-#' all components are plotted Default \code{NULL}.
+#' @param dims Components to plot in Jackstraw. One number n means the
+#' components 1 to n, and a vector such as \code{2:8} means exactly those
+#' components. One later component can't be chosen alone. They must have been
+#' tested by \code{\link{runSeuratJackStraw}}. Components that the reduction
+#' doesn't have are left out, with a message. If \code{NULL}, then all
+#' components are plotted. Default \code{NULL}.
 #' @param xmax X-axis maximum on each QQ plot. Default \code{0.1}.
 #' @param ymax Y-axis maximum on each QQ plot. Default \code{0.3}.
 #' @param externalReduction Pass DimReduc object if PCA/ICA computed through
@@ -740,12 +780,13 @@ plotSeuratJackStraw <-
     if (is.null(seuratObject@reductions[["pca"]])) {
       stop("'runSeuratPCA' must be run before JackStraw can be computed.")
     }
+    available <- ncol(seuratObject@reductions[["pca"]])
     if (is.null(dims)) {
-      dims <- ncol(seuratObject@reductions[["pca"]])
+      dims <- available
     }
     return(Seurat::JackStrawPlot(
       seuratObject,
-      dims = seq(dims),
+      dims = .getDims(dims, available),
       xmax = xmax,
       ymax = ymax
     ))
@@ -872,8 +913,10 @@ plotSeuratReduction <-
 #' @param useAssay Assay containing scaled counts to use for clustering.
 #' @param useReduction Reduction method to use for computing clusters. One of
 #' "pca" or "ica". Default \code{"pca"}.
-#' @param dims numeric value of how many components to use for computing
-#' clusters. Default \code{10}.
+#' @param dims Components to use for computing clusters. One number n means the
+#' components 1 to n, and a vector such as \code{2:10} means exactly those
+#' components. Components that the reduction doesn't have are left out with a
+#' message. Default \code{10}.
 #' @param algorithm selected algorithm to compute clusters. One of "louvain",
 #' "multilevel", or "SLM". Use \code{louvain} for "original Louvain algorithm"
 #' and \code{multilevel} for "Louvain algorithm with multilevel refinement".
@@ -927,11 +970,12 @@ runSeuratFindClusters <- function(inSCE,
   # Get version number of object
   seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
 
+  dims <- .getDims(dims, ncol(seuratObject@reductions[[useReduction]]))
   seuratObject <- withr::with_seed(seed, {
     Seurat::FindNeighbors(
       seuratObject,
       reduction = useReduction,
-      dims = seq(dims),
+      dims = dims,
       verbose = verbose
     )
   })
@@ -969,6 +1013,41 @@ runSeuratFindClusters <- function(inSCE,
   return(inSCE)
 }
 
+#' .getDims
+#' Gets the components that a \code{dims} argument asks for
+#' @param dims One number n for the components 1 to n, or a vector with exactly
+#' the components to use
+#' @param available Number of components that exist. Others are left out with a
+#' message. \code{NULL} if not known.
+#' @param argName Name of the argument, used in messages
+#' @return Integer vector with the components to use
+#' @noRd
+.getDims <- function(dims, available = NULL, argName = "dims") {
+  if (!is.numeric(dims) || length(dims) == 0 || !all(is.finite(dims)) ||
+        any(dims < 1 | dims != round(dims)) || anyDuplicated(dims) > 0) {
+    stop("'", argName, "' must be one number of components, such as 10, or a ",
+         "vector of different components, such as 2:10. Only whole numbers ",
+         "from 1 are possible.")
+  }
+  asked <- if (length(dims) == 1) dims else length(dims)
+  highest <- max(dims)
+  if (length(dims) == 1) {
+    dims <- seq_len(min(dims, available))
+  } else if (!is.null(available)) {
+    dims <- dims[dims <= available]
+  }
+  if (length(dims) == 0) {
+    stop("None of the components in '", argName, "' exist. The reduction has ",
+         "only ", available, " components.")
+  }
+  if (length(dims) < asked) {
+    message("'", argName, "' asks for components up to ", highest, ", but the ",
+            "reduction has only ", available, " components. Using ",
+            length(dims), " of the ", asked, " components.")
+  }
+  as.integer(dims)
+}
+
 #' runSeuratTSNE
 #' Computes tSNE from the given sce object and stores the tSNE computations back
 #' into the sce object
@@ -977,8 +1056,10 @@ runSeuratFindClusters <- function(inSCE,
 #' One of "pca" or "ica". Default \code{"pca"}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat tSNE
 #' Default \code{seuratTSNE}.
-#' @param dims Number of reduction components to use for tSNE computation.
-#' Default \code{10}.
+#' @param dims Reduction components to use for tSNE computation. One number n
+#' means the components 1 to n, and a vector such as \code{2:10} means exactly
+#' those components. Components that the reduction doesn't have are left out,
+#' with a message. Default \code{10}.
 #' @param perplexity Adjust the perplexity tuneable parameter for the underlying
 #' tSNE call. Default \code{30}.
 #' @param externalReduction Pass DimReduc object if PCA/ICA computed through
@@ -1007,7 +1088,7 @@ runSeuratTSNE <- function(inSCE,
     Seurat::RunTSNE(
       seuratObject,
       reduction = useReduction,
-      dims = seq(dims),
+      dims = .getDims(dims, ncol(seuratObject@reductions[[useReduction]])),
       perplexity = perplexity,
       check_duplicates = FALSE,
       seed.use = seed
@@ -1028,8 +1109,10 @@ runSeuratTSNE <- function(inSCE,
 #' "ica". Default is \code{"pca"}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat UMAP
 #' Default \code{seuratUMAP}.
-#' @param dims Numerical value of how many reduction components to use for UMAP
-#' computation. Default \code{10}.
+#' @param dims Reduction components to use for UMAP computation. One number n
+#' means the components 1 to n, and a vector such as \code{2:10} means exactly
+#' those components. Components that the reduction doesn't have are left out,
+#' with a message. Default \code{10}.
 #' @param minDist Sets the \code{"min.dist"} parameter to the underlying UMAP
 #' call. See \link[Seurat]{RunUMAP} for more information. Default \code{0.3}.
 #' @param nNeighbors Sets the \code{"n.neighbors"} parameter to the underlying
@@ -1077,7 +1160,7 @@ runSeuratUMAP <- function(inSCE,
   seuratObject <- Seurat::RunUMAP(
     seuratObject,
     reduction = useReduction,
-    dims = seq(dims),
+    dims = .getDims(dims, ncol(seuratObject@reductions[[useReduction]])),
     min.dist = minDist,
     n.neighbors = nNeighbors,
     spread = spread,
@@ -1199,7 +1282,10 @@ plotSeuratElbow <- function(inSCE,
 #'  of the heatmap.
 #' @param useReduction Reduction method to use for computing clusters. One of
 #' "pca" or "ica". Default \code{"pca"}.
-#' @param dims Number of components to generate heatmap plot objects. If
+#' @param dims Components to generate heatmap plot objects for. One number n
+#' means the components 1 to n, and a vector such as \code{c(2, 5)} means
+#' exactly those components. One later component can't be chosen alone.
+#' Components that the reduction doesn't have are left out, with a message. If
 #' \code{NULL}, a heatmap will be generated for all components. Default
 #' \code{NULL}.
 #' @param nfeatures Number of features to include in the heatmap. Default
@@ -1250,15 +1336,20 @@ runSeuratHeatmap <- function(inSCE,
     seuratObject@reductions <- list(pca = externalReduction)
     useReduction <- "pca"
   }
-  if (is.null(dims)) {
-    dims <- ncol(seuratObject@reductions[[useReduction]])
-  }
-
   # Only scale requested features
   featuresToScale <- NULL
   temp <-
     as.data.frame(seuratObject[[useReduction]]@feature.loadings)
-  for (i in seq(dims)) {
+  available <- ncol(seuratObject[[useReduction]])
+  if (is.null(dims)) {
+    dims <- available
+  }
+  if (is.character(dims) && length(dims) == 1) {
+    # The ICA tab of the app has a text input, so it passes "20"
+    dims <- suppressWarnings(as.numeric(dims))
+  }
+  dims <- .getDims(dims, available)
+  for (i in dims) {
     featuresToScale <-
       c(featuresToScale, rownames(temp[order(-temp[[i]]),])[seq(nfeatures)])
     featuresToScale <-
@@ -1269,7 +1360,7 @@ runSeuratHeatmap <- function(inSCE,
 
   plotObject <- Seurat::DimHeatmap(
     seuratObject,
-    dims = seq(dims),
+    dims = dims,
     nfeatures = nfeatures,
     cells = cells,
     reduction = useReduction,
@@ -1279,6 +1370,11 @@ runSeuratHeatmap <- function(inSCE,
     raster = raster,
     balanced = balanced
   )
+  # Without names, plotSeuratHeatmap() takes the position as the component.
+  # With fast = TRUE there is no list, since Seurat draws the heatmaps itself.
+  if (!combine && !is.null(plotObject) && !identical(dims, seq_along(dims))) {
+    names(plotObject) <- dims
+  }
   return(plotObject)
 }
 
@@ -1289,11 +1385,33 @@ runSeuratHeatmap <- function(inSCE,
 #' @param dims numerical value of how many heatmaps to draw (default is 0)
 #' @param ncol numerical value indicating that in how many columns should the
 #' heatmaps be distrbuted (default is 2)
-#' @param labels list() of labels to draw on heatmaps
+#' @param labels list() of labels to draw on heatmaps, such as \code{"PC2"}. The
+#' number in a label selects the component to plot. Labels of components that
+#' \code{plotObject} doesn't have are left out, with a message.
 #' @return modified plot object
 #' @export
 plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   componentsToPlot <- as.integer(gsub("[^0-9.]", "", labels))
+  if (inherits(plotObject, "list")) {
+    # runSeuratHeatmap() names the heatmaps if they aren't 1 to n
+    available <- names(plotObject)
+    if (is.null(available)) {
+      available <- seq_along(plotObject)
+    }
+    index <- match(componentsToPlot, available)
+    notFound <- is.na(index)
+    if (any(notFound)) {
+      p <- paste0("'plotObject' has no heatmap for component ",
+                  paste(componentsToPlot[notFound], collapse = ", "),
+                  ". It has: ", paste(available, collapse = ", "), ".")
+      if (all(notFound)) {
+        stop(p)
+      }
+      message(p)
+    }
+    componentsToPlot <- index[!notFound]
+    labels <- labels[!notFound]
+  }
   return(cowplot::plot_grid(
     plotlist = plotObject[c(componentsToPlot)],
     ncol = ncol,
@@ -1323,10 +1441,7 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
                             seuratAssaySlot = "RNA") {
   assay(inSCE, assaySlotSCE) <- NULL
 
-  # Get version number of object
-  seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
-
-  if(seurat.version >= 5.0){
+  if (.isAssay5(seuratObject[[seuratAssaySlot]])) {
     temp.matrix <- seuratObject[[seuratAssaySlot]][seuratDataSlot]
   }
   else{
@@ -1336,15 +1451,151 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   }
   colnames(temp.matrix) <- colnames(inSCE)
 
-  if (seuratDataSlot == "scale.data" || assaySlotSCE == "SCTCounts") {
+  if (seuratDataSlot == "scale.data") {
     altExp(inSCE, assaySlotSCE) <-
       SingleCellExperiment(list(counts = temp.matrix))
   }
   else{
-    rownames(temp.matrix) <- rownames(inSCE)
+    temp.matrix <- .fillDroppedGenes(temp.matrix,
+                                     rownames(seuratObject[["RNA"]]),
+                                     rownames(inSCE))
     assay(inSCE, assaySlotSCE) <- temp.matrix
   }
   return(inSCE)
+}
+
+#' .fillDroppedGenes
+#' Adds genes that a Seurat method dropped back to its result, filled with
+#' zeros, so that the result has the same genes as the input
+#' @param mat Matrix with genes in rows, named as in the Seurat object
+#' @param seuratGenes Character vector. All genes of the input, as named in the
+#' Seurat object
+#' @param genes Character vector. The same genes, as named in the input
+#' @return Matrix with one row for each of \code{genes}, in that order
+#' @noRd
+.fillDroppedGenes <- function(mat, seuratGenes, genes) {
+  isDropped <- !seuratGenes %in% rownames(mat)
+  if (any(isDropped)) {
+    dropped <- genes[isDropped]
+    message(length(dropped), " gene(s) were dropped by Seurat, for ",
+            "example because they were found in too few cells. Their values ",
+            "are set to 0: ", paste(utils::head(dropped, 5), collapse = ", "),
+            if (length(dropped) > 5) ", ...")
+    zeros <- Matrix::Matrix(0, nrow = length(dropped), ncol = ncol(mat),
+                            sparse = TRUE,
+                            dimnames = list(seuratGenes[isDropped],
+                                            colnames(mat)))
+    mat <- rbind(mat, zeros)
+  }
+  if (!identical(rownames(mat), seuratGenes)) {
+    mat <- mat[seuratGenes, , drop = FALSE]
+  }
+  rownames(mat) <- genes
+  mat
+}
+
+#' .removeOldSCTCounts
+#' Earlier versions stored SCTransform results named "SCTCounts" as an altExp.
+#' expData() looks there first, so an old result would hide the new assay.
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param assayName Name of the assay that is about to be stored
+#' @return \code{inSCE} without an altExp "SCTCounts", if that is the name
+#' @noRd
+.removeOldSCTCounts <- function(inSCE, assayName) {
+  if (assayName == "SCTCounts" && assayName %in% altExpNames(inSCE)) {
+    altExp(inSCE, assayName) <- NULL
+  }
+  inSCE
+}
+
+#' .getSeuratLayer
+#' Gets the data of one layer of a Seurat assay
+#' @param assay An assay of a Seurat object, of class \code{Assay5} or
+#' \code{Assay}
+#' @param layer One of \code{"counts"}, \code{"data"} and \code{"scale.data"}
+#' @return Matrix, or \code{NULL} if the assay has no such layer
+#' @noRd
+.getSeuratLayer <- function(assay, layer) {
+  if (.isAssay5(assay)) {
+    if (!layer %in% SeuratObject::Layers(assay)) {
+      return(NULL)
+    }
+    # Read the slot first, since LayerData() fails for an emptied layer
+    if (length(assay@layers[[layer]]) == 0) {
+      return(NULL)
+    }
+    return(SeuratObject::LayerData(assay, layer = layer))
+  }
+  mat <- methods::slot(assay, layer)
+  # The older class has an empty matrix, or one NA without names, instead
+  if (is.null(rownames(mat)) || length(mat) == 0) {
+    return(NULL)
+  }
+  mat
+}
+
+#' .selectSeuratAssay
+#' Checks the choice of the Seurat assay to convert
+#' @param seuratObject Seurat object
+#' @param useAssay Name of an assay, or \code{NULL} for the default
+#' @return Name of the assay to convert
+#' @noRd
+.selectSeuratAssay <- function(seuratObject, useAssay = NULL) {
+  available <- names(seuratObject@assays)
+  if (is.null(useAssay)) {
+    useAssay <- if ("RNA" %in% available) "RNA" else available[1]
+  } else if (!isTRUE(useAssay %in% available)) {
+    stop("'useAssay' must be one assay of the Seurat object, but '",
+         paste(useAssay, collapse = ", "), "' is not. Available assays: ",
+         paste(available, collapse = ", "))
+  }
+  if (.isAssay5(seuratObject[[useAssay]])) {
+    # The layers of a split assay are named "counts.<group>"
+    layers <- SeuratObject::Layers(seuratObject[[useAssay]])
+    for (layer in setdiff(c("counts", "data", "scale.data"), layers)) {
+      if (any(startsWith(layers, paste0(layer, ".")))) {
+        stop("The layers of the Seurat assay '", useAssay, "' are split. Run ",
+             "Seurat's JoinLayers() on the object first.")
+      }
+    }
+  }
+  others <- setdiff(available, useAssay)
+  if (length(others) > 0) {
+    message("Converting the Seurat assay '", useAssay, "'. Left out: '",
+            paste(others, collapse = "', '"), "'. Use 'useAssay' to choose ",
+            "another one.")
+  }
+  useAssay
+}
+
+#' .useAsRNAAssay
+#' Makes one assay the "RNA" assay of a Seurat object, since the other
+#' functions only use an assay of that name
+#' @param seuratObject Seurat object
+#' @param useAssay Name of the assay
+#' @return Seurat object with the same cell data and reductions
+#' @noRd
+.useAsRNAAssay <- function(seuratObject, useAssay) {
+  result <- seuratObject
+  if (useAssay != "RNA") {
+    seuratAssay <- seuratObject[[useAssay]]
+    counts <- .getSeuratLayer(seuratAssay, "counts")
+    result <- Seurat::CreateSeuratObject(counts = counts)
+    result@meta.data <- seuratObject@meta.data[colnames(counts), ,
+                                               drop = FALSE]
+    result@reductions <- seuratObject@reductions
+    result@commands <- seuratObject@commands
+    variableFeatures <- Seurat::VariableFeatures(seuratAssay)
+    if (length(variableFeatures) > 0) {
+      Seurat::VariableFeatures(result) <- variableFeatures
+    }
+  }
+  Seurat::DefaultAssay(result) <- "RNA"
+  # Seurat names the results of later steps after the assay of the reduction
+  for (name in names(result@reductions)) {
+    result@reductions[[name]]@assay.used <- "RNA"
+  }
+  result
 }
 
 #' convertSeuratToSCE
@@ -1354,48 +1605,88 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
 #' \code{"seuratNormData"}.
 #' @param scaledAssayName Name of assay to store the scaled data. Default
 #' \code{"seuratScaledData"}.
+#' @param useAssay Name of the Seurat assay to convert, such as \code{"SCT"} for
+#' the results of SCTransform. The counts, normalized data and scaled data all
+#' come from this assay, and a message names the assays that are left out.
+#' Default \code{NULL} uses \code{"RNA"}, or the first assay if there is none
+#' with that name. An assay with split layers has to be joined first with
+#' \code{JoinLayers()} from Seurat.
 #' @examples
 #' data(scExample, package = "singleCellTK")
 #' seurat <- convertSCEToSeurat(sce)
 #' sce <- convertSeuratToSCE(seurat)
-#' @return \code{SingleCellExperiment} output object
+#' @return \code{SingleCellExperiment} output object. The normalized assay and
+#' the scaled data are only added if the Seurat object has them.
 #' @export
 convertSeuratToSCE <-
   function(seuratObject,
            normAssayName = "seuratNormData",
-           scaledAssayName = "seuratScaledData") {
-
-    # Get version number of object
-    seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
-
-    if (seurat.version >= 5.0){
-      inSCE <- SingleCellExperiment(
-        assays = list(counts = seuratObject@assays[[1]]$counts),
-        colData = seuratObject@meta.data
-      )
-      assay(inSCE, normAssayName) <-
-        seuratObject[["RNA"]]["data"]
-      if (length(seuratObject[["RNA"]]["scale.data"]) > 0) {
-        altExp(inSCE, scaledAssayName) <- SingleCellExperiment::SingleCellExperiment(
-          list(counts = seuratObject[["RNA"]]["scale.data"]))
-      }
-    }
-    else{
-      inSCE <- SingleCellExperiment(
-        assays = list(counts = seuratObject@assays[[1]]@counts),
-        colData = seuratObject@meta.data
-      )
-      assay(inSCE, normAssayName) <-
-        methods::slot(seuratObject@assays$RNA, "data")
-      if (length(methods::slot(seuratObject, "assays")[["RNA"]]@scale.data) > 0) {
-        altExp(inSCE, scaledAssayName) <- SingleCellExperiment::SingleCellExperiment(
-          list(counts = methods::slot(seuratObject@assays$RNA, "scale.data")))
-      }
+           scaledAssayName = "seuratScaledData",
+           useAssay = NULL) {
+    if (!methods::is(seuratObject, "Seurat")) {
+      stop("'seuratObject' must be a Seurat object, but its class is ",
+           class(seuratObject)[1], ".")
     }
 
+    useAssay <- .selectSeuratAssay(seuratObject, useAssay)
+    seuratAssay <- seuratObject[[useAssay]]
+    countsData <- .getSeuratLayer(seuratAssay, "counts")
+    if (is.null(countsData)) {
+      stop("The Seurat assay '", useAssay, "' has no counts. Use 'useAssay' ",
+           "to choose an assay that has them.")
+    }
+    inSCE <- SingleCellExperiment(
+      assays = list(counts = countsData),
+      colData = seuratObject@meta.data[colnames(countsData), , drop = FALSE]
+    )
+    normData <- .getSeuratLayer(seuratAssay, "data")
+    if (!is.null(normData)) {
+      assay(inSCE, normAssayName) <- normData
+    }
+    scaledData <- .getSeuratLayer(seuratAssay, "scale.data")
+    if (!is.null(scaledData)) {
+      altExp(inSCE, scaledAssayName) <-
+        SingleCellExperiment(list(counts = scaledData))
+    }
+
+    seuratObject <- .useAsRNAAssay(seuratObject, useAssay)
     inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
     return(inSCE)
   }
+
+#' .matchReduction
+#' Limits a stored Seurat reduction to the given cells, in the given order, and
+#' its loadings to the given genes. If cells or loadings were removed, this is
+#' noted in the reduction for \code{runSeuratJackStraw()}.
+#' @param reduction A \code{DimReduc} object
+#' @param cells Character vector of cell names, with "-" instead of "_"
+#' @param genes Character vector of gene names, as named by Seurat
+#' @return The reduction for \code{cells}, or \code{NULL} if it doesn't have
+#' all of them
+#' @noRd
+.matchReduction <- function(reduction, cells, genes) {
+  embeddings <- reduction@cell.embeddings
+  index <- match(cells, gsub("_", "-", rownames(embeddings)))
+  if (anyNA(index)) {
+    return(NULL)
+  }
+  isSubset <- length(cells) < nrow(embeddings)
+  embeddings <- embeddings[index, , drop = FALSE]
+  rownames(embeddings) <- cells
+  reduction@cell.embeddings <- embeddings
+  for (name in c("feature.loadings", "feature.loadings.projected")) {
+    loadings <- methods::slot(reduction, name)
+    isPresent <- rownames(loadings) %in% genes
+    if (!all(isPresent)) {
+      methods::slot(reduction, name) <- loadings[isPresent, , drop = FALSE]
+      isSubset <- TRUE
+    }
+  }
+  if (isSubset) {
+    reduction@misc$isSubset <- TRUE
+  }
+  reduction
+}
 
 #' convertSCEToSeurat
 #' Converts sce object to seurat while retaining all assays and metadata
@@ -1521,7 +1812,7 @@ convertSCEToSeurat <-
 
     # Seurat has a particular way of modifying row/colnames
     # Save row/colnames in metadata
-    seuratRowNames <- gsub("_", "-", rownames(inSCE))
+    seuratRowNames <- .seuratGeneNames(inSCE)
     seuratColNames <- gsub("_", "-", colnames(inSCE))
     inSCE@metadata$seurat$colNames <- seuratColNames
     inSCE@metadata$seurat$rowNames <- seuratRowNames
@@ -1537,7 +1828,7 @@ convertSCEToSeurat <-
     rownames(temp) <- seuratRowNames
     colnames(temp) <- seuratColNames
     seuratObject <- Seurat::CreateSeuratObject(counts = temp)
-    seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
+    isAssay5 <- .isAssay5(seuratObject[["RNA"]])
 
     # Set normalized assay
     if (!is.null(normAssay) && normAssay %in% names(assays(inSCE))) {
@@ -1547,19 +1838,19 @@ convertSCEToSeurat <-
       }
       rownames(tempMatrix) <- seuratRowNames
       colnames(tempMatrix) <- seuratColNames
-      if(seurat.version >= 5.0){
-        seuratObject[["RNA"]]$data  <- tempMatrix
-      }
-      else{
-        seuratObject@assays$RNA@data <- tempMatrix
-      }
-    }else {
-      if(seurat.version >= 5.0){
-        tempMatrix <- Seurat::NormalizeData(seuratObject[["RNA"]]$counts, verbose = FALSE)
-        rownames(tempMatrix) <- seuratRowNames
-        colnames(tempMatrix) <- seuratColNames
-        seuratObject[["RNA"]]$data  <- tempMatrix
-      }
+    } else {
+      # An older assay would keep raw counts as its normalized data
+      tempMatrix <- Seurat::NormalizeData(
+        Seurat::GetAssayData(seuratObject[["RNA"]], "counts"),
+        verbose = FALSE
+      )
+      rownames(tempMatrix) <- seuratRowNames
+      colnames(tempMatrix) <- seuratColNames
+    }
+    if (isAssay5) {
+      seuratObject[["RNA"]]$data <- tempMatrix
+    } else {
+      seuratObject@assays$RNA@data <- tempMatrix
     }
 
     # Set Scaled Assay
@@ -1569,7 +1860,7 @@ convertSCEToSeurat <-
       rownames(tempMatrix) <- seuratRowNames
       colnames(tempMatrix) <- seuratColNames
 
-      if(seurat.version >= 5.0){
+      if (isAssay5) {
         seuratObject[["RNA"]]$scale.data  <- tempMatrix
       }
       else{
@@ -1577,89 +1868,32 @@ convertSCEToSeurat <-
       }
     }
 
-    if(seurat.version >= 5.0){
-      if (!is.null(inSCE@metadata$seurat$obj)) {
-        # what is it looking for here? sequence? idk
-
-        if ((nrow(inSCE@metadata$seurat$obj@assays$RNA) > 0 && ncol(inSCE@metadata$seurat$obj@assays$RNA) > 0) && !is.null(inSCE@metadata$seurat$obj@assays$RNA@meta.data$var.features)) {
-          seuratObject@assays$RNA@meta.data$var.features <-
-            inSCE@metadata$seurat$obj@assays$RNA@meta.data$var.features
-        }
-
-        # if no, then set a new matrix to empty
-        # if (is.null(inSCE@metadata$seurat$obj@assays$RNA@meta.data$var.features)) {
-        #   seuratObject@assays$RNA@meta.data$var.features <-
-        #     data.frame(matrix(NA, nrow = nrow(inSCE@metadata$seurat$obj@assays$RNA), ncol = ncol(inSCE@metadata$seurat$obj@assays$RNA)))
-        # }
-
-        if (!is.null(inSCE@metadata$seurat$obj@reductions) && !is.null(inSCE@metadata$seurat$obj@reductions$pca)) {
-          seuratObject@reductions$pca <-
-            inSCE@metadata$seurat$obj@reductions$pca
-        }
-        if ((nrow(inSCE@metadata$seurat$obj@assays$RNA) > 0 && ncol(inSCE@metadata$seurat$obj@assays$RNA) > 0) && !is.null(inSCE@metadata$seurat$obj@assays$RNA@meta.data)) {
-          seuratObject@assays$RNA@meta.data <-
-            inSCE@metadata$seurat$obj@assays$RNA@meta.data
-          #seuratObject <-
-          #  SeuratObject::AddMetaData(seuratObject, inSCE@metadata$seurat$obj@assays$RNA@meta.data)
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$ica)) {
-          seuratObject@reductions$ica <-
-            inSCE@metadata$seurat$obj@reductions$ica
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$tsne)) {
-          seuratObject@reductions$tsne <-
-            inSCE@metadata$seurat$obj@reductions$tsne
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$umap)) {
-          seuratObject@reductions$umap <-
-            inSCE@metadata$seurat$obj@reductions$umap
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@meta.data)) {
-          #seuratObject@meta.data <-
-            #inSCE@metadata$seurat$obj$meta.data[match(colnames(seuratObject), rownames(inSCE@metadata$seurat$obj$meta.data)),]
-          seuratObject <-
-            SeuratObject::AddMetaData(seuratObject, inSCE@metadata$seurat$obj@meta.data[match(colnames(seuratObject), rownames(inSCE@metadata$seurat$obj@meta.data)),])
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@commands)) {
-          seuratObject@commands <- inSCE@metadata$seurat$obj@commands
+    # Restore the results of earlier steps. The stored object can have another
+    # assay class than the new one, for example after reading a saved object.
+    stored <- inSCE@metadata$seurat$obj
+    if (!is.null(stored)) {
+      isStoredAssay5 <- .isAssay5(stored@assays$RNA)
+      # The cells can be a subset of the stored ones, or in another order
+      cells <- colnames(seuratObject)
+      for (name in c("pca", "ica", "tsne", "umap")) {
+        if (!is.null(stored@reductions[[name]])) {
+          seuratObject@reductions[[name]] <-
+            .matchReduction(stored@reductions[[name]], cells,
+                            rownames(seuratObject))
         }
       }
-    }
-    else{
-      if (!is.null(inSCE@metadata$seurat$obj)) {
-        if (length(inSCE@metadata$seurat$obj@assays$RNA@meta.data$var.features) > 0) {
-          seuratObject@assays$RNA@meta.data$var.features <-
-            inSCE@metadata$seurat$obj@assays$RNA@meta.data$var.features
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$pca)) {
-          seuratObject@reductions$pca <-
-            inSCE@metadata$seurat$obj@reductions$pca
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@assays$RNA@meta.features)) {
-          seuratObject@assays$RNA@meta.features <-
-            inSCE@metadata$seurat$obj@assays$RNA@meta.features
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$ica)) {
-          seuratObject@reductions$ica <-
-            inSCE@metadata$seurat$obj@reductions$ica
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$tsne)) {
-          seuratObject@reductions$tsne <-
-            inSCE@metadata$seurat$obj@reductions$tsne
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@reductions$umap)) {
-          seuratObject@reductions$umap <-
-            inSCE@metadata$seurat$obj@reductions$umap
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@meta.data)) {
-          #seuratObject@meta.data <- inSCE@metadata$seurat$obj@meta.data[match(colnames(seuratObject), rownames(inSCE@metadata$seurat$obj@meta.data)),]
-          seuratObject <-
-            SeuratObject::AddMetaData(seuratObject, inSCE@metadata$seurat$obj$meta.data[match(colnames(seuratObject), rownames(inSCE@metadata$seurat$obj$meta.data)),])
-        }
-        if (!is.null(inSCE@metadata$seurat$obj@commands)) {
-          seuratObject@commands <- inSCE@metadata$seurat$obj@commands
-        }
+      # The new object has the totals of the current genes
+      isTotal <- colnames(stored@meta.data) %in% c("nCount_RNA",
+                                                   "nFeature_RNA")
+      storedMetaData <- stored@meta.data[, !isTotal, drop = FALSE]
+      storedCells <- gsub("_", "-", rownames(storedMetaData))
+      if (any(cells %in% storedCells)) {
+        storedMetaData <- storedMetaData[match(cells, storedCells), ,
+                                         drop = FALSE]
+        rownames(storedMetaData) <- cells
+        seuratObject <- SeuratObject::AddMetaData(seuratObject, storedMetaData)
       }
+      seuratObject@commands <- stored@commands
     }
     # Set colData from inSCE object if required
     if (!is.null(colData(inSCE)) && copyColData) {
@@ -1707,10 +1941,22 @@ convertSCEToSeurat <-
     }
 
     # Set row data
-    if(seurat.version >= 5) {
-        seuratObject@assays$RNA@meta.data <- as.data.frame(rowData(inSCE))
+    if (isAssay5) {
+      seuratObject@assays$RNA@meta.data <- as.data.frame(rowData(inSCE))
     } else {
-        seuratObject@assays$RNA@meta.features <- as.data.frame(rowData(inSCE))
+      featureData <- as.data.frame(rowData(inSCE))
+      rownames(featureData) <- rownames(seuratObject@assays$RNA)
+      seuratObject@assays$RNA@meta.features <- featureData
+    }
+    # rowData holds the variable features only if both assays are an Assay5 and
+    # they were selected with this package, not before convertSeuratToSCE()
+    if (!is.null(stored) &&
+          (!(isAssay5 && isStoredAssay5) ||
+             length(Seurat::VariableFeatures(seuratObject)) == 0)) {
+      variableFeatures <- getSeuratVariableFeatures(inSCE)
+      if (length(variableFeatures) > 0) {
+        Seurat::VariableFeatures(seuratObject) <- variableFeatures
+      }
     }
 
     # Set 'decontXCounts' assay to seurat object if required
@@ -1718,8 +1964,8 @@ convertSCEToSeurat <-
         copyDecontX) {
       decontM <- SummarizedExperiment::assay(inSCE, "decontXcounts")
       colnames(decontM) <- colnames(seuratObject)
-      rownames(decontM) <- gsub('_', '-', rownames(decontM))
-      if(seurat.version >= 5.0){
+      rownames(decontM) <- seuratRowNames
+      if (isAssay5) {
         # CreateAssayObject and similar were moved to SeuratObject now (added it to suggests)
         seuratObject[["decontXcounts"]] <-
           SeuratObject::CreateAssay5Object(counts = .convertToMatrix(decontM))
@@ -1741,6 +1987,11 @@ convertSCEToSeurat <-
 #' runSeuratSCTransform
 #' Runs the \link[Seurat]{SCTransform} function to transform/normalize the input
 #' data
+#' @details The output assay is the \code{data} layer of Seurat's SCTransform
+#' assay: the log1p of the counts after correction for sequencing depth.
+#' SCTransform drops genes that are found in fewer than 5 cells. These genes
+#' are kept in the output with a value of 0 in every cell, and a message says
+#' how many there are.
 #' @param inSCE Input SingleCellExperiment object
 #' @param normAssayName Name for the output data assay. Default
 #' \code{"SCTCounts"}.
@@ -1748,6 +1999,7 @@ convertSCEToSeurat <-
 #' @param verbose Logical value indicating if informative messages should
 #'  be displayed. Default is \code{TRUE}.
 #' @return Updated SingleCellExperiment object containing the transformed data
+#' in the assay \code{normAssayName}
 #' @export
 #' @examples
 #' data("mouseBrainSubsetSCE", package = "singleCellTK")
@@ -1756,12 +2008,12 @@ runSeuratSCTransform <- function(inSCE,
                                  normAssayName = "SCTCounts",
                                  useAssay = "counts",
                                  verbose = TRUE) {
+  inSCE <- .removeOldSCTCounts(inSCE, normAssayName)
   seuratObject <- base::suppressWarnings(
     Seurat::SCTransform(
       object = convertSCEToSeurat(inSCE, useAssay),
       assay = "RNA",
       new.assay.name = "SCTransform",
-      do.correct.umi = FALSE,
       verbose = verbose
     )
   )
@@ -1814,7 +2066,7 @@ runSeuratSCTransform <- function(inSCE,
       if (varFeatures) {
         inSCE@metadata$seurat$obj$RNA$"var.features" <- NULL
         inSCE@metadata$seurat$obj$RNA$meta.features <-
-          data.frame(row.names = make.unique(gsub("_", "-", rownames(inSCE))))
+          data.frame(row.names = .seuratGeneNames(inSCE))
         #inSCE@metadata$seurat$heatmap_pca <- NULL
       }
       if (PCA) {
@@ -1835,18 +2087,17 @@ runSeuratSCTransform <- function(inSCE,
     }
     if(methods::is(inSCE@metadata$seurat$obj, "Seurat")) {
       if (varFeatures) {
-        seurat.version <- .getSeuratObjectMajorVersion(inSCE@metadata$seurat$obj)
-        if (seurat.version >= 5.0) {
+        if (.isAssay5(inSCE@metadata$seurat$obj@assays$RNA)) {
           #methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.data$var.features <-
           #  logical()
           methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.data <-
-          data.frame(row.names = make.unique(gsub("_", "-", rownames(inSCE))))
+          data.frame(row.names = .seuratGeneNames(inSCE))
         }
         else {
           methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@var.features <-
             logical()
           methods::slot(inSCE@metadata$seurat$obj, "assays")[["RNA"]]@meta.features <-
-            data.frame(row.names = make.unique(gsub("_", "-", rownames(inSCE))))
+            data.frame(row.names = .seuratGeneNames(inSCE))
         }
         inSCE@metadata$seurat$heatmap_pca <- NULL
       }
@@ -1886,7 +2137,9 @@ runSeuratSCTransform <- function(inSCE,
 #' \link[Seurat]{FindIntegrationAnchors} function.
 #' @param kWeight Number of neighbours to use when weigthing the anchors in the
 #' \link[Seurat]{IntegrateData} function.
-#' @param ndims Number of dimensions to use. Default \code{10}.
+#' @param ndims Dimensions to use. One number n means the dimensions 1 to n, and
+#' a vector such as \code{2:10} means exactly those dimensions. Default
+#' \code{10}.
 #'
 #' @return A \code{SingleCellExperiment} object that contains the
 #' batch-corrected assay inside the \code{altExp} slot of the object
@@ -1911,6 +2164,8 @@ runSeuratIntegration <- function(inSCE,
          "parameters.")
   }
 
+  dims <- .getDims(ndims, argName = "ndims")
+
   #create seurat object
   seuratObject <- convertSCEToSeurat(inSCE, useAssay)
   rownames(seuratObject@meta.data) <- gsub("_", "-",
@@ -1927,13 +2182,13 @@ runSeuratIntegration <- function(inSCE,
   seurat.anchors <-
     Seurat::FindIntegrationAnchors(
       object.list = seurat.list,
-      dims = seq(ndims),
+      dims = dims,
       k.anchor = kAnchor,
       k.filter = kFilter
     )
   seurat.integrated <-
     Seurat::IntegrateData(anchorset = seurat.anchors,
-                          dims = seq(ndims),
+                          dims = dims,
                           k.weight = kWeight)
   
   #store results back in altExp slot of sce object
@@ -2336,7 +2591,9 @@ plotSeuratGenes <- function(inSCE,
 #'
 #' @param inSCE Input \code{SingleCellExperiment} object.
 #'
-#' @return A list of variable feature names.
+#' @return A character vector of the variable features that are still in
+#' \code{inSCE}, as named by Seurat (with "-" instead of "_" or "|"), or
+#' \code{NULL} if there are none.
 #' @export
 getSeuratVariableFeatures <- function(inSCE) {
   obj <- S4Vectors::metadata(inSCE)$seurat$obj
@@ -2348,6 +2605,11 @@ getSeuratVariableFeatures <- function(inSCE) {
     if (methods::is(obj, "Seurat")) {
       result <- Seurat::VariableFeatures(obj)
     }
+  }
+  # Leave out genes that were removed since
+  result <- result[result %in% .seuratGeneNames(inSCE)]
+  if (length(result) == 0) {
+    result <- NULL
   }
   return(result)
 }

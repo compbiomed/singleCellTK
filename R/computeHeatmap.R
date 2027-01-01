@@ -8,8 +8,10 @@
 #' @param inSCE Input \code{SingleCellExperiment} object.
 #' @param useAssay Specify the name of the assay that will be scaled
 #'  by this function for the features that are used in the heatmap.
-#' @param dims Specify the number of dimensions to use for heatmap. Default
-#' \code{10}.
+#' @param dims Specify the dimensions to use for heatmap. One number n means the
+#' dimensions 1 to n, and a vector such as \code{c(2, 5)} means exactly those
+#' dimensions. One later dimension can't be chosen alone. Dimensions that the
+#' reduction doesn't have are left out, with a message. Default \code{10}.
 #' @param nfeatures Specify the number of features to use for heatmap. Default
 #' is \code{30}.
 #' @param cells Specify the samples/cells to use for heatmap computation.
@@ -27,7 +29,8 @@
 #' @param externalReduction Specify an external reduction if not present in
 #' the input object. This external reduction should be created
 #' using \code{CreateDimReducObject} function.
-#' @return Heatmap plot object.
+#' @return A list with one heatmap plot object for each dimension. If the
+#' dimensions aren't 1 to n, they are the names of the list.
 #' @export
 computeHeatmap <- function(inSCE,
                            useAssay,
@@ -46,7 +49,6 @@ computeHeatmap <- function(inSCE,
   assays <- NULL
   ncol <- NULL
   projected <- FALSE
-  dims <- seq(dims)
 
   if (!is.null(externalReduction)) {
     if (reduction == "pca") {
@@ -56,6 +58,7 @@ computeHeatmap <- function(inSCE,
       object@reductions <- list(ica = externalReduction)
     }
   }
+  dims <- .getDims(dims, ncol(object[[reduction]]))
 
   if (length(x = dims) > 2) {
     ncol <- 3
@@ -197,5 +200,9 @@ computeHeatmap <- function(inSCE,
       grid::grid.grabExpr(suppressMessages(ComplexHeatmap::draw(hm)))
   }
 
+  # Without names, the position is the dimension
+  if (!identical(dims, seq_along(dims))) {
+    names(plots) <- dims
+  }
   return(plots)
 }
