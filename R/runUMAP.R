@@ -41,12 +41,16 @@
 #' @param scale Whether \code{useAssay} matrix will need to be standardized.
 #' Default \code{TRUE}.
 #' @param pca Logical. Whether to perform dimension reduction with PCA before
-#' UMAP. Ignored when using \code{useReducedDim}. Default \code{TRUE}.
-#' @param initialDims Number of dimensions from PCA to use as input in UMAP.
+#' UMAP. Ignored when using \code{useReducedDim}, which is always limited to
+#' \code{initialDims} dimensions. Default \code{TRUE}.
+#' @param initialDims Number of dimensions to use as input in UMAP. This also
+#' applies to \code{useReducedDim}: if it has more dimensions, they are reduced
+#' to this number with another PCA. To use all of them, give their number.
 #' Default \code{10}.
 #' @param nNeighbors The size of local neighborhood used for manifold
 #' approximation. Larger values result in more global views of the manifold,
-#' while smaller values result in more local data being preserved. Default
+#' while smaller values result in more local data being preserved. For a sample
+#' with fewer cells, the number of its cells is used. Default
 #' \code{30}. See \code{\link[scater]{calculateUMAP}} for more information.
 #' @param nIterations The number of iterations performed during layout
 #' optimization. Default is \code{200}.
@@ -121,7 +125,7 @@ runUMAP <- function(inSCE, useReducedDim = "PCA", useAssay = NULL,
       initialDims <- NULL
     }
     
-    nNeighbors <- min(ncol(sceSample), nNeighbors)
+    sampleNeighbors <- min(ncol(sceSample), nNeighbors)
     if(isTRUE(verbose)) {
       p <- paste0(date(), " ... Computing Scater UMAP for sample '",
                   samples[i], "'.")
@@ -131,7 +135,7 @@ runUMAP <- function(inSCE, useReducedDim = "PCA", useAssay = NULL,
     umapRes <- withr::with_seed(seed, {
       scater::calculateUMAP(sceSample, exprs_values = useAssayTemp,
                                        dimred = useReducedDim, scale = scale,
-                                       n_neighbors = nNeighbors,
+                                       n_neighbors = sampleNeighbors,
                                        learning_rate = alpha,
                                        min_dist = minDist, spread = spread,
                                        n_sgd_threads = 1, pca = initialDims,
