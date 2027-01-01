@@ -193,3 +193,14 @@ test_that("Seurat embeddings accept 'dims' as a vector", {
                  .embed(method, pcs[, 1:5], dims = 5), info = method)
   }
 })
+
+test_that("a small sample doesn't change the UMAP of the next sample", {
+  sce$size <- rep(c("small", "big"), c(15, ncol(sce) - 15))
+  reducedDim(sce, "PCs") <- pcs
+  umap <- function(x, ...) {
+    reducedDim(runUMAP(x, useReducedDim = "PCs", verbose = FALSE, ...), "UMAP")
+  }
+  isBig <- sce$size == "big"
+  expect_equal(unname(umap(sce, sample = "size")[isBig, ]),
+               unname(umap(sce[, isBig])))
+})
