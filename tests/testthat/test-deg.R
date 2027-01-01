@@ -481,3 +481,29 @@ test_that("Wilcoxon DE by index works with the default arguments", {
   expect_error(runWilcox(sceBatches, index1 = alpha, classGroup1 = "alpha"),
                regexp = "Only one of")
 })
+
+test_that("the scale of a numeric covariate doesn't change MAST's fold changes", {
+  sim <- .simOnOff()
+  age <- withr::with_seed(2, sample(20:80, ncol(sim), replace = TRUE))
+  run <- function(values) {
+    sim$age <- values
+    .runSimMAST(sim, covariates = c("age", "batch"))
+  }
+  res <- run(age - mean(age))
+  expect_false(all(is.na(res$Log2_FC)))
+  for (values in list(age, age + 1000, age - 1000)) {
+    shifted <- run(values)
+    shifted <- shifted[match(res$Gene, shifted$Gene), ]
+    expect_equal(shifted$Log2_FC, res$Log2_FC, tolerance = 1e-5)
+    expect_equal(shifted$Pvalue, res$Pvalue, tolerance = 1e-5)
+  }
+  # Only the cells of the two groups count, not the others
+  other <- sim
+  colnames(other) <- paste0("other", seq_len(ncol(other)))
+  other$cond <- "C"
+  other$age <- 5000
+  sim$age <- age
+  all <- .runSimMAST(cbind(sim, other), covariates = c("age", "batch"))
+  expect_equal(all$Log2_FC[match(res$Gene, all$Gene)], res$Log2_FC,
+               tolerance = 1e-5)
+})

@@ -89,8 +89,10 @@ test_that("combineSCE warns if the uncorrected counts are missing too", {
   assays(countsFirst$corrected) <- rev(assays(pair$corrected))
   for (sceList in list(pair, rev(pair), countsFirst, rev(countsFirst))) {
     warnings <- testthat::capture_warnings(res <- combineSCE(sceList))
-    expect_length(warnings, 1)
-    expect_match(warnings, "'skipped' has no assay 'SoupX'.*'counts'.*zeros")
+    expect_match(warnings, "'skipped' has no assay 'SoupX'.*'counts'.*zeros",
+                 all = FALSE)
+    # One more warning, about the counts and the logcounts
+    expect_length(warnings, 2)
     soupX <- as.matrix(assay(res, "SoupX"))
     expect_true(all(soupX[, colnames(pair$skipped)] == 0))
     expect_equal(soupX[rownames(pair$corrected), colnames(pair$corrected)],
@@ -101,16 +103,28 @@ test_that("combineSCE warns if the uncorrected counts are missing too", {
   }
 })
 
-test_that("combineSCE still fills other missing assays with zeros", {
+test_that("combineSCE warns when it fills missing assays with zeros", {
   pair <- makePair()
   S4Vectors::metadata(pair$corrected)$sctk <- NULL
-  expect_no_warning(res <- combineSCE(pair))
-  expect_equal(sum(assay(res, "SoupX")[, colnames(pair$skipped)]), 0)
+  sceList <- c(pair, list(third = pair$skipped))
+  colnames(sceList$third) <- c("t1", "t2")
+  assay(sceList$third, "logcounts") <- log1p(counts(sceList$third))
+  warnings <- testthat::capture_warnings(res <- combineSCE(sceList))
+  # One warning names every such assay, and the objects without it
+  expect_length(warnings, 1)
+  expect_match(warnings, "zeros")
+  expect_match(warnings, "'SoupX': 'skipped', 'third'")
+  expect_match(warnings, "'logcounts': 'skipped', 'corrected'")
+  expect_no_match(warnings, "'counts'")
+  expect_equal(sum(assay(res, "SoupX")[, c("s1", "s2", "t1", "t2")]), 0)
+
+  # Nothing is missing, so there is no warning
+  expect_no_warning(combineSCE(list(pair$skipped, pair$skipped)))
 })
 
 test_that("combineSCE ignores SoupX metadata without assay names", {
   pair <- makePair()
   getSoupX(pair$corrected, sampleID = "all_cells") <- list(rhoEst = 0.1)
-  expect_no_warning(res <- combineSCE(pair))
+  expect_warning(res <- combineSCE(pair), "'SoupX': 'skipped'")
   expect_equal(getSoupX(res)$corrected$rhoEst, 0.1)
 })

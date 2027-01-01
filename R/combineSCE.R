@@ -302,6 +302,26 @@
   useAssay[1]
 }
 
+# Zeros look like real values, so tell which assays of which objects get them.
+# Assays from runSoupX() have their own warnings.
+.warnMissingAssays <- function(assayList, assayNames, sceNames) {
+  missingFrom <- lapply(stats::setNames(nm = assayNames), function(assayName) {
+    hasAssay <- vapply(assayList, function(x) assayName %in% names(x),
+                       logical(1))
+    sceNames[!hasAssay]
+  })
+  missingFrom <- missingFrom[lengths(missingFrom) > 0]
+  if (length(missingFrom) == 0) {
+    return(invisible())
+  }
+  objects <- vapply(missingFrom, function(x) {
+    paste0("'", x, "'", collapse = ", ")
+  }, character(1))
+  warning("Some objects don't have every assay. In the combined object, these ",
+          "assays are zeros for their cells, which are not real values:",
+          paste0("\n'", names(missingFrom), "': ", objects), call. = FALSE)
+}
+
 .mergeAssaySCE <- function(sceList, sceNames) {
   soupXAssays <- .getSoupXAssays(sceList)
   UnionAssays <- Reduce(function(d1, d2) base::union(d1, d2),
@@ -312,6 +332,9 @@
     unique(unlist(lapply(sceList, colnames)))
   )
   
+  .warnMissingAssays(assayList, setdiff(UnionAssays, names(soupXAssays)),
+                     sceNames)
+
   asList <- list()
   for (idx in seq_along(assayList)){
     assay <- assayList[[idx]]
@@ -430,8 +453,9 @@
 #' objects in sceList. The colData is merged. If only some objects have results
 #' of \code{\link{runSoupX}}, the others get their uncorrected counts in the
 #' SoupX assay, with a warning. An object without the assay of uncorrected
-#' counts gets zeros there, as in any other assay that it lacks, also with a
-#' warning.
+#' counts gets zeros there, also with a warning. The same happens with any other
+#' assay that only some objects have, such as \code{logcounts}: the cells of the
+#' others get zeros, and a warning names the assay and the objects.
 #' @examples
 #' data(scExample, package = "singleCellTK")
 #' combinedsce <- combineSCE(list(sce,sce), by.r = NULL, by.c = NULL, combined = TRUE)
