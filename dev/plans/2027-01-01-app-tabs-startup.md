@@ -36,7 +36,8 @@ K-means selector is also shown for Scanpy, so no new one is needed.
     - The result is stored under the name as typed, but plotted under the name
       with spaces replaced by `_`. Use the second for both.
     - The default name contains the resolution of the Seurat box. Use the
-      Scanpy box, and update the name when it changes, as for Seurat.
+      Scanpy box, and update the name when it changes, but not after the user
+      typed another one.
     - The name box stays turned off after Seurat was selected. Turn it on.
     - Without Python, `runScanpyFindClusters()` only gives a warning and
       returns the object unchanged. The app would then plot a column that
@@ -45,6 +46,13 @@ K-means selector is also shown for Scanpy, so no new one is needed.
       a message that Scanpy isn't available if no column comes back. The app's
       object is only replaced if the run worked. Also stop if no `reducedDim` is
       selected, as for K-means.
+- Added during the work: `runScanpyFindClusters()` stops for a `reducedDim` with
+  column names, such as a PCA of scater ("InvalidIndexError"). This was seen in
+  the first real run with Scanpy. The app passes the matrix without names, as
+  `externalReduction`. As for Seurat, it uses at most the dimensions that the
+  matrix has; the default of 10 would fail for a UMAP. The function itself
+  (`R/scanpyFunctions.R`) isn't changed here, so the same call still fails in
+  the console.
 
 **Results:** none change, because neither worked before.
 
@@ -80,6 +88,24 @@ session. Both are made safe:
   missing value. An import can also hit the second case.
 - `updateAssayInputs()`, if the feature selection method isn't known yet.
 
+Added after the review: an error in one of these updates would end the session
+at startup, and keep the later ones from running.
+
+- Each update now runs on its own. The errors are logged and shown in one message,
+  and the rest of the page is filled. After an import, the results of the
+  earlier object are therefore always cleared.
+- A Seurat report without markers, as `reportSeuratDimRed()` makes, stopped with
+  an error, because the app expected a table of markers. This part is now left
+  out. No report writes this table today.
+- `updateFeatureAnnots()` stopped for a nested table in `rowData`. Such columns,
+  and lists, are no longer offered as feature IDs or names, which need one value
+  for each feature. The same columns no longer stop the colors of
+  the heatmap tab and the groups for Seurat's markers, which a report opens on
+  the first column.
+- The values of the two lists for feature names are now the names of the
+  columns, and the examples are only shown. So the lists can keep their
+  selection (section 3), and names with spaces work.
+
 An import also adds a `sample` column if there is no `sample` or `Sample`
 column, and selects it on the QC tab. Do the same at startup (decision 1).
 Move this step into a helper, `.addSampleVariable()`, used by both. At startup
@@ -89,8 +115,10 @@ because the QC tab lists the columns of one and reads the other.
 **Results:** none change.
 
 **Test:** run the startup code with `testServer()` with and without an object,
-and check which functions are called and what is selected. Run
-`updateFeatureAnnots()` with an empty `rowData` and with missing values in each
+and check which functions are called and what is selected. Let one update fail, at
+startup and after an import: the others run, there is one message, and the old
+results are gone. Start with a report without markers, and with lists and tables
+as annotations. Run `updateFeatureAnnots()` with an empty `rowData` and with missing values in each
 column. Test the helper on objects with `sample`, `Sample`, and neither.
 
 ### 3. Selections are lost after a run (#855, and the rest of #615)
@@ -124,11 +152,18 @@ this. The issue also says that other tabs have similar problems. They do:
 
 **Change:**
 
-- a. Keep the class and its values in a `reactiveVal()`, which only reacts if
-  they really change. The boxes are drawn again only then. If the values
-  change, for example after filtering, the chosen values that still exist are
-  kept. If the class changes, the boxes are emptied, as now: cluster "1" of one
-  clustering isn't cluster "1" of another.
+- a. Keep the class and the value of each cell in a `reactiveVal()`, which only
+  reacts if they really change. The boxes are drawn again only then. Chosen
+  values are kept if the class is the same and the cells that were there before
+  still have their values, for example after filtering. Cells are compared by
+  name, or by an annotation that is different for each cell, such as the barcode,
+  if the object has no cell names. Otherwise the boxes are emptied: cluster
+  "1" of one clustering isn't cluster "1" of another, also if both have the same
+  name. The comparison is with what the box last showed, because Shiny doesn't
+  draw it while its tab is hidden. (Changed after the review: the first version only compared the values,
+  and with the last change.)
+- A list, nested table or raw vector can't be used as a class. The boxes then
+  have no choices.
 - b. A small helper, `.keepSelected()`, returns the part of the selection that
   still exists. The three functions use it for every list. If nothing is left,
   the default is used, as now. Lists that already set a selection on purpose,
@@ -137,11 +172,15 @@ this. The issue also says that other tabs have similar problems. They do:
   `isolate()`, so that a choice by the user doesn't run the functions again.
 - The list of variables on the Pathway tab also goes back when switching between
   VAM and GSVA. The genes on the Bubble Plot tab are emptied after each change
-  if the object has a default gene name column. Use the helper in both places.
-- The box for groups on the Bubble Plot tab (`output$bpClusterUI`), and the
-  number boxes of Seurat integration and ZINB-WaVE, are also drawn again after
+  if the object has a default gene name column. Use the helper in both places. The
+  genes are emptied if the names come from another column, or if the genes have
+  other names.
+- "Columns to display" for the manual selection of cells keeps its columns, but
+  its table is drawn again with all of them. Draw it with the selected ones.
+- The box for the cluster variable on the Bubble Plot tab
+  (`output$bpClusterUI`), and the number boxes of Seurat integration and ZINB-WaVE, are also drawn again after
   each change. Found by reading the code. They get the same treatment: keep the
-  group, and draw the number boxes again only if the number of genes changes.
+  variable, and draw the number boxes again only if the number of genes changes.
 
 **Left as it is:** the lists of assays. They deliberately go to the recommended
 assay, for example to `logcounts` after normalization. Keeping the old choice
@@ -152,7 +191,9 @@ list had gone back will now get the variable that they chose.
 
 **Test:** `.keepSelected()` on its own. With `testServer()`: change the object
 without changing the class (selection kept, box not drawn again), remove a
-value (only that one is dropped), change the class (emptied). For the three
+value (only that one is dropped), change the class (emptied), give the cells
+other values under the same name (emptied), and change the class twice before the
+boxes are drawn (emptied). Use lists and tables as the class. For the three
 functions, check that each list gets the current selection, and the default if
 it no longer exists.
 
@@ -170,19 +211,19 @@ if the user clicks OK. Without this check, OK would use the numbers of the
 previous filter, because Shiny keeps the values of removed boxes.
 
 The heatmap has the same mistake: `circlize::colorRamp2()` stops if a
-"Continuous" annotation has missing values, or the same value in every cell. In
-the two places that compute the color range, use the finite values, and widen a
-range of one value a little. If there are no finite values, stop with a message
-that names the annotation. The limits of the "Trim" slider on the same tab also
-ignore missing values. The errors were reproduced with the function, not in the
-app.
+"Continuous" annotation has missing values. In the two places that compute the
+color range, use the finite values. The limits of the "Trim" slider on the same
+tab also ignore missing values. The errors were reproduced with the function,
+not in the app. (Changed during the work: no extra handling for columns with one
+value or none. "Continuous" is only offered for more than 12 different values.)
 
 **Results:** none change.
 
 **Test:** call the function with `c(1, 2, NA)`, values without `NA`, and only
 `NA`, and check the text. Check that OK on a column with only `NA` gives the
-message, also with numbers from a previous filter. Check the range with a small
-helper, `.finiteRange()`, for missing values, one value, and no values.
+message, also with numbers from a previous filter. Draw a heatmap with missing
+values in an annotation of the cells and of the genes, and check the colors and
+the limits of the slider.
 
 ### 5. Duplicate ids and the console script (#802)
 
@@ -314,7 +355,10 @@ Two notes for the future test suite:
 - "Export" as PDF in the filter tables of the app goes wrong for tables with 35
   rows or fewer, because its loop over the pages counts backwards. Found by
   reading the code. It needs its own issue.
-- The Scanpy clustering itself wasn't run, because Scanpy isn't installed here.
+- "Add a Filter" ends the session if the first annotation is a list or a nested
+  table. Seen in the running app; `devel` has the same code.
+- `plotSCEDimReduceColData()` needs cell names, so the plot on the Clustering tab
+  shows an error for an object without them. This is in `R/ggPlotting.R`.
 
 ## Tests
 
@@ -369,6 +413,8 @@ in 5, and the download in 7. They are errors in common steps, or can lead to
 wrong results. The rest can stay on `devel`.
 
 ## Decisions for the maintainer
+
+Approved on 2027-01-01, all as recommended.
 
 1. **Add a `sample` column at startup if the object has none?** An import
    already does this. Without it, the QC tab would select the first column,
