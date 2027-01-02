@@ -209,6 +209,33 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
   inSCE
 }
 
+# The part of the selection in a list that is among its new choices. If nothing
+# is left, `default`; NULL lets Shiny choose.
+.keepSelected <- function(selected, choices, default = NULL) {
+  kept <- selected[selected %in% choices]
+  if (length(kept) == 0) default else kept
+}
+
+# Do the cells or features that are in both `old` and `new` still have the same
+# labels? These are vectors with the names of the cells or features. A selected
+# label, such as cluster "1", only means the same as before in this case.
+.sameLabels <- function(old, new) {
+  isUnique <- function(x) !is.null(names(x)) && !anyDuplicated(names(x))
+  if (!isUnique(old) || !isUnique(new)) {
+    return(!is.null(new) && identical(old, new))
+  }
+  both <- intersect(names(old), names(new))
+  length(both) > 0 && identical(old[both], new[both])
+}
+
+# For DT: hides the columns of a table that aren't in `shown`, or none if the
+# table has none of these. Column 0 has the row names.
+.hideColumns <- function(columns, shown) {
+  shown <- .keepSelected(shown, columns)
+  if (is.null(shown)) return(list())
+  list(list(visible = FALSE, targets = which(!columns %in% shown)))
+}
+
 # The values of a column of cells or features. NULL if it doesn't have a single
 # value for each of them, such as a list or a nested table, or if the values
 # can't be sorted (raw).
