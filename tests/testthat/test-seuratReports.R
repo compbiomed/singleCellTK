@@ -91,9 +91,11 @@ test_that("the report keeps imported genes that can't be plotted (#849)", {
 })
 
 # Knits the templates of reportSeuratRun() in order, without making the HTML
-# file. 'kableExtra' and 'ggpubr' are loaded by the templates but not used.
-.knitRun <- function(inSCE, forceRun = FALSE, ...) {
-  template <- system.file("rmarkdown/seurat/reportSeuratRun.Rmd",
+# file, or another template alone. 'kableExtra' and 'ggpubr' are loaded by the
+# templates but not used.
+.knitRun <- function(inSCE, forceRun = FALSE, ...,
+                     template = "reportSeuratRun.Rmd") {
+  template <- system.file("rmarkdown/seurat", template,
                           package = "singleCellTK")
   withr::local_dir(withr::local_tempdir())
   env <- new.env(parent = asNamespace("singleCellTK"))
@@ -113,6 +115,7 @@ test_that("the report keeps imported genes that can't be plotted (#849)", {
     list(...), keep.null = TRUE
   )
   list2env(args, env)
+  env$data <- inSCE
   env$params <- c(list(authors = NULL, subtitle = NULL, sce = inSCE), args)
   oldOptions <- knitr::opts_chunk$get()
   withr::defer(knitr::opts_chunk$restore(oldOptions))
@@ -186,7 +189,7 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
   expect_equal(.pca(res$sce), .pca(x))
   expect_match(res$text, "contained the +40 +top most variable")
 
-  # Clusters, tSNE and UMAP of an earlier PCA are kept or repeated in the same way
+  # Clusters, tSNE and UMAP are made again after a new PCA
   cluster <- "Seurat_louvain_Resolution0.3"
   x <- .quiet({
     x <- runSeuratFindClusters(x, resolution = 0.3, dims = 2, verbose = FALSE)
@@ -206,6 +209,14 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
                           check.attributes = FALSE)
       expect_equal(isTRUE(isSame), !forceRun)
     }
+  }
+
+  # The clustering report alone has no new PCA, and keeps the clusters
+  for (plots in c(FALSE, TRUE)) {
+    res <- .knitRun(x, forceRun = TRUE, plotTSNE = plots, plotUMAP = plots,
+                    significant_PC = 5, numClusters = 10,
+                    template = "reportSeuratClustering.Rmd")
+    expect_true(all(res$sce[[cluster]] == "old"))
   }
 
   # The significant components come from the JackStraw scores, and the app reads

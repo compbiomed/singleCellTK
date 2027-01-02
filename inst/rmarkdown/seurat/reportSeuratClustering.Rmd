@@ -37,6 +37,8 @@ editor_options:
 ```{r, echo=FALSE}
 if(!exists("showClusterDesc")) showClusterDesc <- TRUE
 if(!exists("headingClust")) headingClust <- "#"
+# reportSeuratRun.Rmd sets this after a new PCA
+if(!exists("repeatClusters", inherits = FALSE)) repeatClusters <- FALSE
 ```
 
 ```{r, echo=FALSE, message=FALSE, warning=FALSE}
@@ -65,7 +67,7 @@ The clustering results can then be visualized using non-linear dimensionality re
 ```
 
 <!-- Compute -->
-```{r, results='asis', warning=FALSE, message=FALSE,  eval = !(runClustering && all(paste0("Seurat_louvain_Resolution", seq(from = minResolution, to = maxResolution, by=0.1)) %in% names(colData(data)))) || forceRun}
+```{r, results='asis', warning=FALSE, message=FALSE,  eval = !(runClustering && all(paste0("Seurat_louvain_Resolution", seq(from = minResolution, to = maxResolution, by=0.1)) %in% names(colData(data)))) || repeatClusters}
 j <- minResolution
 for(i in 1:(((maxResolution-minResolution)*10)+1)){
   data <- runSeuratFindClusters(data, useReduction = "pca", resolution = j, verbose = FALSE)
@@ -91,7 +93,7 @@ if(!showClusterDesc){
 }
 ```
 
-```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotTSNE && "tsne" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || forceRun}
+```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotTSNE && "tsne" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || repeatClusters}
 data <- runSeuratTSNE(data, useReduction = "pca", dims = significant_PC)
 ```
 
@@ -127,7 +129,7 @@ for(i in 1:(((maxResolution-minResolution)*10)+1)){
 }
 ```
 
-```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotUMAP && "umap" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || forceRun}
+```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotUMAP && "umap" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || repeatClusters}
 data <- runSeuratUMAP(data, useReduction = "pca", dims = significant_PC)
 ```
 

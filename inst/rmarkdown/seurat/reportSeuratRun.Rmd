@@ -114,8 +114,11 @@ resDimRed <- knitr::knit_child(system.file("rmarkdown/seurat", "reportSeuratDimR
 numClusters <- 10 # this should be computed by the code itself (do later)
 showClusterDesc <- TRUE
 headingClust <- "##"
+# Existing clusters, tSNE and UMAP belong to the earlier PCA
+repeatClusters <- runPCA
 
 resClustering <- knitr::knit_child(system.file("rmarkdown/seurat", "reportSeuratClustering.Rmd", package = "singleCellTK"), quiet = TRUE, envir = environment())
+repeatClusters <- FALSE
 ```
 
 # Seurat Run

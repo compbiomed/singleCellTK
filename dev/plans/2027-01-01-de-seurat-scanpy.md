@@ -28,13 +28,8 @@ the altExp, and the scaled data that this package stores does not.
 - If an assay and an altExp have the same name, the assay is used, as now.
 - In an altExp with several assays, the one with the name of the altExp is used,
   otherwise the first.
-- All genes are matched by the row names of the object or, if any isn't found
-  there, all by Seurat's version of them (see #847), which the altExps made by
-  this package have. Never some by one and some by the other, because that could
-  mix up "A_1" and "A-1". If both ways fit but give different genes, stop. Genes
-  are put in the order of the object. If the altExp has exactly the row names of
-  the object, in the same order, it is matched by position, also if gene names
-  are duplicated.
+- Genes are matched by name and put in the order of the object. A name is only
+  used if it can't be seen to mean another gene (see "Which gene is which").
 - Genes that the object doesn't have are left out with a warning (see below).
 - An altExp with all genes is used.
 - `scaledAssay` may have fewer genes, because Seurat allows that.
@@ -58,15 +53,35 @@ decision 3. Now:
 - An altExp without any gene of the object can't be used for `countsAssay` and
   `scaledAssay` (error). `normAssay` gives the same warning as above, because
   all variable genes may have been removed.
-- It stops if the removed genes make a name unclear: with "A-1" and "A-1.1" in
-  the altExp, the "A-1" that is left in the object may be either. This only
-  concerns names with "-" whose shorter form is a gene too, and not names such as
-  "RP11-34P13.7" or "TBCE.1". It can't be noticed if the altExp has only one of
-  the two genes, as is already the case for the variable genes.
 - `.convertToMatrix()` failed for a matrix with one row, which such an altExp can
   have now.
 
-`.isRawAssay()` and `.checkLogNormalized()` will use the same helper. Otherwise
+**Which gene is which** (changed after review). Seurat calls both "A_1" and
+"A-1" "A-1", and a second "TBCE" "TBCE.1". If a gene is then removed from the
+object, the name in the altExp can be that of another gene, which would get the
+wrong values. A wrong gene is worse than an error, so there is one rule: match a
+name only if nothing shows that it can mean another gene. Otherwise stop, or for
+`normAssay` give a warning and normalize the counts.
+
+- The altExps that this package makes from Seurat's results now store the
+  original gene names in their `rowData` (`sctkGeneName`), or `NA` for a name
+  that several genes had. They are matched by these names only. Genes with `NA`
+  are unclear, unless the object has no gene with such a name any more. No other
+  code reads this column. `exportSCE()` writes it with the other `rowData`.
+- Other altExps are those of the user and those in objects saved by earlier
+  versions. If the row names are identical to those of the object, they are
+  matched by position. Else, a name is unclear if the object or the altExp has
+  it more than once (after changing "_" and "|" to "-", if the altExp can have
+  Seurat's names), or if the altExp has "TBCE.1" and the object only has "TBCE".
+
+This can't notice two cases. In an altExp without the stored names, "A-1" can be
+the scaled "A_1", which was removed, while "A-1" itself wasn't scaled. And
+genes with the same name that only changed places look unchanged if the altExp
+is matched by position. Objects with duplicated names now stop for
+`runSeuratPCA(scale = FALSE)` with the scaled data, also if no gene was removed.
+On `devel`, this call always failed.
+
+`.isRawAssay()` and `.checkLogNormalized()` will read altExps too. Otherwise
 raw counts in an altExp would now be scaled without being normalized.
 
 Some of our own code passes `"seuratScaledData"`, which usually has only the
@@ -87,7 +102,8 @@ fit the PCA.
 
 **Test:** the two cases in the issue, `countsAssay`, a gene order that differs,
 fewer genes for each argument, genes that were removed from the object, an
-altExp without any of its genes, duplicated names, a `reducedDim` name, gene
+altExp without any of its genes, a table of duplicated and similar names with
+removed and reordered genes that compares each value with its source gene, a `reducedDim` name, gene
 names with "_", and raw counts in an altExp with `runSeuratScaleData()`, for both
 Seurat assay classes.
 
@@ -241,9 +257,10 @@ the cell data.
 **Change:** use Seurat's `Reductions()`, `[["pca"]]` and `JS()`. Whether the PCA
 is run is decided once, at the start. Otherwise the PCA would always be found
 afterwards, and its settings, which the app reads, would not be stored. No other
-template has this pattern. With `forceRun = TRUE`, existing clusters, tSNE and
-UMAP are made again too. Otherwise the working check would keep those of the
-earlier PCA. This has its own commits.
+template has this pattern. If `reportSeuratRun()` makes a new PCA, it also makes
+existing clusters, tSNE and UMAP again. Otherwise the working check would keep
+those of the earlier PCA. `reportSeuratClustering()` and `reportSeuratResults()`
+alone keep existing clusters, as before. This has its own commits.
 
 **Results change:** no, the reports failed. **Test:** knit `reportSeuratRun.Rmd`
 with all of its templates, with existing results that are kept or made again,
@@ -370,7 +387,8 @@ aren't ported.
   message. This also applies to Seurat functions with the name of an `altExp` in
   `useAssay`. Rerun these if the `altExp` has all genes. If it has fewer, there
   is now a warning or an error. Genes that were removed from the object are left
-  out with a warning. By default, `runSeuratICA()` now uses
+  out with a warning. If gene names can mean more than one gene, there is an
+  error, or a warning for normalized data. By default, `runSeuratICA()` now uses
   `"seuratNormData"` if `scale = TRUE` (#841).
 * The differential expression functions, `runFindMarker()`,
   `diffAbundanceFET()` and `runTSCAN()` now say what is wrong if covariates or
@@ -389,7 +407,8 @@ aren't ported.
   for imported Seurat objects, and use them for the PCA. They also work with the
   older Seurat assay class (#849).
 * `reportSeuratRun()` and `reportSeuratClustering()` no longer fail with
-  SeuratObject 5.4.
+  SeuratObject 5.4. If `reportSeuratRun()` makes a new PCA, it also makes
+  existing clusters, tSNE and UMAP again.
 * `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
   the `altExp` (#851).
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
