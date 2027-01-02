@@ -118,7 +118,8 @@ runCxds <- function(
       output[sceSampleInd, ] <- NA
     }
     argsList$ntop <- run$nTop
-    metadata(inSCE)$sctk$runCxds[[s]] <- argsList
+    # Not $runCxds, which also finds runCxdsBcdsHybrid
+    metadata(inSCE)$sctk[["runCxds"]][[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -233,7 +234,7 @@ runBcds <- function(
       output[sceSampleInd, ] <- NA
     }
     argsList$ntop <- run$nTop
-    metadata(inSCE)$sctk$runBcds[[s]] <- argsList
+    metadata(inSCE)$sctk[["runBcds"]][[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -362,7 +363,7 @@ runCxdsBcdsHybrid <- function(inSCE,
         argsList[[tool]][["ntop"]] <- run$nTop[[tool]]
       }
     }
-    metadata(inSCE)$sctk$runCxdsBcdsHybrid[[s]] <- argsList
+    metadata(inSCE)$sctk[["runCxdsBcdsHybrid"]][[s]] <- argsList
   }
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
   if (isTRUE(estNdbl)) {

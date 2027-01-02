@@ -210,6 +210,9 @@ labels, which already fail today with an unclear one. Used in `runCxds()`,
 - Each run now replaces the tool's stored entries. Otherwise, entries of other
   sample labels, or the unnamed ones of older versions, would stay next to the
   new ones.
+- `runCxds()` stored its parameters in `$sctk$runCxds`, but `$` also finds
+  `runCxdsBcdsHybrid` if there is no `runCxds` yet, and copied its entries. It
+  now uses `[["runCxds"]]`. (Found during the implementation.)
 - `plotBarcodeRankScatter()` still works for older objects. If the entries have
   no names, a numeric label is used as the position, as it was stored. If the
   only entry is "all_cells" and there is one sample, it uses that. The reports
@@ -233,7 +236,8 @@ labels give the same names as text, for each tool (Scrublet with the mock that
 `runScDblFinder()` and `runDecontX()` the same as from the other package with
 the original labels. Missing labels stop; the number 1 for every cell is stored
 as "1". The plot of each sample has that sample's points, also for both kinds of
-older objects. A second run with other labels leaves no old entries. In a new
+older objects. A second run with other labels leaves no old entries, and `runCxds()` after the hybrid stores only its own. In a
+new
 `test-doubletSamples.R` and `test-dropletUtils.R`.
 
 ### #843: hidden errors and a changed `ntop`

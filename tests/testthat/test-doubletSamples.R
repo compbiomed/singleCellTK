@@ -173,3 +173,12 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
   runs <- S4Vectors::metadata(res)$sctk$runDecontX
   expect_equal(lengths(lapply(runs, `[[`, "batch")), c("10" = 50, "3" = 50))
 })
+
+test_that("runCxds() doesn't store the hybrid's parameters (#842)", {
+  # $runCxds also finds runCxdsBcdsHybrid
+  mockDoubletTools()
+  res <- runTool("runCxdsBcdsHybrid", labelInput, labelTypes$factor)
+  res <- runTool("runCxds", res, rep("one", 20))
+  expect_identical(storedRuns(res, "runCxds"), "one")
+  expect_identical(storedRuns(res, "runCxdsBcdsHybrid"), c("10", "3"))
+})
