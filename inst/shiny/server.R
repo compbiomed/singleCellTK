@@ -7642,23 +7642,23 @@ shinyServer(function(input, output, session) {
     msg = "Please wait while subsampler is being computed. See console log for progress.",
     {
       req(vals$counts)
-      if(is.na(input$minCount)){
+      if (is.na(input$depthMinCount)) {
         stop("Minimum readcount must be a non-empty numeric value!")
       }
-      if(is.na(input$minCells)){
+      if (is.na(input$depthMinCells)) {
         stop("Minimum number of cells must be a non-empty numeric value!")
       }
-      if(is.na(input$iterations)){
+      if (is.na(input$depthIterations)) {
         stop("Number of bootstrap iterations must be a non-empty numeric value!")
       }
       vals$subDepth <- downSampleDepth(originalData = vals$counts,
                                        useAssay = input$depthAssay,
-                                       minCount = input$minCount,
-                                       minCells = input$minCells,
+                                       minCount = input$depthMinCount,
+                                       minCells = input$depthMinCells,
                                        maxDepth = 10 ^ input$maxDepth,
                                        realLabels = input$selectReadDepthCondition,
                                        depthResolution = input$depthResolution,
-                                       iterations = input$iterations)
+                                       iterations = input$depthIterations)
       
       output$depthDone <- renderPlot({
         plot(apply(vals$subDepth[, , 1], 2, median)~
@@ -7698,64 +7698,66 @@ shinyServer(function(input, output, session) {
       req(vals$counts)
       if (is.na(input$minCellNum) ||
           is.na(input$maxCellNum) ||
-          is.na(input$iterations) ||
+          is.na(input$cellsIterations) ||
           is.na(input$totalReads) ||
-          is.na(input$minCount) ||
-          is.na(input$minCells) ||
-          is.na(input$depthResolution)) {
+          is.na(input$cellsMinCount) ||
+          is.na(input$cellsMinCells) ||
+          is.na(input$cellsResolution)) {
         stop("One or more parameter values are empty!")
       }
+      totalReads <- input$totalReads
       if (input$useReadCount) {
-        vals$subCells <- downSampleCells(originalData = vals$counts,
-                                         useAssay = input$cellsAssay,
-                                         realLabels = input$selectCellNumCondition,
-                                         totalReads = sum(SummarizedExperiment::assay(vals$counts, input$cellsAssay)),
-                                         minCellnum = input$minCellNum,
-                                         maxCellnum = input$maxCellNum,
-                                         minCountDetec = input$minCount,
-                                         minCellsDetec = input$minCells,
-                                         depthResolution = input$depthResolution,
-                                         iterations = input$iterations)
-      } else {
-        vals$subCells <- downSampleCells(originalData = vals$counts,
-                                         useAssay = input$cellsAssay,
-                                         realLabels = input$selectCellNumCondition,
-                                         totalReads = input$totalReads,
-                                         minCellnum = input$minCellNum,
-                                         maxCellnum = input$maxCellNum,
-                                         minCountDetec = input$minCount,
-                                         minCellsDetec = input$minCells,
-                                         depthResolution = input$depthResolution,
-                                         iterations = input$iterations)
+        totalReads <- sum(assay(vals$counts, input$cellsAssay))
       }
+      vals$subCells <- downSampleCells(
+        originalData = vals$counts,
+        useAssay = input$cellsAssay,
+        realLabels = input$selectCellNumCondition,
+        totalReads = totalReads,
+        minCellnum = input$minCellNum,
+        maxCellnum = input$maxCellNum,
+        minCountDetec = input$cellsMinCount,
+        minCellsDetec = input$cellsMinCells,
+        depthResolution = input$cellsResolution,
+        iterations = input$cellsIterations
+      )
       output$cellsDone <- renderPlot({
         plot(apply(vals$subCells[, , 1], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of virtual cells", ylab = "Number of detected genes",
              main = "Number of dected genes by cell number")
         lines(apply(vals$subCells[, , 1], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 1], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
       output$minEffectCells <- renderPlot({
         plot(apply(vals$subCells[, , 2], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of virtual cells", ylab = "Average significant effect size",
              ylim = c(0, 2))
         lines(apply(vals$subCells[, , 2], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 2], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
       output$sigNumCells <- renderPlot({
         plot(apply(vals$subCells[, , 3], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of vitual cells", ylab = "Number of significantly DiffEx genes")
         lines(apply(vals$subCells[, , 3], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 3], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
     }
   ))
