@@ -458,6 +458,11 @@ it can be picked. Devel only: the rest.
 
 ## Decisions for the maintainer
 
+Approved on 2027-01-01, all as recommended: gene set collections are fixed in
+this PR, the steps of `ntop` are kept and reported, and the QC script stops with
+the install command. The port to RELEASE_3_24 is as listed above, so the barcode
+rank plots (#842) and the hybrid `ntop` (#843) have their own commits.
+
 1. **Gene set collections in `combineSCE()` (#837).** Fix them in this PR, or
    open an issue? Recommended: fix now. It is the same mistake in the same
    function, about 20 lines.
