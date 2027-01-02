@@ -323,6 +323,19 @@ runCxdsBcdsHybrid <- function(inSCE,
                                    hybrid_score = numeric(ncol(inSCE)))
   }
   
+  # Get ntop from Args list if they are available, otherwise use
+  # the 'nTop' parameter
+  nTop.cxds <- nTop
+  if (!is.null(cxdsArgs[["ntop"]])) {
+    nTop.cxds <- cxdsArgs[["ntop"]]
+    cxdsArgs[["ntop"]] <- NULL
+  }
+  nTop.bcds <- nTop
+  if (!is.null(bcdsArgs[["ntop"]])) {
+    nTop.bcds <- bcdsArgs[["ntop"]]
+    bcdsArgs[["ntop"]] <- NULL
+  }
+
   ## Loop through each sample and run cxds_bcds_hybrid
   samples <- unique(sample)
   for (s in samples) {
@@ -332,20 +345,9 @@ runCxdsBcdsHybrid <- function(inSCE,
     mat <- SummarizedExperiment::assay(sceSample, i = useAssay)
     counts(sceSample) <- .convertToMatrix(mat)
     
-    # Get ntop from Args list if they are available, otherwise use
-    # the 'ntop' parameter
     result <- NULL
-    nGene.cxds <- nTop
-    if (!is.null(cxdsArgs[["ntop"]])) {
-      nGene.cxds <- cxdsArgs[["ntop"]]
-      cxdsArgs[["ntop"]] <- NULL
-    }
-    nGene.bcds <- nTop
-    if (!is.null(bcdsArgs[["ntop"]])) {
-      nGene.bcds <- bcdsArgs[["ntop"]]
-      bcdsArgs[["ntop"]] <- NULL
-    }
-    
+    nGene.cxds <- nTop.cxds
+    nGene.bcds <- nTop.bcds
     nGene <- min(nGene.cxds, nGene.bcds)
     while (!inherits(result, "SingleCellExperiment") & nGene > 0) {
       try({
