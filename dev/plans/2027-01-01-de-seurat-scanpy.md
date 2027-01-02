@@ -194,6 +194,22 @@ and the object it saves, keep the genes that were chosen.
 genes and with `forceRun` and `runHVG`, and check the genes and `hvgParams`. A
 trial version of this change was rendered to HTML.
 
+### Found in review: reportSeuratRun() fails with current SeuratObject
+
+**Wrong:** `reportSeuratRun()` always stops with SeuratObject 5.4.0, on `devel`
+too. `reportSeuratDimRed.Rmd` and `reportSeuratClustering.Rmd` read the
+reductions with `obj$reductions`, but `$` on a Seurat object means a column of
+the cell data.
+
+**Change:** use Seurat's `Reductions()`, `[["pca"]]` and `JS()`. Whether the PCA
+is run is decided once, at the start. Otherwise the PCA would always be found
+afterwards, and its settings, which the app reads, would not be stored. No other
+template has this pattern. It has its own commit.
+
+**Results change:** no, the reports failed. **Test:** knit `reportSeuratRun.Rmd`
+with all of its templates, with an existing PCA that is kept, and with a new one
+and JackStraw scores.
+
 ## #851: runScanpyFindHVG(altExp = TRUE)
 
 **Wrong:** confirmed with Scanpy. `"cell_ranger"` always fails. `"seurat"` fails

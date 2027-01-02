@@ -89,3 +89,72 @@ test_that("the report keeps imported genes that can't be plotted (#849)", {
   expect_equal(.genes(res$sce), rownames(obj)[5:16])
   expect_match(res$text, "variable genes are not plotted")
 })
+
+# Knits the templates of reportSeuratRun() in order, without making the HTML
+# file. 'kableExtra' and 'ggpubr' are loaded by the templates but not used.
+.knitRun <- function(inSCE, forceRun = FALSE, ...) {
+  template <- system.file("rmarkdown/seurat/reportSeuratRun.Rmd",
+                          package = "singleCellTK")
+  withr::local_dir(withr::local_tempdir())
+  env <- new.env(parent = asNamespace("singleCellTK"))
+  env$library <- function(package) {
+    name <- as.character(substitute(package))
+    if (!name %in% c("kableExtra", "ggpubr")) {
+      base::library(name, character.only = TRUE)
+    }
+  }
+  args <- utils::modifyList(
+    list(biological.group = "type", phenotype.groups = NULL, runHVG = TRUE,
+         plotHVG = TRUE, runDimRed = TRUE, plotJackStraw = FALSE,
+         plotElbowPlot = TRUE, plotHeatmaps = TRUE, runClustering = TRUE,
+         plotTSNE = TRUE, plotUMAP = TRUE, minResolution = 0.3,
+         maxResolution = 0.3, variable.features = 50, pc.count = 10,
+         showSession = FALSE, pdf = FALSE, forceRun = forceRun),
+    list(...), keep.null = TRUE
+  )
+  list2env(args, env)
+  env$params <- c(list(authors = NULL, subtitle = NULL, sce = inSCE), args)
+  oldOptions <- knitr::opts_chunk$get()
+  withr::defer(knitr::opts_chunk$restore(oldOptions))
+  knitr::opts_chunk$set(error = FALSE, dpi = 30)
+  utils::capture.output(
+    .quiet(knitr::knit(template, output = "report.md", envir = env,
+                       quiet = TRUE))
+  )
+  list(sce = env$data, text = paste(readLines("report.md"), collapse = "\n"))
+}
+
+.skipIfNoRun <- function() {
+  packages <- c("cowplot", "dplyr", "gridExtra", "knitr", "patchwork",
+                "RColorBrewer", "scater")
+  for (package in packages) skip_if_not_installed(package)
+}
+
+.pca <- function(inSCE) metadata(inSCE)$seurat$obj[["pca"]]
+
+test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
+  .skipIfNoRun()
+  x <- .quiet({
+    x <- runSeuratNormalizeData(sce, "counts", verbose = FALSE)
+    x <- runSeuratFindHVG(x, "counts", hvgNumber = 40, verbose = FALSE)
+    runSeuratPCA(x, nPCs = 8, verbose = FALSE)
+  })
+  args <- list(x, pc.count = 6, plotTSNE = FALSE, plotUMAP = FALSE)
+  res <- try(do.call(.knitRun, args), silent = TRUE)
+  expect_type(res, "list")
+  skip_if(inherits(res, "try-error"))
+  expect_equal(.pca(res$sce), .pca(x))
+
+  # The significant components come from the JackStraw scores, and the app reads
+  # the settings of a PCA that was made for the report
+  res <- .knitRun(x, forceRun = TRUE, pc.count = 6, plotJackStraw = TRUE,
+                  plotTSNE = FALSE, plotUMAP = FALSE)
+  expect_equal(ncol(.pca(res$sce)), 6)
+  expect_equal(nrow(Seurat::Loadings(.pca(res$sce))), 50)
+  scores <- Seurat::JS(.pca(res$sce), slot = "overall")
+  expected <- which.min(scores[, 2] < 0.01) - 1
+  if (expected == 0) expected <- 6
+  pcaParams <- metadata(res$sce)$seurat$sctk$report$pcaParams
+  expect_equal(pcaParams$nPCs, 6)
+  expect_equal(pcaParams$significant_PC, expected)
+})
