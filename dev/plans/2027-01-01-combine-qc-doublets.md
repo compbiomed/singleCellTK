@@ -214,7 +214,7 @@ merge base):
 - `runScrublet()` warned and returned the object unchanged. This stays, with a
   clear reason.
 - `plotBarcodeRankScatter()` worked, with an empty plot for these cells. This
-  stays.
+  stays, with a warning.
 
 - `runScDblFinder()` and `runDecontX()` pass the original labels to the other
   package, and use text only for the metadata. Text sorts differently (10 before
@@ -226,17 +226,22 @@ merge base):
 - `runCxds()` stored its parameters in `$sctk$runCxds`, but `$` also finds
   `runCxdsBcdsHybrid` if there is no `runCxds` yet, and copied its entries. It
   now uses `[["runCxds"]]`. (Found during the implementation.)
-- `plotBarcodeRankScatter()` still works for older objects. If the entries have
-  no names, a numeric label is used as the position, as it was stored. If the
-  only entry is "all_cells" and there is one sample, it uses that. The reports
-  already handle both (2.25.6), and that code stays.
 - If every cell has the number 1 as its label, the results are stored as
-  "all_cells", as before. For `runScDblFinder()`, this also applies to the text
-  "1". (Corrected after the second review: the plan was to store them as "1",
-  but the plots and reports look for "all_cells".)
-- `plotBarcodeRankScatter()` without `sample` uses the only stored run, also if
-  it has another name, if all cells have results. In an object from
-  `combineSCE()`, a run can be of some cells only.
+  "all_cells", as before, because the plots and reports look for this name. This
+  is one rule for all tools, in `.sampleToText()`. The plan was to store them as
+  "1". `TRUE` for every cell is stored as "TRUE". Only `runScDblFinder()` also
+  takes `TRUE` and the text "1" as "all_cells", as it did before.
+- `plotBarcodeRankScatter()` looks up a run only by the label of the sample,
+  made in the same way. It never uses another run, such as the only one or one
+  on all cells together: after subsetting or `combineSCE()`, that run can be of
+  other cells. If there is none, the plot is empty, and a warning names the
+  sample and says to run `runBarcodeRankDrops()` with the same `sample`.
+- It still works for objects of older versions: an entry without a name is found
+  by its position if the label is a number (or `TRUE`), as it was stored. The
+  reports already handle these objects (2.25.6), and that code stays.
+- One plot that was right before is now empty: run with the numbers 1 and 2,
+  keep only the cells of sample 1, and plot with the same column. The column is
+  then 1 for every cell, so it means "all_cells". Text labels work.
 
 **Who reads the names:** `plotBarcodeRankScatter()`, and `.getReportParams()`
 and `.matchReportRuns()` for the reports. They compare text, so they now find
@@ -252,7 +257,7 @@ labels give the same names as text, for each tool (Scrublet with the mock that
 `runScDblFinder()` and `runDecontX()` the same as from the other package with
 the original labels. Missing labels behave as listed above; the number 1 for
 every cell is stored as "all_cells". The plot of each sample has that sample's
-points, also for both kinds of older objects. A second run with other labels
+points, also for both kinds of older objects, and never those of other cells. A second run with other labels
 leaves no old entries, and `runCxds()` after the hybrid stores only its own. In
 a new `test-doubletSamples.R` and `test-dropletUtils.R`.
 
@@ -431,6 +436,7 @@ name.
 - `sampleSummaryStats()` adds a second `sum` if the object has only one of `sum`
   and `detected`. New issue.
 - `combineSCE()` stops if a `colData` column is a list. It did before.
+- `runScDblFinder()` renames a user's own `scDblFinder_score` column, as before.
 - Analysis entries such as `runFeatureSelection` are still renamed by object.
   They describe one object and should be run again on the combined one.
 

@@ -144,7 +144,7 @@ runScrublet <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- .getPythonPackageVersion("scrublet")
   
-  sample <- .getSampleLabels(inSCE, sample, allowMissing = TRUE)
+  sample <- .sampleToText(inSCE, sample)
   metadata(inSCE)$sctk$runScrublet <- NULL
   ## Define result matrix for all samples
   output <- S4Vectors::DataFrame(row.names = colnames(inSCE),

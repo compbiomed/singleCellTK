@@ -57,24 +57,12 @@
   as.character(sample)
 }
 
-# The name by which a tool stores its results for each cell: the sample label as
-# text, or "all_cells" if there are no samples. A number would be used as a
-# position, and a factor as the position of its level.
-.getSampleLabels <- function(inSCE, sample, allowMissing = FALSE) {
-  if (.isOneSample(.manageCellVar(inSCE, var = sample))) {
-    sample <- NULL
-  }
+# The name by which a tool stores its results for each cell. A number would be
+# used as a position, and a factor as the position of its level.
+.getSampleLabels <- function(inSCE, sample) {
   sample <- .sampleToText(inSCE, sample)
-  if (!allowMissing) {
-    .checkMissingLabels(sample)
-  }
+  .checkMissingLabels(sample)
   sample
-}
-
-# TRUE if there are no sample labels, or if they are the number 1 for each cell.
-# Both are stored as "all_cells", which the plots and reports look for.
-.isOneSample <- function(sample) {
-  !is.character(sample) && !is.factor(sample) && all(sample %in% 1)
 }
 
 .checkMissingLabels <- function(sample) {

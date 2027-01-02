@@ -127,8 +127,10 @@ test_that("parameters are stored by sample name for all label types (#842)", {
       res <- runTool(tool, res, none)
       expect_identical(storedRuns(res, tool), "all_cells", label = tool)
     }
-    res <- runTool(tool, res, rep("1", 20))
-    expect_identical(storedRuns(res, tool), "1", label = tool)
+    for (one in list("1", TRUE)) {
+      res <- runTool(tool, res, rep(one, 20))
+      expect_identical(storedRuns(res, tool), as.character(one), label = tool)
+    }
     # runScrublet() turns its errors into warnings
     if (tool != "runScrublet") {
       expectMissingStops(tool, labelInput)
@@ -164,6 +166,7 @@ test_that("runScDblFinder() stores names but passes the labels on (#842)", {
     expect_identical(storedRuns(res, "runScDblFinder"),
                      as.character(unique(labels)))
   }
+  # Earlier versions took all of these as no samples
   for (none in list(NULL, rep(1, 20), rep(TRUE, 20), rep("1", 20),
                     c(NA, rep(1, 19)))) {
     res <- runTool("runScDblFinder", res, none)
@@ -227,6 +230,8 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
   # A second run leaves nothing of the first
   res <- run(res, rep("one", 100))
   expect_identical(storedRuns(res, "runDecontX"), "one")
+  res <- run(res, rep(TRUE, 100))
+  expect_identical(storedRuns(res, "runDecontX"), "TRUE")
   res <- run(res, rep(1, 100))
   expect_identical(storedRuns(res, "runDecontX"), "all_cells")
   res <- run(res, NULL)
