@@ -118,3 +118,50 @@ test_that("sampleSummaryStats() accepts a factor and counts missing samples", {
   expect_equal(unname(res["Number of Cells", ]), c(2, 3, 1, 6))
   expect_equal(unname(res["Mean counts", ]), c(15, 40, 60, 35))
 })
+
+# Names of the colData columns that occur more than once
+repeatedColumns <- function(sce) {
+  names(colData(sce))[duplicated(names(colData(sce)))]
+}
+
+test_that("a second runPerCellQC() replaces the first one's values (#840)", {
+  run <- function(x, genes, ...) {
+    suppressMessages(runPerCellQC(x, mitoID = genes, mitoPrefix = NULL,
+                                  geneSetList = list(set = genes), ...))
+  }
+  sums <- function(genes) unname(colSums(counts[genes, , drop = FALSE]))
+  first <- run(sce, c("g1", "g2"), percent_top = 5, use_altexps = TRUE)
+  expect_equal(first$subsets_set_sum, sums(c("g1", "g2")))
+  first$kept <- 1:6
+  altExp(first, "ERCC") <- altExp(first, "ERCC")[1:2, ]
+  second <- run(first, c("g3", "g4", "g5"), percent_top = 5,
+                use_altexps = TRUE)
+  expect_equal(repeatedColumns(second), character(0))
+  expect_equal(second$subsets_set_sum, sums(c("g3", "g4", "g5")))
+  expect_equal(second$mito_sum, sums(c("g3", "g4", "g5")))
+  expect_equal(second$altexps_ERCC_sum, unname(colSums(spikes[1:2, ])))
+  expect_equal(second$kept, 1:6)
+  # Another set doesn't remove the results of the first
+  third <- suppressMessages(
+    runPerCellQC(second, geneSetList = list(other = "g6"))
+  )
+  expect_equal(third$subsets_set_sum, second$subsets_set_sum)
+  expect_equal(third$subsets_other_sum, sums("g6"))
+})
+
+test_that("a second runPerCellQC() replaces nested results (#840)", {
+  run <- function(x, genes) {
+    suppressMessages(runPerCellQC(x, geneSetList = list(set = genes),
+                                  flatten = FALSE))
+  }
+  res <- run(run(sce, c("g1", "g2")), c("g3", "g4"))
+  expect_equal(repeatedColumns(res), character(0))
+  expect_equal(res$subsets$set$sum, unname(colSums(counts[c("g3", "g4"), ])))
+})
+
+test_that("runPerCellQC() leaves a user's own columns alone (#840)", {
+  input <- sce
+  input$my_subsets_mito <- 1:6
+  res <- suppressMessages(runPerCellQC(input, mitoID = mito))
+  expect_equal(res$my_subsets_mito, 1:6)
+})
