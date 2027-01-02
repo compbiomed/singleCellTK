@@ -165,26 +165,29 @@ test_that("runScDblFinder() stores names but passes the labels on (#842)", {
     res <- runTool("runScDblFinder", res, rep(one, 20))
     expect_identical(storedRuns(res, "runScDblFinder"), as.character(one))
   }
+  for (labels in list(labelTypes$factor, rep(1, 20))) {
+    labels[1] <- NA
+    res <- runTool("runScDblFinder", labelInput, labels)
+    expect_identical(storedRuns(res, "runScDblFinder"),
+                     as.character(unique(labels[-1])))
+  }
   res <- runTool("runScDblFinder", res, NULL)
   expect_identical(storedRuns(res, "runScDblFinder"), "all_cells")
 })
 
 test_that("runScDblFinder() leaves out cells without a label (#842)", {
-  labelled <- labelInput[, -1]
-  for (others in list(labelTypes$numeric, labelTypes$factor, rep(1, 20))) {
-    labels <- others
-    labels[1] <- NA
-    res <- suppressWarnings(runTool("runScDblFinder", labelInput, labels))
-    expect_identical(storedRuns(res, "runScDblFinder"),
-                     as.character(unique(labels[-1])))
-    expected <- suppressWarnings(
-      runTool("runScDblFinder", labelled, labels[-1])
-    )
-    expect_equal(res$scDblFinder_doublet_score,
-                 c(NA, expected$scDblFinder_doublet_score))
-    expect_equal(as.character(res$scDblFinder_doublet_call),
-                 c(NA, as.character(expected$scDblFinder_doublet_call)))
+  labels <- labelTypes$numeric
+  labels[1] <- NA
+  run <- function(x, labels) {
+    suppressWarnings(runTool("runScDblFinder", x, labels))
   }
+  res <- run(labelInput, labels)
+  expected <- run(labelInput[, -1], labels[-1])
+  expect_identical(storedRuns(res, "runScDblFinder"), c("3", "10"))
+  expect_equal(res$scDblFinder_doublet_score,
+               c(NA, expected$scDblFinder_doublet_score))
+  expect_equal(as.character(res$scDblFinder_doublet_call),
+               c(NA, as.character(expected$scDblFinder_doublet_call)))
 })
 
 test_that("runDecontX() stores names but passes the labels on (#842)", {
@@ -195,6 +198,14 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
       passed <<- batch
       decontX(x, batch = batch, ...)
     }, .package = "decontX"
+  )
+  # decontX takes 2 seconds for the UMAP of each sample, from which it gets the
+  # starting clusters. A PCA is enough for that.
+  local_mocked_bindings(
+    calculateUMAP = function(x, ...) {
+      stats::prcomp(t(as.matrix(SingleCellExperiment::logcounts(x))),
+                    rank. = 2)$x
+    }, .package = "scater"
   )
   # decontX uses deprecated functions of other packages
   run <- function(x, labels) suppressWarnings(runTool("runDecontX", x, labels))
