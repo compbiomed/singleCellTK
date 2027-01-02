@@ -32,10 +32,13 @@ shinyServer(function(input, output, session) {
   # MISC - Used throughout app
   #-----------------------------------------------------------------------------
   
+  # The object given to singleCellTK(), if any
+  startSCE <- .addSampleVariable(.tagAssays(getShinyOption("inputSCEset")))
+
   #reactive values object
   vals <- reactiveValues(
-    counts = .tagAssays(getShinyOption("inputSCEset")),
-    original = .tagAssays(getShinyOption("inputSCEset")),
+    counts = startSCE,
+    original = startSCE,
     batchRes = NULL,
     gsvaRes = NULL,
     gsvaLimma = NULL,
@@ -152,31 +155,29 @@ shinyServer(function(input, output, session) {
   
   updateFeatureAnnots <- function(){
     
-    selectRowData <- colnames(rowData(vals$counts))
-    my_list <- data.frame()
-    for(i in selectRowData) {
-      my_list[i,1] <- paste0(i, " (e.g. ", paste(head(rowData(vals$counts)[,i], n = 3), collapse = ","), ")")
+    features <- rowData(vals$counts)
+    selectRowData <- colnames(features)
+    # The examples are only shown. The values are the names of the columns.
+    withDefault <- function(columns) {
+      examples <- paste(head(rownames(vals$counts), n = 3), collapse = ",")
+      names(columns) <- .withExamples(features[columns])
+      c(stats::setNames("Default", paste0("Default (e.g. ", examples, ")")),
+        columns)
     }
-    selectRowDataWithExamples <- as.character(my_list[,1])
-    
-    
-    selectNonNARowData <- names(apply(rowData(vals$counts), 2, anyNA)[apply(rowData(vals$counts), 2, anyNA) == FALSE])
-    my_list2 <- data.frame()
-    for(j in selectNonNARowData) {
-      my_list2[j,1] <- paste0(j, " (e.g. ", paste(head(rowData(vals$counts)[,j], n = 3), collapse = ","), ")")
-    }
-    selectNonNARowDataWithExamples <- as.character(my_list2[,1])
-    
-    Default <- paste0("Default (e.g. ", paste(head(rownames(vals$counts), n = 3), collapse = ","), ")")
+    # Names need one value for each feature
+    canBeShown <- Filter(function(column) {
+      !is.null(.columnValues(features[[column]]))
+    }, selectRowData)
+    canBeNames <- Filter(function(column) {
+      !anyNA(.columnValues(features[[column]]))
+    }, canBeShown)
     
     updateSelectInput(session, "gsByParam",
                       choices = c("rownames", selectRowData))
     updateSelectInput(session, "importFeatureDispOpt",
-                      choices = c(Default,
-                                  selectRowDataWithExamples))
+                      choices = withDefault(canBeShown))
     updateSelectInput(session, "importFeatureNamesOpt",
-                      choices = c(Default,
-                                  selectNonNARowDataWithExamples))
+                      choices = withDefault(canBeNames))
     updateSelectInput(session, "filteredFeature",
                       choices = c("none", selectRowData))
     updateSelectInput(session, "hvgPlotFeatureDisplay",
@@ -296,7 +297,7 @@ shinyServer(function(input, output, session) {
     updateSelectInputTag(session, "scanpySelectNormalizationAssay",
                          choices = currassays, showTags = FALSE)
     
-    if(input$hvgMethodFS == "vst"){
+    if (isTRUE(input$hvgMethodFS == "vst")) {
       updateSelectInputTag(session, "assaySelectFS_Norm", recommended = c("raw"))
     }
     else{
@@ -1340,18 +1341,8 @@ shinyServer(function(input, output, session) {
       }
       allImportEntries$samples <- list()
       
-      # Add sample variable if it was not included
-      if (!"sample" %in% names(colData(vals$original)) &&
-          !"Sample" %in% names(colData(vals$original))) {
-        sampleVar <- "sample"
-        # Let the sample name of all cells be "sample"
-        colData(vals$original)$sample = sampleVar
-      } else if ("sample" %in% names(colData(vals$original))) {
-        sampleVar <- "sample"
-      } else {
-        sampleVar <- "Sample"
-      }
-      
+      vals$original <- .addSampleVariable(vals$original)
+
       if (!is.null(vals$original)) {
         vals$counts <- vals$original
         #store assayType information in the metadata
@@ -1371,18 +1362,8 @@ shinyServer(function(input, output, session) {
             rowData(vals$counts) <- S4Vectors::DataFrame(feature_id = rownames(vals$counts))
           }
         }
-        # ToDo: Remove these automatic updates and replace with
-        # observeEvents functions that activate upon the tab selection
-        updateColDataNames()
-        updateSelectInput(session, "qcSampleSelect", selected = sampleVar)
-        updateFeatureAnnots()
-        updateNumSamples()
-        updateAssayInputs()
-        updateGeneNames()
-        updateReddimInputs()
-        shinyjs::show(id="annotationData")
         js$enableTabs()
-        updateGeneSetSelection()
+        updateInputsForNewData()
       } else {
         shinyalert::shinyalert("Error!", "The data upload failed!",
                                type = "error")
@@ -1403,18 +1384,6 @@ shinyServer(function(input, output, session) {
       vals$pcY <- NULL
       vals$batchRes <- NULL
       vals$hvgCalculated <- list(status = FALSE, method = NULL)
-      dbList <- getMSigDBTable()
-      geneSetDBChoices <- formatGeneSetDBChoices(dbIDs = dbList$ID, dbCats = dbList$Category_Description)
-      updateCheckboxGroupInput(session, 'geneSetDB', choices = geneSetDBChoices)
-      
-      updateSeuratUIFromRDS(vals$counts)
-      cleanGSTable()
-      updateHVGMetricSelection()
-      updateHVGListSelection()
-      updateDEAnalysisNames()
-      updateEnrichRAnalysisNames()
-      updateFeatureDisplaySelect()
-      updateTSCANUICollapse()
       # TODO: There are more things that need to be cleaned when uploading new
       # dataset, including any plots, tables that are origined from the old
       # datasets. Otherwise, errors may pop out when Shiny listens to the new
@@ -1427,7 +1396,51 @@ shinyServer(function(input, output, session) {
       callModule(module = nonLinearWorkflow, id = "nlw-import", parent = session,
                  qcf = TRUE)
     }))
-  
+
+  # Updates everything on the page that depends on the object, after an import
+  # and if the app starts with an object. An error in one update must not end
+  # the session or keep the others from running.
+  updateInputsForNewData <- function() {
+    # ToDo: Remove these automatic updates and replace with
+    # observeEvents functions that activate upon the tab selection
+    errors <- .runAll(list(
+      updateColDataNames,
+      function() {
+        updateSelectInput(session, "qcSampleSelect",
+                          selected = .sampleVariable(vals$counts))
+      },
+      updateFeatureAnnots,
+      updateNumSamples,
+      updateAssayInputs,
+      updateGeneNames,
+      updateReddimInputs,
+      function() shinyjs::show(id = "annotationData"),
+      updateGeneSetSelection,
+      function() {
+        dbList <- getMSigDBTable()
+        geneSetDBChoices <- formatGeneSetDBChoices(
+          dbIDs = dbList$ID, dbCats = dbList$Category_Description
+        )
+        updateCheckboxGroupInput(session, "geneSetDB",
+                                 choices = geneSetDBChoices)
+      },
+      function() updateSeuratUIFromRDS(vals$counts),
+      cleanGSTable,
+      updateHVGMetricSelection,
+      updateHVGListSelection,
+      updateDEAnalysisNames,
+      updateEnrichRAnalysisNames,
+      updateFeatureDisplaySelect,
+      updateTSCANUICollapse
+    ))
+    if (length(errors) > 0) {
+      shinyalert("Some parts of the page could not be updated",
+                 text = paste(errors, collapse = "\n"), type = "error")
+    }
+  }
+
+  observeEvent(startSCE, updateInputsForNewData(), once = TRUE)
+
   updateSeuratUIFromRDS <- function(inSCE){
     if(!is.null(metadata(inSCE)$seurat$plots)){
       showNotification(HTML("Computation from Seurat Report detected in the input object, therefore the toolkit will now populate the Seurat tab with computated data & plots for further inspection. Click on the button below to directly go the the Seurat tab of the toolkit now! <br><br>"),
@@ -1649,6 +1662,17 @@ shinyServer(function(input, output, session) {
       
       #Find Markers
       shinyjs::enable(selector = "#SeuratUI > div[value='Find Markers']")
+      updateSelectInput(session, "seuratFindMarkerSelectPhenotype",
+                        choices = colnames(colData(vals$counts)),
+                        selected = metadata(vals$counts)$seurat$plots$group)
+
+      #Downstream Analysis
+      shinyjs::show(selector = "div[value='Downstream Analysis']")
+      updateCollapse(session = session, "SeuratUI",
+                     style = list("Downstream Analysis" = "info"))
+
+      # Not all reports have markers
+      if (is.null(metadata(vals$counts)$seurat$plots$top9)) return()
       updateCollapse(session = session, "SeuratUI", style = list("Find Markers" = "success"))
       
       shinyjs::show(selector = ".seurat_findmarker_table")
@@ -1723,19 +1747,12 @@ shinyServer(function(input, output, session) {
         h6(paste("Heatmap plotted across all groups against genes with adjusted p-values <", input$seuratFindMarkerPValAdjInput))
       })
       
-      updateSelectInput(session, "seuratFindMarkerSelectPhenotype", choices = colnames(colData(vals$counts)), selected = metadata(vals$counts)$seurat$plots$group)
-      
-      
       vals$fts <- callModule(
         module = filterTableServer,
         id = "filterSeuratFindMarker",
         dataframe = metadata(vals$counts)$seurat$plots$top9,
         topText = "You can view the marker genes in the table below and apply custom filters to filter the table accordingly. A joint heatmap for all the marker genes available in the table is plotted underneath the table. Additional visualizations are plotted for select genes which can be selected by clicking on the rows of the table."
       )
-      
-      #Downstream Analysis
-      shinyjs::show(selector = "div[value='Downstream Analysis']")
-      updateCollapse(session = session, "SeuratUI", style = list("Downstream Analysis" = "info"))
     }
   }
   
@@ -1750,12 +1767,11 @@ shinyServer(function(input, output, session) {
       withBusyIndicatorServer("importFeatureDipSet", {
         selected <- NULL
         
-        if (!stringr::word(input$importFeatureDispOpt, 1) == "Default") {
-          featureName <- word(input$importFeatureDispOpt, 1)
-          selected <- featureName
+        if (input$importFeatureDispOpt != "Default") {
+          selected <- input$importFeatureDispOpt
         }
-        if (!stringr::word(input$importFeatureNamesOpt, 1) == "Default") {
-          featureID <- word(input$importFeatureNamesOpt, 1)
+        if (input$importFeatureNamesOpt != "Default") {
+          featureID <- input$importFeatureNamesOpt
           rownames(vals$counts) <- rowData(vals$counts)[[featureID]]
         }
         vals$counts <- setSCTKDisplayRow(vals$counts, selected)
@@ -8364,29 +8380,36 @@ shinyServer(function(input, output, session) {
       }
     }))
   
+  # The values of the selected variable, or none if it is a list or a table
+  seuratMarkerGroups <- function() {
+    column <- colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]]
+    as.character(unique(.columnValues(column)))
+  }
+
   observeEvent(input$seuratFindMarkerSelectPhenotype, {
     if(!is.null(vals$counts)){
       updateSelectInput(
         session = session,
         inputId = "seuratFindMarkerGroup1",
-        choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])
+        choices = seuratMarkerGroups()
       )
       updateSelectInput(
         session = session,
         inputId = "seuratFindMarkerGroup2",
-        choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])
+        choices = seuratMarkerGroups()
       )
     }
   })
   
   observeEvent(input$seuratFindMarkerGroup1, {
     if(!is.null(vals$counts)){
-      matchedIndex <- match(input$seuratFindMarkerGroup1,  unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]]))
+      groups <- seuratMarkerGroups()
+      matchedIndex <- match(input$seuratFindMarkerGroup1, groups)
       if(!is.na(matchedIndex)){
         updateSelectInput(
           session = session,
           inputId = "seuratFindMarkerGroup2",
-          choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])[-matchedIndex]
+          choices = groups[-matchedIndex]
         )
       }
     }
