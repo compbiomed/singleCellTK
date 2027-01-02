@@ -209,6 +209,91 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
   inSCE
 }
 
+# The part of the selection in a list that is among its new choices. If nothing
+# is left, `default`; NULL lets Shiny choose.
+.keepSelected <- function(selected, choices, default = NULL) {
+  kept <- selected[selected %in% choices]
+  if (length(kept) == 0) default else kept
+}
+
+# Do the cells or features that are in both `old` and `new` still have the same
+# labels? These are vectors with the names of the cells or features. A selected
+# label, such as cluster "1", only means the same as before in this case.
+.sameLabels <- function(old, new) {
+  isUnique <- function(x) !is.null(names(x)) && !anyDuplicated(names(x))
+  if (!isUnique(old) || !isUnique(new)) {
+    return(!is.null(new) && identical(old, new))
+  }
+  both <- intersect(names(old), names(new))
+  length(both) > 0 && identical(old[both], new[both])
+}
+
+# A name for each cell, to find it again in a changed object: the column names,
+# or an annotation with another text for each cell, such as the barcode. NULL if
+# there is none.
+.cellNames <- function(inSCE) {
+  annotations <- as.list(SummarizedExperiment::colData(inSCE))
+  isName <- function(x) {
+    is.character(x) && NCOL(x) == 1 && !anyNA(x) && !anyDuplicated(x)
+  }
+  as.vector(Find(isName, c(list(colnames(inSCE)), annotations)))
+}
+
+# For DT: hides the columns of a table that aren't in `shown`, or none if the
+# table has none of these. Column 0 has the row names.
+.hideColumns <- function(columns, shown) {
+  shown <- .keepSelected(shown, columns)
+  if (is.null(shown)) return(list())
+  list(list(visible = FALSE, targets = which(!columns %in% shown)))
+}
+
+# The values of a column of cells or features. NULL if it doesn't have a single
+# value for each of them, such as a list or a nested table, or if the values
+# can't be sorted (raw).
+.columnValues <- function(x) {
+  if (NCOL(x) > 1) return(NULL)
+  values <- tryCatch(as.vector(x), error = function(e) NULL)
+  if (is.atomic(values) && !is.raw(values)) values
+}
+
+# The names of the columns, with the first values as examples
+.withExamples <- function(annotations) {
+  vapply(names(annotations), function(name) {
+    column <- annotations[[name]]
+    examples <- paste(as.character(utils::head(column, 3)), collapse = ",")
+    paste0(name, " (e.g. ", examples, ")")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Runs all functions in the list `steps`, also if one of them stops. Returns
+# the error messages.
+.runAll <- function(steps) {
+  errors <- lapply(steps, function(step) {
+    tryCatch({
+      step()
+      NULL
+    }, error = function(e) {
+      message(date(), " !!! ", conditionMessage(e))
+      conditionMessage(e)
+    })
+  })
+  as.character(unlist(errors))
+}
+
+# The colData column with the sample of each cell
+.sampleVariable <- function(inSCE) {
+  columns <- names(SummarizedExperiment::colData(inSCE))
+  intersect(c("sample", "Sample"), columns)[1]
+}
+
+# The QC tab needs such a column. If there is none, all cells are one sample.
+.addSampleVariable <- function(inSCE) {
+  if (!is.null(inSCE) && is.na(.sampleVariable(inSCE))) {
+    inSCE$sample <- rep("sample", ncol(inSCE))
+  }
+  inSCE
+}
+
 #-----------#
 # Gene Sets #
 #-----------#
@@ -474,6 +559,8 @@ findOverlapping <- function(arr1, arr2) {
   length(unique(x)) < 25
 }
 
+.noValuesMessage <- "This column has no values to filter by."
+
 .isSingleNumber <- function(value) {
   is.numeric(value) && length(value) == 1 && !is.na(value)
 }
@@ -499,6 +586,11 @@ findOverlapping <- function(arr1, arr2) {
 # and `criteriaLT`.
 .readColFilterChoices <- function(x, convertToCat, criteria, useGT,
                                   criteriaGT, useLT, criteriaLT) {
+  # No boxes are shown then, but the other arguments still have the values of
+  # an earlier filter.
+  if (is.numeric(x) && !any(is.finite(x))) {
+    return(list(error = .noValuesMessage))
+  }
   if (!is.numeric(x) || (.hasFewValues(x) && isTRUE(convertToCat))) {
     if (length(criteria) == 0) {
       return(list(error = "Please select at least one value to keep."))
@@ -725,6 +817,10 @@ dataAnnotationColor <- function(inSCE, axis = NULL,
     } else {
         stop('please specify "col" or "row"')
     }
+    # Lists and nested tables have no colors
+    hasValues <- !vapply(data, function(x) is.null(.columnValues(x)),
+                         logical(1))
+    data <- data[hasValues]
     nColor <- 0
     for(i in names(data)){
         if(length(grep('counts', i)) > 0){

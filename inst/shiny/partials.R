@@ -334,8 +334,27 @@ rowFilteringModal <- function(failed=FALSE, assayInput) {
 }
 
 addFilteringThresholdOptions <- function(colInput) {
-  minCol <- min(colInput)
-  maxCol <- max(colInput)
+  if (!any(is.finite(colInput))) {
+    insertUI(
+      selector = "#filterCriteria",
+      ui = tags$div(id = "newThresh",
+                    tags$b(.noValuesMessage, style = "color: red;"))
+    )
+    return()
+  }
+  limits <- range(colInput, finite = TRUE)
+  minCol <- limits[1]
+  maxCol <- limits[2]
+  nMissing <- sum(is.na(colInput))
+  note <- NULL
+  if (nMissing > 0) {
+    note <- p(ngettext(
+      nMissing,
+      "1 cell has no value. A filter on this column removes it.",
+      paste(nMissing, "cells have no value. A filter on this column removes",
+            "them.")
+    ))
+  }
 
   gt_label_str <- sprintf("Keep values above (please pick a number between %.5f and %.5f):", minCol, maxCol)
   lt_label_str <- sprintf("Keep values below (please pick a number between %.5f and %.5f):", minCol, maxCol)
@@ -345,6 +364,7 @@ addFilteringThresholdOptions <- function(colInput) {
     selector = "#filterCriteria",
     ui = tags$div(
       id="newThresh",
+      note,
       checkboxInput("colGT", "Greater than:"),
       shinyjs::hidden(
         numericInput("filterThreshGT", gt_label_str, minCol, min = minCol, max = maxCol)

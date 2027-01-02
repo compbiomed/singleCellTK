@@ -58,7 +58,7 @@ shinyPanelTSCAN <- fluidPage(
                                align = "right"),
                       selectInput("TSCANVisRedDim", "Select 2D embedding for visualization:", currreddim),
                       actionBttn(
-                        inputId = "TSCANPlot",
+                        inputId = "updateTSCANPlot",
                         label = "Update",
                         style = "bordered",
                         color = "primary",

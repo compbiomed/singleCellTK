@@ -88,7 +88,7 @@ shinyPanelvam <- fluidPage(
                 selected = "median"),
               
               actionBttn(
-                inputId = "pathwayPlot",
+                inputId = "updatePathwayPlot",
                 label = "Update Plot",
                 style = "bordered",
                 color = "primary",

@@ -184,21 +184,10 @@ shinyjs.enableTabs = function() {
 "
 
 jsScriptAutoScrollConsole <- "
-function mutate(mutations) {
-  mutations.forEach(function(mutation) {
-    alert(mutation.type);
-  });
-}
-
 function startAutoScroll() {
                 var $panel = $('#consolePanel');
     $panel.animate({scrollTop: $panel.prop('scrollHeight')});
 }
-
-var target = document.querySelector('#consoleText')
-var observer = new MutationObserver( mutate );
-var config = { characterData: false, attributes: false, childList: true, subtree: false };
-observer.observe(target, config);
 "
 
 
