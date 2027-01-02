@@ -54,11 +54,16 @@
   } else if (sum(is.na(index)) > sum(is.na(seuratIndex))) {
     index <- seuratIndex
   }
-  # "A-1" and "A-1.1" can be Seurat's names of "A_1" and "A-1". If only one of
-  # them is found, a gene was removed, and it isn't clear which.
-  removed <- genes[is.na(index)]
-  firstNames <- sub("\\.[0-9]+$", "", removed[grepl("\\.[0-9]+$", removed)])
-  isUnclear <- isUnclear | (!is.na(index) & genes %in% firstNames)
+  if (sum(is.na(index)) == sum(is.na(seuratIndex))) {
+    # These can be Seurat's names. "A-1" and "A-1.1" can stand for "A_1" and
+    # "A-1". If only one of them is found, a gene was removed, and it isn't
+    # clear which.
+    firstNames <- sub("\\.[0-9]+$", "", genes)
+    removed <- firstNames[is.na(index) & firstNames != genes]
+    removed <- removed[grepl("-", removed, fixed = TRUE) &
+                         removed %in% .seuratGeneNames(inSCE)]
+    isUnclear <- isUnclear | (!is.na(index) & firstNames %in% removed)
+  }
   if (any(isUnclear)) {
     stop("Names in the altExp '", name, "' can mean more than one gene of the ",
          "object, because Seurat changes \"_\" and \"|\" to \"-\": ",

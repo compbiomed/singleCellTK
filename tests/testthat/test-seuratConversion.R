@@ -372,6 +372,40 @@ test_that("removed genes don't mix up the names that Seurat changes (#841)", {
                "more than one gene.*A-1")
   obj <- .quiet(convertSCEToSeurat(renamed[-3, ], normAssay = "alt"))
   expect_equal(unname(.layer(obj, "data")[, 1]), seq_along(genes)[-3])
+
+  # "A-1.1" in the altExp is the second gene, and the third one after removal
+  rownames(renamed)[1:3] <- c("A_1", "A|1", "A-1")
+  rownames(mat)[1:3] <- .seuratGeneNames(renamed)[1:3]
+  altExp(renamed, "alt") <- SingleCellExperiment(list(alt = mat[2:5, ]))
+  expect_error(
+    .quiet(convertSCEToSeurat(renamed[-1, ], scaledAssay = "alt")),
+    "more than one gene.*A-1.1"
+  )
+})
+
+test_that("other names that end with a number aren't unclear (#841)", {
+  # Names in annotations, and those that make.unique() gives to duplicates
+  for (names in list(c("RP11-34P13.7", "RP11-34P13.8"), c("TBCE", "TBCE.1"),
+                     c("A_1", "A_1.1"))) {
+    x <- sce
+    rownames(x)[1:2] <- names
+    mat <- matrix(seq_len(nrow(x)), nrow(x), ncol(x), dimnames = dimnames(x))
+    altExp(x, "alt") <- SingleCellExperiment(list(alt = mat))
+    obj <- try(.quiet(convertSCEToSeurat(x[-2, ], normAssay = "alt")),
+               silent = TRUE)
+    expect_s4_class(obj, "Seurat")
+    if (!inherits(obj, "Seurat")) next
+    expect_equal(unname(.layer(obj, "data")[, 1]), seq_len(nrow(x))[-2])
+  }
+})
+
+test_that("an altExp can have one gene of the object (#841)", {
+  x <- .withAltExp(rownames(sce)[1:2], c(0.5, 1.5))[-2, ]
+  expect_false(.isRawAssay(x, "alt"))
+  altExp(x, "alt") <- SingleCellExperiment(
+    list(counts = counts(sce)[1:2, , drop = FALSE])
+  )
+  expect_true(.isRawAssay(x, "alt"))
 })
 
 test_that("genes with the same name are matched by position (#841)", {
