@@ -3552,12 +3552,29 @@ shinyServer(function(input, output, session) {
                       value = paste0("Seurat", "_", algo, "_",
                                      "Resolution", input$clustSeuratRes))
       disable("clustName")
-    } else if(input$clustAlgo %in% seq(14, 15)){
-      algoList <- list('14' = "louvain",
-                       '15' = "leiden")
-      algo <- algoList[[as.character(input$clustAlgo)]]
-      updateTextInput(session, "clustName",
-                      value = paste0("Scanpy", "_", algo, "_", input$clustSeuratRes))
+    } else if (input$clustAlgo %in% seq(14, 15)) {
+      updateScanpyClustName()
+      enable("clustName")
+    }
+  })
+
+  # All names that the app filled in. The page returns a new name with a delay,
+  # so after two quick changes of the resolution it can still be an older one.
+  scanpyNames <- new.env()
+
+  updateScanpyClustName <- function() {
+    algoList <- list("14" = "louvain", "15" = "leiden")
+    algo <- algoList[[as.character(input$clustAlgo)]]
+    name <- paste0("Scanpy_", algo, "_", input$clustScanpyRes)
+    scanpyNames$default <- union(scanpyNames$default, name)
+    updateTextInput(session, "clustName", value = name)
+  }
+
+  observeEvent(input$clustScanpyRes, {
+    # Don't overwrite a name that the user typed
+    if (input$clustAlgo %in% seq(14, 15) &&
+          isTRUE(input$clustName %in% scanpyNames$default)) {
+      updateScanpyClustName()
     }
   })
   
@@ -3706,21 +3723,40 @@ shinyServer(function(input, output, session) {
         plotReddim <- input$clustSeuratReddim
       }
       else if (input$clustAlgo %in% seq(14, 15)){
+        if (!isTruthy(input$clustKMeansReddim)) {
+          stop("Must select a reducedDim! If none available, compute one in ",
+               "the Dimensionality Reduction tab.")
+        }
         algoList <- list('14' = "louvain",
                          '15' = "leiden")
         algo <- algoList[[as.character(input$clustAlgo)]]
         useAssay <- assayNames(vals$counts)[1] # change this
-        vals$counts <- runScanpyFindClusters(inSCE = vals$counts, 
-                                             useAssay = useAssay, 
-                                             algorithm = algo, 
-                                             dims = input$clustScanpyDims, 
-                                             resolution = input$clustScanpyRes, 
-                                             nNeighbors = input$clustScanpyNeighbors, 
-                                             niterations = input$clustScanpyIter, 
-                                             use_weights = input$clustScanpyWeights, 
-                                             cor_method = input$clustScanpyCorrMethod,
-                                             colDataName = input$clustName,
-                                             useReduction = input$clustKMeansReddim)
+        # Without Scanpy, the function returns the object unchanged. Clusters of
+        # an earlier run with this name would then be shown as new ones.
+        scanpyInput <- vals$counts
+        colData(scanpyInput)[[saveClusterName]] <- NULL
+        # Scanpy can't use a matrix with column names, such as a PCA of scater
+        embedding <- reducedDim(vals$counts, input$clustKMeansReddim)
+        clustered <- runScanpyFindClusters(
+          inSCE = scanpyInput,
+          useAssay = useAssay,
+          useReducedDim = input$clustKMeansReddim,
+          externalReduction = unname(as.matrix(embedding)),
+          method = algo,
+          dims = min(input$clustScanpyDims, ncol(embedding)),
+          resolution = input$clustScanpyRes,
+          nNeighbors = input$clustScanpyNeighbors,
+          niterations = input$clustScanpyIter,
+          use_weights = input$clustScanpyWeights,
+          cor_method = input$clustScanpyCorrMethod,
+          colDataName = saveClusterName
+        )
+        if (!saveClusterName %in% colnames(colData(clustered))) {
+          stop("Scanpy clustering didn't run, because the Python module for ",
+               "Scanpy or for the '", algo, "' algorithm isn't available. See ",
+               "the help page of sctkPythonInstallConda().")
+        }
+        vals$counts <- clustered
         updateSelectInput(session, "clustVisReddim",
                           selected = input$clustKMeansReddim)
         plotReddim <- input$clustKMeansReddim
@@ -6026,18 +6062,18 @@ shinyServer(function(input, output, session) {
     {
       req(vals$counts)
       saveassayname <- gsub(" ", "_", input$FastMNNSaveReddim)
-      if(isTRUE(input$FastMNNPcInput)){
-        fmnnAssay <- input$FastMNNReddim
-      } else {
-        fmnnAssay <- input$batchCorrAssay
-      }
       message(date(), " ... Running FastMNN batch correction method")
-      vals$counts <- runFastMNN(vals$counts,
-                                useAssay = fmnnAssay,
-                                batch = input$batchCorrVar,
-                                reducedDimName = saveassayname,
-                                pcInput = input$FastMNNPcInput
-      )
+      if (isTRUE(input$FastMNNPcInput)) {
+        vals$counts <- runFastMNN(vals$counts,
+                                  useReducedDim = input$FastMNNReddim,
+                                  batch = input$batchCorrVar,
+                                  reducedDimName = saveassayname)
+      } else {
+        vals$counts <- runFastMNN(vals$counts,
+                                  useAssay = input$batchCorrAssay,
+                                  batch = input$batchCorrVar,
+                                  reducedDimName = saveassayname)
+      }
       message(date(), " ... FastMNN finished")
       vals$batchRes[[saveassayname]] <- 'reddim'
       updateReddimInputs()
