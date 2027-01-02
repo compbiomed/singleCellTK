@@ -7,7 +7,7 @@
 sctkPythonInstallVirtualEnv(
   envname = "sctk-reticulate",
   packages = c("scipy", "numpy", "astroid", "six", "scrublet", "scanpy", "louvain",
-    "leidenalg", "scanorama", "bbknn", "anndata"),
+    "leidenalg", "scanorama", "bbknn", "anndata", "setuptools<81"),
   selectEnvironment = TRUE,
   python = NULL
 )
@@ -15,7 +15,10 @@ sctkPythonInstallVirtualEnv(
 \arguments{
 \item{envname}{Character. Name of the virtual environment to create.}
 
-\item{packages}{Character Vector. List of packages to install.}
+\item{packages}{Character Vector. List of packages to install. They are
+installed in one step, so that pip chooses versions that fit together. The
+default includes an older \code{setuptools}, because \code{louvain} needs a
+module that newer versions don't have.}
 
 \item{selectEnvironment}{Boolean. Run \code{\link[singleCellTK]{selectSCTKVirtualEnvironment}} after installing all packages to select the virtual environment. Default TRUE.}
 
