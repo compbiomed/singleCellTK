@@ -771,3 +771,50 @@ test_that("runFindMarker() stops if cells have no label (#845)", {
                  "'cluster'.*2 cells")
   }
 })
+
+# MAST's adaptive threshold never stops if there are too few genes (#846)
+test_that("the plots with MAST's threshold stop for few genes (#846)", {
+  # The time limit makes a regression fail instead of blocking the tests.
+  .limited <- function(code) {
+    setTimeLimit(elapsed = 60, transient = TRUE)
+    on.exit(setTimeLimit())
+    suppressMessages(suppressWarnings(code))
+  }
+  plots <- list(
+    threshold = function(x) plotMASTThresholdGenes(x, doPlot = FALSE),
+    violin = function(x) plotDEGViolin(x, "sim", threshP = TRUE),
+    regression = function(x) plotDEGRegression(x, "sim", threshP = TRUE)
+  )
+  # Results with the given number of expressed genes, and two that no cell has
+  simulate <- function(nGenes) {
+    sim <- .simOnOff()[seq_len(nGenes + 2), ]
+    logcounts(sim)[nGenes + 1:2, ] <- 0
+    suppressMessages(
+      runDEAnalysis(sim, method = "wilcox", class = "cond", classGroup1 = "A",
+                    classGroup2 = "B", groupName1 = "A", groupName2 = "B",
+                    analysisName = "sim", verbose = FALSE)
+    )
+  }
+  enough <- simulate(30)
+  few <- simulate(29)
+  for (name in names(plots)) {
+    expect_error(.limited(plots[[name]](few)),
+                 "needs at least 30 expressed genes, but there are 29")
+    res <- try(.limited(plots[[name]](enough)), silent = TRUE)
+    expect_false(inherits(res, "try-error"), info = name)
+  }
+
+  scores <- .simScores(nScore = 40, nGene = 10)
+  scores <- suppressMessages(
+    runDEAnalysis(scores, method = "wilcox", useReducedDim = "scores",
+                  class = "cond", classGroup1 = "A", classGroup2 = "B",
+                  groupName1 = "A", groupName2 = "B", analysisName = "sim",
+                  verbose = FALSE)
+  )
+  plots$threshold <- function(x) {
+    plotMASTThresholdGenes(x, useAssay = "scores", doPlot = FALSE)
+  }
+  for (name in names(plots)) {
+    expect_error(.limited(plots[[name]](scores)), "not for a reducedDim")
+  }
+})

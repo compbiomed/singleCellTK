@@ -23,8 +23,9 @@ plotDEGViolin(
 used when running a differential expression analysis function.}
 
 \item{threshP}{logical. Whether to plot threshold values from adaptive
-thresholding, instead of using the assay used by \code{runMAST()}. Default
-\code{FALSE}.}
+thresholding, instead of using the assay used by \code{runMAST()}. This
+needs at least 30 expressed genes in the plot, and can't be used for a
+\code{reducedDim}. Default \code{FALSE}.}
 
 \item{labelBy}{A single character for a column of \code{rowData(inSCE)} as
 where to search for the labeling text. Default \code{NULL}.}

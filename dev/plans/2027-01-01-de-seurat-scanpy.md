@@ -119,7 +119,7 @@ genes were stopped after 20 seconds; 30, 31, 35 and 40 finish). For a
 this since 2.25.6, the plot function (`R/plotDEAnalysis.R`) doesn't. Two more
 functions call MAST in the same way: `plotDEGViolin()` and `plotDEGRegression()`
 with `threshP = TRUE`, which isn't the default. They use only the plotted genes,
-so they have this problem if there are fewer than 30 (from reading the code).
+so they never finish either if there are fewer than 30 (confirmed with 29).
 
 **Change:** move the check from `runMAST()` to a small helper that all four use,
 and stop for the name of a `reducedDim`. It counts the genes that are expressed

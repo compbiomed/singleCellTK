@@ -646,6 +646,28 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     return(inSCE)
 }
 
+# Apply MAST's adaptive threshold to a matrix of expression values.
+# MAST merges bins until each has min_per_bin genes, and never stops if fewer
+# genes are expressed. `hint` tells the user what to do then.
+.applyMASTThreshold <- function(mat, hint, ...) {
+  minPerBin <- 30
+  nExpressed <- sum(rowSums(mat > 0, na.rm = TRUE) > 0)
+  if (nExpressed < minPerBin) {
+    stop("MAST's adaptive threshold needs at least ", minPerBin,
+         " expressed genes, but there are ", nExpressed, ". ", hint)
+  }
+  invisible(utils::capture.output(
+    res <- MAST::thresholdSCRNACountMatrix(mat, nbins = 20,
+                                           min_per_bin = minPerBin, ...)
+  ))
+  res
+}
+
+.stopThresholdReducedDim <- function(hint) {
+  stop("MAST's adaptive threshold is for expression values, not for a ",
+       "reducedDim. ", hint)
+}
+
 #' @rdname runDEAnalysis
 #' @export
 runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
@@ -679,8 +701,7 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
            useReducedDim, "' has negative values. Use another method.")
     }
     if (!is.null(useReducedDim) && isTRUE(useThresh)) {
-      stop("MAST's adaptive threshold is for expression values, not for a ",
-           "reducedDim. Turn it off (`useThresh = FALSE`).")
+      .stopThresholdReducedDim("Turn it off (`useThresh = FALSE`).")
     }
 
     if(!inherits(mat, 'matrix')){
@@ -745,16 +766,8 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     sca <- sca[which(MAST::freq(sca) > 0),]
     # The threshold separates expression from background noise.
     if (isTRUE(useThresh)) {
-      # MAST merges bins until each has min_per_bin genes, and never stops if
-      # there are fewer.
-      if (nrow(sca) < 30) {
-        stop("MAST's adaptive threshold needs at least 30 expressed genes, ",
-             "but there are ", nrow(sca), ". Turn it off ",
-             "(`useThresh = FALSE`).")
-      }
-      invisible(utils::capture.output(thresh <-
-          MAST::thresholdSCRNACountMatrix(SummarizedExperiment::assay(sca),
-                                          nbins = 20, min_per_bin = 30)))
+      thresh <- .applyMASTThreshold(SummarizedExperiment::assay(sca),
+                               "Turn it off (`useThresh = FALSE`).")
       SummarizedExperiment::assays(sca) <-
           list(thresh = thresh$counts_threshold,
                tpm = SummarizedExperiment::assay(sca))
