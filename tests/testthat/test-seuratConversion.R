@@ -227,12 +227,18 @@ test_that("an altExp with some of the genes is used or reported (#841)", {
   }
 })
 
-test_that("genes that the object doesn't have give a clear error (#841)", {
-  x <- .withAltExp(c(rownames(sce)[1:3], "unknownGene"))
-  for (argument in c("countsAssay", "normAssay", "scaledAssay")) {
-    args <- stats::setNames(list(x, "alt"), c("inSCE", argument))
-    expect_error(.quiet(do.call(convertSCEToSeurat, args)), "unknownGene")
-  }
+test_that("an altExp without any gene of the object isn't used (#841)", {
+  x <- .withAltExp(c("protein1", "protein2"))
+  expect_error(convertSCEToSeurat(x, countsAssay = "alt"),
+               "'alt'.*lacks 200 of the 200 genes")
+  expect_error(convertSCEToSeurat(x, scaledAssay = "alt"),
+               "'alt' has no gene of the object.*protein1")
+  expect_warning(obj <- try(convertSCEToSeurat(x, normAssay = "alt"),
+                            silent = TRUE),
+                 "'alt' has only 0 of the 200 genes.*not used")
+  expect_s4_class(obj, "Seurat")
+  # Nothing tells whether such values are raw
+  expect_false(.isRawAssay(x, "alt"))
 })
 
 test_that("the name of a reducedDim gives a clear error (#841)", {
@@ -300,4 +306,91 @@ test_that("the default input of runSeuratICA() fits 'scale' (#841)", {
   expect_equal(params$useAssay, "seuratNormData")
   res <- try(.quiet(runSeuratICA(x, nics = 5, scale = FALSE)), silent = TRUE)
   expect_s4_class(res, "SingleCellExperiment")
+})
+
+test_that("an altExp can have genes that the object no longer has (#841)", {
+  # All genes are in the altExp, and some were then removed from the object
+  values <- stats::setNames(seq_len(nrow(sce)) / 10, rownames(sce))
+  x <- .withAltExp(rev(rownames(sce)), rev(values))[1:150, ]
+  for (version in .assayVersions) {
+    withr::local_options(Seurat.object.assay.version = version)
+    for (layer in c("counts", "data", "scale.data")) {
+      argument <- c(counts = "countsAssay", data = "normAssay",
+                    scale.data = "scaledAssay")[[layer]]
+      args <- stats::setNames(list(x, "alt"), c("inSCE", argument))
+      obj <- NULL
+      expect_warning(obj <- try(do.call(convertSCEToSeurat, args),
+                                silent = TRUE),
+                     "'alt' has 50 gene\\(s\\) that the object doesn't have")
+      expect_s4_class(obj, "Seurat")
+      if (!inherits(obj, "Seurat")) next
+      expect_equal(unname(.layer(obj, layer)[rownames(obj), 1]),
+                   unname(values[1:150]))
+    }
+  }
+})
+
+test_that("scripts still run after genes are removed (#841)", {
+  x <- .quiet({
+    x <- runSeuratNormalizeData(sce, "counts", verbose = FALSE)
+    x <- runSeuratFindHVG(x, "counts", hvgNumber = 60, verbose = FALSE)
+    x <- runSeuratScaleData(x, verbose = FALSE)
+    runSeuratPCA(x, nPCs = 5, verbose = FALSE)
+  })
+  # The scaled data have only the variable genes
+  x <- x[1:150, ]
+  expect_lt(sum(rownames(altExp(x, "seuratScaledData")) %in% rownames(x)), 60)
+  expect_warning(
+    res <- try(suppressMessages(
+      runSeuratHeatmap(x, "seuratScaledData", dims = 2, nfeatures = 5)
+    ), silent = TRUE),
+    "'seuratScaledData'.*not used"
+  )
+  expect_false(inherits(res, "try-error"))
+  obj <- try(.quiet(convertSCEToSeurat(x, normAssay = "seuratScaledData")),
+             silent = TRUE)
+  expect_s4_class(obj, "Seurat")
+  skip_if(inherits(obj, "try-error"))
+  expect_equal(.layer(obj, "data"), .layer(convertSCEToSeurat(x), "data"))
+
+  # None of the variable genes is left
+  x <- x[!.seuratGeneNames(x) %in% rownames(altExp(x, "seuratScaledData")), ]
+  expect_warning(convertSCEToSeurat(x, normAssay = "seuratScaledData"),
+                 "'seuratScaledData'.*not used")
+})
+
+test_that("removed genes don't mix up the names that Seurat changes (#841)", {
+  renamed <- sce
+  rownames(renamed)[1:2] <- c("A_1", "A-1")
+  genes <- .seuratGeneNames(renamed)
+  expect_equal(genes[1:2], c("A-1", "A-1.1"))
+  mat <- matrix(seq_along(genes), length(genes), ncol(sce),
+                dimnames = list(genes, colnames(sce)))
+  altExp(renamed, "alt") <- SingleCellExperiment(list(alt = mat))
+  # "A-1" in the altExp is the gene that was removed
+  expect_error(.quiet(convertSCEToSeurat(renamed[-1, ], normAssay = "alt")),
+               "more than one gene.*A-1")
+  obj <- .quiet(convertSCEToSeurat(renamed[-3, ], normAssay = "alt"))
+  expect_equal(unname(.layer(obj, "data")[, 1]), seq_along(genes)[-3])
+})
+
+test_that("genes with the same name are matched by position (#841)", {
+  x <- sce
+  rownames(x)[5] <- rownames(x)[6]
+  mat <- matrix(seq_len(nrow(x)) / 10, nrow(x), ncol(x), dimnames = dimnames(x))
+  altExp(x, "alt") <- SingleCellExperiment(list(alt = mat))
+  for (argument in c("countsAssay", "normAssay", "scaledAssay")) {
+    args <- stats::setNames(list(x, "alt"), c("inSCE", argument))
+    obj <- try(.quiet(do.call(convertSCEToSeurat, args)), silent = TRUE)
+    expect_s4_class(obj, "Seurat")
+    if (!inherits(obj, "Seurat")) next
+    layer <- c(countsAssay = "counts", normAssay = "data",
+               scaledAssay = "scale.data")[[argument]]
+    expect_equal(unname(.layer(obj, layer)[rownames(obj), 1]),
+                 seq_len(nrow(x)) / 10)
+  }
+  # In another order, it isn't clear which row is which gene
+  altExp(x, "alt") <- altExp(x, "alt")[nrow(x):1, ]
+  expect_error(.quiet(convertSCEToSeurat(x, normAssay = "alt")),
+               "more than one row for the same gene")
 })

@@ -32,14 +32,34 @@ the altExp, and the scaled data that this package stores does not.
   there, all by Seurat's version of them (see #847), which the altExps made by
   this package have. Never some by one and some by the other, because that could
   mix up "A_1" and "A-1". If both ways fit but give different genes, stop. Genes
-  are put in the order of the object. Genes that the object doesn't have are an
-  error.
+  are put in the order of the object. If the altExp has exactly the row names of
+  the object, in the same order, it is matched by position, also if gene names
+  are duplicated.
+- Genes that the object doesn't have are left out with a warning (see below).
 - An altExp with all genes is used.
 - `scaledAssay` may have fewer genes, because Seurat allows that.
 - `countsAssay` with fewer genes: stop, and say how many genes are missing.
 - `normAssay` with fewer genes: normalize the counts, as now, but give a warning
   that the values of the altExp weren't used (see decision 3).
 - The name of a `reducedDim` is an error.
+
+**Genes that the object no longer has** (changed after review). Subsetting the
+genes of an object, as in `sce[1:150, ]`, doesn't subset its altExps. At first,
+an unknown gene was an error for all three arguments, so that
+`runSeuratHeatmap(sce[1:150, ], useAssay = "seuratScaledData")` stopped, against
+decision 3. Now:
+
+- The rows of the other genes are still right, so they are used for all three
+  arguments, with a warning that names the genes that are left out. Ignoring
+  `scaledAssay` instead would give an object without scaled data, and PCA would
+  then fail without saying why.
+- After that, the rules for fewer genes above apply. So `normAssay` gives one
+  warning and normalized counts, as before.
+- An altExp without any gene of the object can't be used for `countsAssay` and
+  `scaledAssay` (error). `normAssay` gives the same warning as above, because
+  all variable genes may have been removed.
+- It stops if the removed genes make a name unclear: with "A-1" and "A-1.1" in
+  the altExp, the "A-1" that is left in the object may be either.
 
 `.isRawAssay()` and `.checkLogNormalized()` will use the same helper. Otherwise
 raw counts in an altExp would now be scaled without being normalized.
@@ -61,8 +81,9 @@ data were normalized in another way than Seurat's default. Then the new numbers
 fit the PCA.
 
 **Test:** the two cases in the issue, `countsAssay`, a gene order that differs,
-fewer genes for each argument, unknown genes, a `reducedDim` name, gene names
-with "_", and raw counts in an altExp with `runSeuratScaleData()`, for both
+fewer genes for each argument, genes that were removed from the object, an
+altExp without any of its genes, duplicated names, a `reducedDim` name, gene
+names with "_", and raw counts in an altExp with `runSeuratScaleData()`, for both
 Seurat assay classes.
 
 ## #845: unclear errors in the DE, marker, abundance and TSCAN functions
@@ -311,6 +332,9 @@ please ask for a new report if it still happens.
 - `reportSeurat.Rmd` also says "vst" and the number in `variable.features` in its
   summary, even if other genes are kept. The other Seurat templates load
   `ggpubr` too. New issue.
+- `reportSeuratDimRed()` on its own stops with "object 'significant_PC' not
+  found", unless `plotJackStraw = TRUE`. Only `reportSeuratRun()` sets this
+  number. New issue.
 
 ## Files
 
@@ -335,7 +359,8 @@ aren't ported.
   `countsAssay`, `normAssay` or `scaledAssay`. Before, it ignored them without a
   message. This also applies to Seurat functions with the name of an `altExp` in
   `useAssay`. Rerun these if the `altExp` has all genes. If it has fewer, there
-  is now a warning or an error. By default, `runSeuratICA()` now uses
+  is now a warning or an error. Genes that were removed from the object are left
+  out with a warning. By default, `runSeuratICA()` now uses
   `"seuratNormData"` if `scale = TRUE` (#841).
 * The differential expression functions, `runFindMarker()`,
   `diffAbundanceFET()` and `runTSCAN()` now say what is wrong if covariates or
@@ -350,9 +375,11 @@ aren't ported.
 * `runSeuratPCA()`, `runSeuratICA()` and `plotSeuratGenes()` now work for gene
   names with "_" or "|" (#847).
 * `reportSeuratFeatureSelection()` and `reportSeuratRun()` now keep the variable
-  genes that were already selected if `forceRun` or `runHVG` is `FALSE`, and
-  work with the
+  genes that were already selected if `forceRun` or `runHVG` is `FALSE`, also
+  for imported Seurat objects, and use them for the PCA. They also work with the
   older Seurat assay class (#849).
+* `reportSeuratRun()` and `reportSeuratClustering()` no longer fail with
+  SeuratObject 5.4.
 * `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
   the `altExp` (#851).
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).

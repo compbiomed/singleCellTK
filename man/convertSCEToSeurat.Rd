@@ -34,7 +34,9 @@ the object, a warning is given and the counts are normalized instead. Default
 
 \item{scaledAssay}{Which assay to use from sce object for scaled data. This
 can also be the name of an \code{altExp}, which may have only some of the
-genes. Default \code{NULL}.}
+genes. Default \code{NULL}. In each of these three arguments, genes of an
+\code{altExp} that the object doesn't have, for example because they were
+removed, are left out with a warning.}
 
 \item{copyColData}{Boolean. Whether copy 'colData' of SCE object to
 the 'meta.data' of Seurat object. Default \code{FALSE}.}

@@ -29,39 +29,42 @@
 #' Find the genes of an altExp in the main object
 #' The altExps with scaled data that this package stores have Seurat's gene
 #' names. All genes are matched by the same kind of name, since "A-1" can be
-#' another gene of the object than "A_1", which Seurat calls "A-1".
+#' another gene of the object than "A_1", which Seurat calls "A-1". The same row
+#' names as those of the object are matched by position, also if some are
+#' duplicated.
 #' @param inSCE Input \code{SingleCellExperiment} object
 #' @param genes Row names of the altExp
 #' @param name Name of the altExp, for the error messages
-#' @return Integer vector, the row of \code{inSCE} for each gene
+#' @return Integer vector, the row of \code{inSCE} for each gene. \code{NA} for
+#' genes that the object doesn't have, for example because they were removed.
 #' @noRd
 .matchAltExpGenes <- function(inSCE, genes, name) {
   if (is.null(genes)) {
     stop("The altExp '", name, "' has no row names, so its genes can't be ",
          "found in the object.")
   }
+  if (identical(genes, rownames(inSCE))) {
+    return(seq_along(genes))
+  }
   index <- match(genes, rownames(inSCE))
   seuratIndex <- match(genes, .seuratGeneNames(inSCE))
-  if (anyNA(index) && anyNA(seuratIndex)) {
-    unknown <- if (sum(is.na(index)) < sum(is.na(seuratIndex))) {
-      genes[is.na(index)]
-    } else {
-      genes[is.na(seuratIndex)]
-    }
-    stop("The altExp '", name, "' has ", length(unknown), " gene(s) that the ",
-         "object doesn't have: ", toString(utils::head(unknown, 5)),
-         if (length(unknown) > 5) ", ...")
+  isUnclear <- rep(FALSE, length(genes))
+  if (sum(is.na(index)) == sum(is.na(seuratIndex))) {
+    isUnclear <- !is.na(index) & !is.na(seuratIndex) & index != seuratIndex
+  } else if (sum(is.na(index)) > sum(is.na(seuratIndex))) {
+    index <- seuratIndex
   }
-  if (!anyNA(index) && !anyNA(seuratIndex) && any(index != seuratIndex)) {
-    isUnclear <- index != seuratIndex
+  # "A-1" and "A-1.1" can be Seurat's names of "A_1" and "A-1". If only one of
+  # them is found, a gene was removed, and it isn't clear which.
+  removed <- genes[is.na(index)]
+  firstNames <- sub("\\.[0-9]+$", "", removed[grepl("\\.[0-9]+$", removed)])
+  isUnclear <- isUnclear | (!is.na(index) & genes %in% firstNames)
+  if (any(isUnclear)) {
     stop("Names in the altExp '", name, "' can mean more than one gene of the ",
          "object, because Seurat changes \"_\" and \"|\" to \"-\": ",
          toString(utils::head(genes[isUnclear], 5)))
   }
-  if (anyNA(index)) {
-    index <- seuratIndex
-  }
-  if (anyDuplicated(index) > 0) {
+  if (anyDuplicated(index[!is.na(index)]) > 0) {
     stop("The altExp '", name, "' has more than one row for the same gene.")
   }
   index
@@ -72,12 +75,14 @@
 #' @param useAssay Name of an assay, or else of an altExp with genes of
 #' \code{inSCE}. In an altExp with more than one assay, the one with the name of
 #' the altExp is used, or else the first.
-#' @return List with the matrix \code{mat} and \code{genes}, the row of
-#' \code{inSCE} for each of its rows, in increasing order
+#' @return List with the matrix \code{mat}, \code{genes}, the row of
+#' \code{inSCE} for each of its rows, in increasing order, and \code{unknown},
+#' the names of genes that were left out because the object doesn't have them
 #' @noRd
 .getSeuratInput <- function(inSCE, useAssay) {
   if (useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
-    return(list(mat = assay(inSCE, useAssay), genes = seq_len(nrow(inSCE))))
+    return(list(mat = assay(inSCE, useAssay), genes = seq_len(nrow(inSCE)),
+                unknown = character()))
   }
   if (!useAssay %in% SingleCellExperiment::altExpNames(inSCE)) {
     if (useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
@@ -99,7 +104,9 @@
     1
   }
   mat <- assay(altObject, useAltAssay)
-  list(mat = mat[order(genes), , drop = FALSE], genes = sort(genes))
+  # Both leave out the genes that the object doesn't have
+  list(mat = mat[order(genes, na.last = NA), , drop = FALSE],
+       genes = sort(genes), unknown = rownames(altObject)[is.na(genes)])
 }
 
 #' Translate names of genes to the names that Seurat uses
@@ -353,6 +360,9 @@ runSeuratScaleData <- function(inSCE,
 #' large to be on a log scale
 #' @noRd
 .isUnlogged <- function(mat) {
+  if (nrow(mat) == 0) {
+    return(FALSE)
+  }
   mat <- .convertToMatrix(mat)
   # '!=' keeps sparse matrices sparse
   isWhole <- !any(mat != round(mat), na.rm = TRUE)
@@ -1784,7 +1794,9 @@ convertSeuratToSCE <-
 #'  \code{NULL}, which also normalizes the counts.
 #' @param scaledAssay Which assay to use from sce object for scaled data. This
 #'  can also be the name of an \code{altExp}, which may have only some of the
-#'  genes. Default \code{NULL}.
+#'  genes. Default \code{NULL}. In each of these three arguments, genes of an
+#'  \code{altExp} that the object doesn't have, for example because they were
+#'  removed, are left out with a warning.
 #' @param copyColData Boolean. Whether copy 'colData' of SCE object to
 #'  the 'meta.data' of Seurat object. Default \code{FALSE}.
 #' @param copyReducedDim Boolean. Whether copy 'reducedDims' of the SCE
@@ -1853,6 +1865,21 @@ convertSCEToSeurat <-
               "counts are normalized with Seurat's default settings instead.",
               call. = FALSE)
       input["norm"] <- list(NULL)
+    }
+    for (name in names(input)) {
+      unknown <- input[[name]]$unknown
+      if (length(unknown) == 0) next
+      altExpName <- c(counts = countsAssay, norm = normAssay,
+                      scaled = scaledAssay)[[name]]
+      genes <- paste0(toString(utils::head(unknown, 5)),
+                      if (length(unknown) > 5) ", ...")
+      if (length(input[[name]]$genes) == 0) {
+        stop("The altExp '", altExpName, "' has no gene of the object. It ",
+             "has: ", genes)
+      }
+      warning("The altExp '", altExpName, "' has ", length(unknown),
+              " gene(s) that the object doesn't have. They are left out: ",
+              genes, call. = FALSE)
     }
     if (!is.null(pcaReducedDim) &&
         !(pcaReducedDim %in% reducedDimNames(inSCE))) {
