@@ -184,15 +184,26 @@ Also in this template:
 - Don't load `ggpubr` and `kableExtra`, which the template doesn't use. `ggpubr`
   isn't in `DESCRIPTION`, so the report fails where it isn't installed.
 
+In `reportSeuratDimRed.Rmd` (found in review):
+
+- The PCA used the genes in the `"hvf"` column, which only `runSeuratFindHVG()`
+  makes. An imported object doesn't have it, and it can hold the genes of an
+  earlier selection. The PCA now uses the variable genes of the Seurat object
+  (`useFeatureSubset = NULL`), and `"hvf"` only if there are none.
+- The text named `variable.features` as the number of genes in the PCA. It now
+  gives the number that the PCA has.
+
 `forceRun` is `TRUE` by default, so by default the genes are still selected
 again. That is documented and doesn't change.
 
 **Results change:** yes, with `forceRun = FALSE` or `runHVG = FALSE`: the report,
-and the object it saves, keep the genes that were chosen.
+and the object it saves, keep the genes that were chosen and use them for the
+PCA. With the default arguments the PCA is identical.
 
 **Test:** knit the template for both assay classes, with and without existing
 genes and with `forceRun` and `runHVG`, and check the genes and `hvgParams`. A
-trial version of this change was rendered to HTML.
+trial version of this change was rendered to HTML. For the PCA, knit
+`reportSeuratRun.Rmd` with an imported object and one with an older `"hvf"`.
 
 ### Found in review: reportSeuratRun() fails with current SeuratObject
 

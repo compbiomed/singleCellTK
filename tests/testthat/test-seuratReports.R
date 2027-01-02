@@ -132,6 +132,46 @@ test_that("the report keeps imported genes that can't be plotted (#849)", {
 
 .pca <- function(inSCE) metadata(inSCE)$seurat$obj[["pca"]]
 
+test_that("reportSeuratRun() uses the kept genes for the PCA (#849)", {
+  .skipIfNoRun()
+  versions <- if (packageVersion("SeuratObject") < "5.0") "v3" else
+    c("v5", "v3")
+  for (version in versions) {
+    withr::local_options(Seurat.object.assay.version = version)
+    obj <- .quiet(Seurat::NormalizeData(
+      Seurat::CreateSeuratObject(counts(sce)), verbose = FALSE
+    ))
+    Seurat::VariableFeatures(obj) <- rownames(obj)[5:44]
+    # An imported object has no "hvf" column
+    imported <- .quiet(convertSeuratToSCE(obj))
+    imported$type <- sce$type
+    # The "hvf" column has the genes of an earlier selection
+    older <- .quiet({
+      x <- runSeuratNormalizeData(sce, "counts", verbose = FALSE)
+      x <- runSeuratFindHVG(x, "counts", hvgNumber = 100, verbose = FALSE)
+      runSeuratFindHVG(x, "counts", hvgNumber = 40, verbose = FALSE,
+                       createFeatureSubset = "other")
+    })
+    expect_equal(sum(rowData(older)$hvf), 100)
+
+    runs <- list(list(imported), list(older),
+                 list(imported, forceRun = TRUE, runHVG = FALSE))
+    for (args in runs) {
+      res <- try(do.call(.knitRun, args), silent = TRUE)
+      expect_type(res, "list")
+      if (inherits(res, "try-error")) next
+      genes <- .genes(args[[1]])
+      expect_length(genes, 40)
+      expect_equal(.genes(res$sce), genes)
+      expect_setequal(rownames(Seurat::Loadings(.pca(res$sce))), genes)
+      expect_match(res$text, "contained the +40 +top most variable")
+      expect_false(grepl("contained the +50 ", res$text))
+      expect_true(all(c("tsne", "umap") %in%
+                        Seurat::Reductions(metadata(res$sce)$seurat$obj)))
+    }
+  }
+})
+
 test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
   .skipIfNoRun()
   x <- .quiet({
@@ -144,6 +184,7 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
   expect_type(res, "list")
   skip_if(inherits(res, "try-error"))
   expect_equal(.pca(res$sce), .pca(x))
+  expect_match(res$text, "contained the +40 +top most variable")
 
   # The significant components come from the JackStraw scores, and the app reads
   # the settings of a PCA that was made for the report
