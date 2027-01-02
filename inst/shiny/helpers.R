@@ -228,6 +228,17 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
   length(both) > 0 && identical(old[both], new[both])
 }
 
+# A name for each cell, to find it again in a changed object: the column names,
+# or an annotation with another text for each cell, such as the barcode. NULL if
+# there is none.
+.cellNames <- function(inSCE) {
+  annotations <- as.list(SummarizedExperiment::colData(inSCE))
+  isName <- function(x) {
+    is.character(x) && NCOL(x) == 1 && !anyNA(x) && !anyDuplicated(x)
+  }
+  as.vector(Find(isName, c(list(colnames(inSCE)), annotations)))
+}
+
 # For DT: hides the columns of a table that aren't in `shown`, or none if the
 # table has none of these. Column 0 has the row names.
 .hideColumns <- function(columns, shown) {
