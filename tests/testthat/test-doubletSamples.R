@@ -126,7 +126,10 @@ test_that("parameters are stored by sample name for all label types (#842)", {
     expect_identical(storedRuns(res, tool), "1", label = tool)
     res <- runTool(tool, res, NULL)
     expect_identical(storedRuns(res, tool), "all_cells", label = tool)
-    expectMissingStops(tool, labelInput)
+    # runScrublet() turns its errors into warnings
+    if (tool != "runScrublet") {
+      expectMissingStops(tool, labelInput)
+    }
   }
 })
 

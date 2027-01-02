@@ -58,12 +58,9 @@
 # Results are stored by these names. A number would be used as a position, and a
 # factor as the position of its level.
 .getSampleLabels <- function(inSCE, sample) {
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    return(rep("all_cells", ncol(inSCE)))
-  }
+  sample <- .sampleToText(inSCE, sample)
   .checkMissingLabels(sample)
-  as.character(sample)
+  sample
 }
 
 .checkMissingLabels <- function(sample) {

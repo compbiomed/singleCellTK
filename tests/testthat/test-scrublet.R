@@ -78,3 +78,10 @@ test_that("runScrublet doesn't need pkg_resources for its version", {
   expect_identical(versionOf(res), NA_character_)
   expect_equal(res$scrublet_score, rep(c(0.1, 0.2), 10))
 })
+
+test_that("runScrublet warns and changes nothing if a label is missing", {
+  scrubletInput$sample[1] <- NA
+  expect_warning(res <- runFakeScrublet(scrubletInput, failOn = 0),
+                 "Scrublet failed.*'sample' must not have missing values")
+  expect_identical(res, scrubletInput)
+})
