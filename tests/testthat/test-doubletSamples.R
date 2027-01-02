@@ -97,7 +97,7 @@ runTool <- function(tool, x, sample) {
   suppressMessages(do.call(tool, list(x, sample = sample)))
 }
 storedRuns <- function(x, tool) names(S4Vectors::metadata(x)$sctk[[tool]])
-expect_missing_stops <- function(tool, x) {
+expectMissingStops <- function(tool, x) {
   labels <- c(NA, rep(c(1, 2), length.out = ncol(x) - 1))
   expect_error(suppressWarnings(runTool(tool, x, labels)),
                "'sample' must not have missing values", label = tool)
@@ -121,7 +121,7 @@ test_that("parameters are stored by sample name for all label types (#842)", {
     expect_identical(storedRuns(res, tool), "1", label = tool)
     res <- runTool(tool, res, NULL)
     expect_identical(storedRuns(res, tool), "all_cells", label = tool)
-    expect_missing_stops(tool, labelInput)
+    expectMissingStops(tool, labelInput)
   }
 })
 
@@ -134,7 +134,7 @@ test_that("runBarcodeRankDrops() stores all label types by name (#842)", {
   }
   res <- runTool("runBarcodeRankDrops", res, NULL)
   expect_identical(storedRuns(res, "runBarcodeRankDrops"), "all_cells")
-  expect_missing_stops("runBarcodeRankDrops", sce)
+  expectMissingStops("runBarcodeRankDrops", sce)
 })
 
 test_that("runScDblFinder() stores names but passes the labels on (#842)", {
@@ -159,7 +159,7 @@ test_that("runScDblFinder() stores names but passes the labels on (#842)", {
   }
   res <- runTool("runScDblFinder", res, NULL)
   expect_identical(storedRuns(res, "runScDblFinder"), "all_cells")
-  expect_missing_stops("runScDblFinder", labelInput)
+  expectMissingStops("runScDblFinder", labelInput)
 })
 
 test_that("runDecontX() stores names but passes the labels on (#842)", {
@@ -193,7 +193,7 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
   expect_identical(storedRuns(res, "runDecontX"), "1")
   res <- run(res, NULL)
   expect_identical(storedRuns(res, "runDecontX"), "all_cells")
-  expect_missing_stops("runDecontX", doubletInput)
+  expectMissingStops("runDecontX", doubletInput)
 })
 
 test_that("runCxds() doesn't store the hybrid's parameters (#842)", {
