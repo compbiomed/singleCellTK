@@ -2496,7 +2496,7 @@ plotBarcodeRankScatter <- function(inSCE,
                                    combinePlot = "none",
                                    sampleRelHeights = 1,
                                    sampleRelWidths = 1){
-  sample <- .getSampleLabels(inSCE, sample)
+  sample <- .sampleToText(inSCE, sample)
 
   samples <- unique(sample)
   meta <- S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops
