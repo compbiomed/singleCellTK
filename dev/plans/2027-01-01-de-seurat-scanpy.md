@@ -79,7 +79,9 @@ the altExp and the object each have only one of two such genes. For example, the
 altExp has the scaled "A_1" as "A-1", and the object has lost "A_1" but still has
 "A-1". It can also be hidden if a gene with the missing name was added later.
 And genes with the same name that only changed places look unchanged if the
-altExp is matched by position. Objects with duplicated names now stop for
+altExp is matched by position. So do different genes with the same name: for
+example, a user's altExp has the first and second of three genes "TBCE", and the
+object kept the second and third. Objects with duplicated names now stop for
 `runSeuratPCA(scale = FALSE)` with the scaled data, also if no gene was removed.
 On `devel`, this call always failed.
 
