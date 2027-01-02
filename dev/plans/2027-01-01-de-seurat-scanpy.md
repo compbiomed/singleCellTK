@@ -292,6 +292,25 @@ statistics are now in the altExp. Nothing in the package, app or articles uses
 another order, for two methods. The main object must stay the same. One more
 test uses the real Scanpy if it is installed.
 
+### Found in review: Scanpy fails for a reducedDim with column names
+
+**Wrong:** `runScanpyFindClusters()`, `runScanpyUMAP()` and `runScanpyTSNE()`
+stop with `InvalidIndexError` if the reducedDim has column names, such as "PC1"
+from scater. The result of `runScanpyPCA()` has none.
+
+**Cause:** zellkonverter converts such a matrix to a pandas table, and Scanpy
+takes the first `dims` columns as from an array.
+
+**Change** (`R/scanpyFunctions.R`, added with the maintainer's OK on
+2027-01-02): these functions give Scanpy a copy without column names. The object
+that is returned keeps its names.
+
+**Results change:** no. These calls always failed.
+
+**Test:** stand-ins record what Scanpy gets. With the real Scanpy, the results
+are the same with and without column names. CI has no `leidenalg`, so the real
+clustering is only tested on a computer that has it.
+
 ## #857 and #702: the BBKNN and Scanorama tests, and broken Python installs
 
 **Wrong:** there are four problems. The CI log and local runs show that the
@@ -378,7 +397,8 @@ please ask for a new report if it still happens.
 `.github/workflows/R-CMD-check.yaml`. Tests: `test-deg.R`,
 `test-diffAbundanceDET.R`, `test-trajectory.R`, `test-seuratConversion.R`,
 `test-seuratFunctions.R`, `test-scanpyHVG.R`, `test-batchCorrection.R`,
-`test-pythonModules.R`, and a new `test-seuratReports.R`.
+`test-pythonModules.R`, and new `test-seuratReports.R` and
+`test-scanpyReducedDim.R`.
 
 About 350 changed lines without tests and `man/`. One commit for each issue. The
 workflow and the BBKNN test of #857 have a separate commit, because they
@@ -415,6 +435,8 @@ aren't ported.
   existing clusters, tSNE and UMAP again.
 * `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
   the `altExp` (#851).
+* `runScanpyFindClusters()`, `runScanpyUMAP()` and `runScanpyTSNE()` now work for
+  dimension reductions with column names, which stopped with an error.
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
 * `sctkPythonInstallVirtualEnv()` now installs Python packages that fit
   together. Before, BBKNN, Scanpy and louvain could be installed but not loaded. If you
@@ -423,7 +445,9 @@ aren't ported.
 ## Port to RELEASE_3_24
 
 Yes: #841 (wrong values), #847 (common crash), #857/#702 without the workflow and
-test parts (functions that fail, broken install). No: #845, #846, #849, #851.
+test parts (functions that fail, broken install). Also the `reportSeuratRun()`
+fix without #849, because the report always fails there (added on 2027-01-02). No:
+#845, #846, #849, #851, and Scanpy with column names.
 
 ## Decisions (approved by the maintainer on 2027-01-01)
 

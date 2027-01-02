@@ -684,6 +684,19 @@ plotScanpyPCAVariance <- function(inSCE,
 ###### Clustering function ############################
 #######################################################
 
+# zellkonverter converts a reducedDim with column names to a pandas table, which
+# Scanpy cannot use as a representation. Without column names it is an array.
+.dropReducedDimColnames <- function(inSCE, useReducedDim) {
+  if (!isTRUE(useReducedDim %in% reducedDimNames(inSCE)) ||
+        is.null(colnames(reducedDim(inSCE, useReducedDim)))) {
+    return(inSCE)
+  }
+  mat <- as.matrix(reducedDim(inSCE, useReducedDim))
+  colnames(mat) <- NULL
+  reducedDim(inSCE, useReducedDim) <- mat
+  inSCE
+}
+
 #' runScanpyFindClusters
 #' Computes the clusters from the input sce object and stores them back in sce
 #' object
@@ -793,7 +806,8 @@ runScanpyFindClusters <- function(inSCE,
     reticulate::py_set_seed(seed = seed)
   }
   
-  scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,  
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
+  scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                              X_name = useAssay,
                                              assays = FALSE,
                                              colData = TRUE,
@@ -916,8 +930,9 @@ runScanpyUMAP <- function(inSCE,
   params <- as.list(environment())
   params$inSCE <- NULL
   
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
   if(!is.null(useAssay)){
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                X_name = useAssay,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -930,7 +945,7 @@ runScanpyUMAP <- function(inSCE,
                                                skip_assays = FALSE,
                                                verbose = NULL)
   } else{
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                reducedDims = useReducedDim,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -1032,8 +1047,9 @@ runScanpyTSNE <- function(inSCE,
   params <- as.list(environment())
   params$inSCE <- NULL
   
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
   if(!is.null(useAssay)){
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                X_name = useAssay,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -1046,7 +1062,7 @@ runScanpyTSNE <- function(inSCE,
                                                skip_assays = FALSE,
                                                verbose = NULL)
   } else{
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                reducedDims = useReducedDim,
                                                assays = FALSE,
                                                colData = TRUE,
