@@ -144,10 +144,8 @@ runScrublet <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- .getPythonPackageVersion("scrublet")
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
+  metadata(inSCE)$sctk$runScrublet <- NULL
   ## Define result matrix for all samples
   output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
                                  scrublet_score = numeric(ncol(inSCE)),
@@ -230,12 +228,7 @@ runScrublet <- function(inSCE,
             tsne_coordinates <- scrublet$get_tsne(scr$manifold_obs_)
           }
           tsneDims[sceSampleInd, ] <- tsne_coordinates
-          if (!identical(samples, 1)) {
-            metadata(inSCE)$sctk$runScrublet[[s]] <- argsList
-          }
-        }
-        if (identical(samples, 1)) {
-          metadata(inSCE)$sctk$runScrublet$all_cells <- argsList
+          metadata(inSCE)$sctk$runScrublet[[s]] <- argsList
         }
         colData(inSCE)$scrublet_score <- NULL
         colData(inSCE)$scrublet_call <- NULL

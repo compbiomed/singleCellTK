@@ -51,10 +51,7 @@ runCxds <- function(
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -67,6 +64,7 @@ runCxds <- function(
   
   ## Loop through each sample and run cxds
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runCxds <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -102,12 +100,7 @@ runCxds <- function(
       warning("'cxds' from package 'scds' did not complete successfully ", 
               "for sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runCxds[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runCxds$all_cells <- argsList
+    metadata(inSCE)$sctk$runCxds[[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -183,10 +176,7 @@ runBcds <- function(
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -199,6 +189,7 @@ runBcds <- function(
   
   ## Loop through each sample and run bcds
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runBcds <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -236,12 +227,7 @@ runBcds <- function(
       warning("'bcds' from package 'scds' did not complete successfully for ", 
               "sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runBcds[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runBcds$all_cells <- argsList
+    metadata(inSCE)$sctk$runBcds[[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -309,10 +295,7 @@ runCxdsBcdsHybrid <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -338,6 +321,7 @@ runCxdsBcdsHybrid <- function(inSCE,
 
   ## Loop through each sample and run cxds_bcds_hybrid
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runCxdsBcdsHybrid <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -379,12 +363,7 @@ runCxdsBcdsHybrid <- function(inSCE,
       warning("'cxds_bcds_hybrid' from package 'scds' did not complete ", 
               "successfully for sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runCxdsBcdsHybrid[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runCxdsBcdsHybrid$all_cells <- argsList
+    metadata(inSCE)$sctk$runCxdsBcdsHybrid[[s]] <- argsList
   }
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
   if (isTRUE(estNdbl)) {

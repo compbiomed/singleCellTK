@@ -52,9 +52,12 @@ runScDblFinder <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE", "BPPARAM")]
   argsList$packageVersion <- utils::packageDescription("scDblFinder")$Version
 
+  # scDblFinder gets the labels as they are, because the order of the samples
+  # changes its random numbers. Text sorts differently from numbers.
   sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample = rep(1, ncol(inSCE))
+  allCells <- is.null(sample)
+  if (allCells) {
+    sample <- rep(1, ncol(inSCE))
   }
 
 
@@ -99,14 +102,9 @@ runScDblFinder <- function(inSCE,
   levels(inSCE$scDblFinder_doublet_call) <- list(Singlet = "singlet",
                                                  Doublet = "doublet")
 
-  if (all(sample == 1)) {
-    metadata(inSCE)$sctk$runScDblFinder$all_cells <- argsList
-  } else {
-    metadata(inSCE)$sctk$runScDblFinder <- sapply(unique(sample),
-                                                  function(x) return(argsList),
-                                                  simplify = FALSE,
-                                                  USE.NAMES = TRUE)
-  }
+  runNames <- if (allCells) "all_cells" else as.character(unique(sample))
+  metadata(inSCE)$sctk$runScDblFinder <-
+    lapply(stats::setNames(nm = runNames), function(x) argsList)
 
   colData(tempSCE) <- colData(inSCE)
   metadata(tempSCE) <- metadata(inSCE)

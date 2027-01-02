@@ -398,10 +398,8 @@ runDoubletFinder <- function(inSCE,
   #assayNames(inSCE)[which(useAssay %in% assayNames(inSCE))] <- "counts"
   #useAssay <- "counts"
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
+  metadata(inSCE)$sctk$runDoubletFinder <- NULL
   
   message(date(), " ... Running 'doubletFinder'")
   
@@ -455,12 +453,7 @@ runDoubletFinder <- function(inSCE,
       output[sceSampleInd, 1] <- result[[]]$doubletFinderAnnScore
       output[sceSampleInd, 2] <- result[[]]$doubletFinderLabel
       
-      if (!identical(samples, 1)) {
-        metadata(inSCE)$sctk$runDoubletFinder[[s]] <- argsList
-      }
-    }
-    if (identical(samples, 1)) {
-      metadata(inSCE)$sctk$runDoubletFinder$all_cells <- argsList
+      metadata(inSCE)$sctk$runDoubletFinder[[s]] <- argsList
     }
     colData(inSCE)[, paste0(colnames(output), "_resolution_", res)] <- NULL
     

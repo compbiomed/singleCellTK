@@ -237,9 +237,12 @@ runDecontX <- function(inSCE,
   newMeta_bc$runDecontX[c("batch", "batchBackground")] <- NULL
 
   for (s in unique(sample)) {
-    newMeta$runDecontX[[s]] <- newMeta_bc$runDecontX
-    newMeta$runDecontX[[s]]$batch <- batchMeta[batchMeta == s]
-    newMeta$runDecontX[[s]]$batchBackground <- bgBatchMeta[bgBatchMeta == s]
+    # A number would be used as a position
+    runName <- as.character(s)
+    newMeta$runDecontX[[runName]] <- newMeta_bc$runDecontX
+    newMeta$runDecontX[[runName]]$batch <- batchMeta[batchMeta == s]
+    newMeta$runDecontX[[runName]]$batchBackground <-
+      bgBatchMeta[bgBatchMeta == s]
   }
 
   ### merge inSCE to restore some cells that are removed by rm.ix

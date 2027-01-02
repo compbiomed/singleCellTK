@@ -77,10 +77,7 @@ runBarcodeRankDrops <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("DropletUtils")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   
   ## Define result matrix for all samples
   output <- S4Vectors::DataFrame(
@@ -91,6 +88,7 @@ runBarcodeRankDrops <- function(inSCE,
   
   ## Loop through each sample and run barcodeRank
   samples <- unique(sample)
+  S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -127,13 +125,7 @@ runBarcodeRankDrops <- function(inSCE,
     # Remove duplicated Rank
     metaOutput <- 
       metaOutput[!duplicated(metaOutput$dropletUtils_barcodeRank_rank), ]
-    if (!identical(samples, 1)) {
-      S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops[[s]] <- 
-        list(metaOutput = metaOutput, argsList = argsList)
-    }
-  }
-  if (identical(samples, 1)) {
-    S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops$all_cells <- 
+    S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops[[s]] <-
       list(metaOutput = metaOutput, argsList = argsList)
   }
   
