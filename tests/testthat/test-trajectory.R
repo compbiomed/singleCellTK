@@ -139,3 +139,25 @@ test_that("TSCAN branch DE compares the same gene between paths", {
     expect_false(is.unsorted(res[[i]]$FDR))
   }
 })
+
+test_that("TSCAN says which cluster labels it can't use (#845)", {
+  cluster <- rep(c("a", "b", "c"), length.out = ncol(sce))
+  .run <- function(cluster) {
+    suppressMessages(runTSCAN(sce, useReducedDim = "PCA", cluster = cluster))
+  }
+  isMissing <- cluster
+  isMissing[4:5] <- NA
+  expect_error(.run(isMissing), "'cluster'.*2 cells")
+  single <- cluster
+  single[7] <- "lonely"
+  expect_error(.run(single), "only one cell.*lonely")
+  # Two cells are enough, and levels without cells don't matter
+  two <- cluster
+  two[7:8] <- "pair"
+  expect_s4_class(.run(two), "SingleCellExperiment")
+  unused <- factor(cluster, levels = c("x", "a", "b", "c"))
+  res <- try(.run(unused), silent = TRUE)
+  expect_s4_class(res, "SingleCellExperiment")
+  skip_if(inherits(res, "try-error"))
+  expect_equal(res$TSCAN_pseudotime, .run(cluster)$TSCAN_pseudotime)
+})

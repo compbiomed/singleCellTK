@@ -130,7 +130,8 @@ setMethod("listTSCANTerminalNodes", signature(x = "SingleCellExperiment"),
 #' specified and MST construction. Default \code{"PCA"}.
 #' @param cluster Grouping for each cell in \code{inSCE}. A vector with equal
 #' length to the number of the cells in \code{inSCE}, or a single character for
-#' retriving \code{colData} variable. Default \code{NULL}, will run
+#' retriving \code{colData} variable. Every cell needs a label, and every
+#' cluster at least two cells. Default \code{NULL}, will run
 #' \code{runScranSNN} to obtain.
 #' @param starter Character. Specifies the starting node from which to compute
 #' the pseudotime. Default \code{NULL}, will select an arbitrary node.
@@ -158,9 +159,20 @@ runTSCAN <- function(inSCE,
         rm(sce)
     } else {
         cluster <- .manageCellVar(inSCE, var = cluster)
+        .checkNoMissingLabels(cluster)
+        if (is.factor(cluster)) {
+            # TSCAN can't use a level that no cell has
+            cluster <- droplevels(cluster)
+        }
     }
     if (length(unique(cluster)) == 1) {
         stop("Only one cluster found. Unable to calculate.")
+    }
+    clusterSize <- table(cluster)
+    if (any(clusterSize == 1)) {
+        stop("TSCAN needs at least two cells in each cluster. These clusters ",
+             "have only one cell: ",
+             paste(names(clusterSize)[clusterSize == 1], collapse = ", "))
     }
     message(date(), " ... Running TSCAN to estimate pseudotime")
     inSCE <- scran::computeSumFactors(inSCE, clusters = cluster)

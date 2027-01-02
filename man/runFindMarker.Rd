@@ -42,9 +42,9 @@ findMarkerDiffExp(
 \item{useAssay}{character. A string specifying which assay to use for the
 MAST calculations. Default \code{"logcounts"}.}
 
-\item{useReducedDim}{character. A string specifying which reducedDim to use
-for MAST calculations. Set \code{useAssay} to \code{NULL} when using.
-Required.}
+\item{useReducedDim}{character. A string specifying which reducedDim to use.
+Its dimensions are treated as features. If given, \code{useAssay} is ignored.
+Not supported by \code{"DESeq2"}. Default \code{NULL}.}
 
 \item{method}{A single character for specific differential expression
 analysis method. Choose from \code{'wilcox'}, \code{'MAST'}, \code{'DESeq2'},
@@ -52,12 +52,13 @@ analysis method. Choose from \code{'wilcox'}, \code{'MAST'}, \code{'DESeq2'},
 
 \item{cluster}{One single character to specify a column in
 \code{colData(inSCE)} for the clustering label. Alternatively, a vector or
-a factor is also acceptable. Default \code{"cluster"}.}
+a factor is also acceptable. Every cell needs a label. Default
+\code{"cluster"}.}
 
 \item{covariates}{A character vector of additional covariates to use when
 building the model. All covariates must exist in
 \code{names(colData(inSCE))}. Not applicable when \code{method} is
-\code{"MAST"} method. Default \code{NULL}.}
+\code{"wilcox"}. Default \code{NULL}.}
 
 \item{log2fcThreshold}{Only out put DEGs with the absolute values of log2FC
 larger than this value. Default \code{NULL}}
@@ -89,7 +90,8 @@ the test. If \code{FALSE}, all values are used as they are. See
 \value{
 The input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with
 \code{metadata(inSCE)$findMarker} updated with a data.table of the up-
-regulated DEGs for each cluster.
+regulated DEGs for each cluster. If no marker passes the filters, the table
+is empty and a warning is given.
 }
 \description{
 With an input SingleCellExperiment object and specifying the

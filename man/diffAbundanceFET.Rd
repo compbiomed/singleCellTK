@@ -11,7 +11,8 @@ diffAbundanceFET(inSCE, cluster, variable, control, case, analysisName)
 object.}
 
 \item{cluster}{A single \code{character}, specifying the name to store the
-cluster label in \code{\link[SummarizedExperiment]{colData}}.}
+cluster label in \code{\link[SummarizedExperiment]{colData}}. Every cell
+needs a label.}
 
 \item{variable}{A single \code{character}, specifying the name to store the
 phenotype labels in \code{\link[SummarizedExperiment]{colData}}.}

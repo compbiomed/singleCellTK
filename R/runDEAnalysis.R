@@ -30,13 +30,16 @@
 #' regression methods such as Limma and DESeq2. Default \code{NULL}
 #' @param overwrite A logical scalar. Whether to overwrite result if exists.
 #' Default \code{FALSE}.
+#' @param useCovariates Whether the method uses the covariates. If so, missing
+#' values in them are an error.
 #' @return A list object with part of formatted DE analysis information
 #' @author Yichen Wang
 #' @noRd
 .formatDEAList <- function(inSCE, useAssay, useReducedDim, index1 = NULL, index2 = NULL,
                            class = NULL, classGroup1 = NULL,
                            classGroup2 = NULL, groupName1, groupName2,
-                           analysisName, covariates = NULL, overwrite = FALSE){
+                           analysisName, covariates = NULL, overwrite = FALSE,
+                           useCovariates = TRUE){
     # Input checks
     useMat <- .selectSCEMatrix(inSCE, useAssay = useAssay,
                                useReducedDim = useReducedDim,
@@ -105,6 +108,11 @@
     if(!is.null(covariates)){
         for (c in covariates){
             col <- SummarizedExperiment::colData(inSCE)[(ix1 | ix2),c]
+            if (isTRUE(useCovariates) && anyNA(col)) {
+              stop("The covariate '", c, "' has missing values in ",
+                   sum(is.na(col)), " of the selected cells. Leave out these ",
+                   "cells or the covariate.")
+            }
             if(length(unique(as.vector(col))) < 2){
                 stop("Less than 2 levels in specified covariate: ", c)
             }
@@ -117,6 +125,15 @@
              select = select,
              annotation = annotation)
     )
+}
+
+# Stop if cells have no cluster label. `argument` is where the labels come from.
+.checkNoMissingLabels <- function(labels, argument = "cluster") {
+  missingLabels <- sum(is.na(labels))
+  if (missingLabels > 0) {
+    stop("The labels given by '", argument, "' are missing (NA) for ",
+         missingLabels, " cells. Leave out these cells or give them a label.")
+  }
 }
 
 # Filter the formated DEG table
@@ -267,7 +284,8 @@
 #' Default \code{"cluster2"}.
 #' @param covariates A character vector of additional covariates to use when
 #' building the model. All covariates must exist in
-#' \code{names(colData(inSCE))}. Default \code{NULL}.
+#' \code{names(colData(inSCE))} and can't have missing values in the compared
+#' cells. Not used by \code{"wilcox"}. Default \code{NULL}.
 #' @param onlyPos Whether to only output DEG with positive log2_FC value.
 #' Default \code{FALSE}.
 #' @param log2fcThreshold Only out put DEGs with the absolute values of log2FC
@@ -548,7 +566,8 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # column, so no name is parsed as code and a covariate that is itself
     # called "condition" cannot replace the groups (see .sctkSafeTerms).
     covSafe <- .sctkSafeTerms(cov, covariates)
-    annotData <- cbind(annotData, covSafe$data)
+    # A level that no selected cell has cannot be estimated.
+    annotData <- droplevels(cbind(annotData, covSafe$data))
     if (is.null(covariates)) {
       mod <- stats::model.matrix(~condition, annotData)
       mod0 <- stats::model.matrix(~1, annotData)
@@ -560,6 +579,7 @@ runANOVA <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       mod0 <- stats::model.matrix(
         stats::as.formula(paste0("~", paste0(covSafe$terms, collapse = "+"))),
         data = annotData)
+      .checkCondEstimable(mod, "conditioncond2", covariates)
     }
     if (!is.null(useAssay)) {
       dat <- expData(inSCE[,subsetIdx], useAssay)
@@ -670,6 +690,12 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
       warning("Duplicated feature names found in given dataset. Making them ",
               "unique in the result. They will not show in plots.")
       mat <- dedupRowNames(mat)
+    }
+    nExpressed <- sum(rowSums(mat > 0, na.rm = TRUE) > 0)
+    if (nExpressed < 2) {
+      stop("MAST needs at least two expressed features, but there is ",
+           nExpressed, ". The methods 'wilcox', 'Limma' and 'ANOVA' can test ",
+           "a single feature.")
     }
     if (isTRUE(verbose)) {
       message(date(), " ... Running DE with MAST, Analysis name: ",
@@ -821,7 +847,7 @@ runWilcox <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
   resultList <- .formatDEAList(inSCE, useAssay, useReducedDim, index1, index2,
                                class, classGroup1, classGroup2, groupName1,
                                groupName2, analysisName, covariates,
-                               overwrite)
+                               overwrite, useCovariates = FALSE)
   useAssay <- resultList$useAssay
   if (!is.null(covariates)) {
     warning("Wilcoxon test from Scran does not support covariate modeling.

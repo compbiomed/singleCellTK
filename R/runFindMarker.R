@@ -7,19 +7,20 @@
 #' @param inSCE \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object.
 #' @param useAssay character. A string specifying which assay to use for the
 #' MAST calculations. Default \code{"logcounts"}.
-#' @param useReducedDim character. A string specifying which reducedDim to use
-#' for MAST calculations. Set \code{useAssay} to \code{NULL} when using.
-#' Required.
+#' @param useReducedDim character. A string specifying which reducedDim to use.
+#' Its dimensions are treated as features. If given, \code{useAssay} is ignored.
+#' Not supported by \code{"DESeq2"}. Default \code{NULL}.
 #' @param method A single character for specific differential expression
 #' analysis method. Choose from \code{'wilcox'}, \code{'MAST'}, \code{'DESeq2'},
 #' \code{'Limma'}, and \code{'ANOVA'}. Default \code{"wilcox"}.
 #' @param cluster One single character to specify a column in
 #' \code{colData(inSCE)} for the clustering label. Alternatively, a vector or
-#' a factor is also acceptable. Default \code{"cluster"}.
+#' a factor is also acceptable. Every cell needs a label. Default
+#' \code{"cluster"}.
 #' @param covariates A character vector of additional covariates to use when
 #' building the model. All covariates must exist in
 #' \code{names(colData(inSCE))}. Not applicable when \code{method} is
-#' \code{"MAST"} method. Default \code{NULL}.
+#' \code{"wilcox"}. Default \code{NULL}.
 #' @param log2fcThreshold Only out put DEGs with the absolute values of log2FC
 #' larger than this value. Default \code{NULL}
 #' @param fdrThreshold Only out put DEGs with FDR value smaller than this
@@ -54,7 +55,8 @@
 #' than \code{detectThresh} in the control cell group.
 #' @return The input \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} object with
 #' \code{metadata(inSCE)$findMarker} updated with a data.table of the up-
-#' regulated DEGs for each cluster.
+#' regulated DEGs for each cluster. If no marker passes the filters, the table
+#' is empty and a warning is given.
 #' @seealso \code{\link{runDEAnalysis}}, \code{\link{getFindMarkerTopTable}},
 #' \code{\link{plotFindMarkerHeatmap}}
 #' @export
@@ -73,8 +75,12 @@ runFindMarker <- function(inSCE, useAssay = 'logcounts',
                           useThresh = FALSE) {
   method <- match.arg(method, choices = c('wilcox', 'MAST', "DESeq2", "Limma",
                                          "ANOVA"))
-  # Input checks will be done in `runDEAnalysis()`
+  if (!is.null(useReducedDim)) {
+    useAssay <- NULL
+  }
+  # Other input checks will be done in `runDEAnalysis()`
   clusterVar <- .manageCellVar(inSCE, var = cluster)
+  .checkNoMissingLabels(clusterVar)
   if (is.character(cluster) && length(cluster) == 1) clusterName <- cluster
   else {
     clusterName <- 'findMarker_cluster'
@@ -121,6 +127,11 @@ runFindMarker <- function(inSCE, useAssay = 'logcounts',
       }
     }
   }
+  if (is.null(degFull)) {
+    # No cluster has a marker, so the last table is empty too
+    degFull <- degTable
+    degFull[[clusterName]] <- uniqClust[0]
+  }
   S4Vectors::metadata(inSCE)$diffExp[paste0('findMarker', uniqClust)] <- NULL
   if (length(names(S4Vectors::metadata(inSCE)$diffExp)) == 0) {
     S4Vectors::metadata(inSCE)$diffExp <- NULL
@@ -142,6 +153,9 @@ runFindMarker <- function(inSCE, useAssay = 'logcounts',
   }
   if (!is.null(minMeanExpr)) {
     degFull <- degFull[degFull$clusterAveExpr > minMeanExpr,]
+  }
+  if (nrow(degFull) == 0) {
+    warning("No marker passes the filters, so the marker table is empty.")
   }
   attr(degFull, "method") <- method
   attr(degFull, "cluster") <- clusterVar
@@ -183,9 +197,9 @@ findMarkerDiffExp <- function(inSCE, useAssay = 'logcounts',
   useAssay <- attr(markerTable, "useAssay" )
   useReducedDim <- attr(markerTable, "useReducedDim")
 
-  cells.in.col <- rep(NA, length(genes))
-  cells.out.col <- rep(NA, length(genes))
-  exprs.avg <- rep(NA, length(genes))
+  cells.in.col <- rep(NA_real_, length(genes))
+  cells.out.col <- rep(NA_real_, length(genes))
+  exprs.avg <- rep(NA_real_, length(genes))
   for (i in uniqClust) {
     markers <- genes[markerTable[[clusterName]] == i]
     cells.ix <- clusterVar == i
@@ -263,10 +277,14 @@ getFindMarkerTopTable <- function(inSCE, log2fcThreshold = 0,
     stop('"findMarker" result cannot be interpreted properly')
   }
   degFull$Gene <- as.character(degFull$Gene)
-  if (length(which(!degFull$Gene %in% rownames(inSCE))) > 0) {
-    # Remove genes happen in deg table but not in sce. Weird.
-    degFull <- degFull[-which(!degFull$Gene %in% rownames(inSCE)),]
+  # Remove genes happen in deg table but not in sce. Weird.
+  useReducedDim <- attr(degFull, "useReducedDim")
+  features <- if (is.null(useReducedDim)) {
+    rownames(inSCE)
+  } else {
+    colnames(SingleCellExperiment::reducedDim(inSCE, useReducedDim))
   }
+  degFull <- degFull[degFull$Gene %in% features,]
   if (!is.null(log2fcThreshold)) {
     degFull <- degFull[degFull$Log2_FC > log2fcThreshold,]
   }
