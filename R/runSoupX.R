@@ -234,13 +234,22 @@ runSoupX <- function(inSCE,
   newColData[[contaminationCol]] <- NA
   newRowData <- SummarizedExperiment::rowData(inSCE)
 
-  # The new columns replace those of an earlier run, so drop the rest of it
+  # The new columns replace those of an earlier run, so drop the rest of it. Its
+  # sample labels can be different, and combineSCE() changes the names of oldRuns.
+  oldRuns <- S4Vectors::metadata(inSCE)$sctk[[metaName]]
+  oldLabels <- lapply(names(oldRuns), function(run) {
+    labels <- oldRuns[[run]]$param$sample
+    if (is.null(labels)) run else unique(as.character(labels))
+  })
+  oldDims <- unlist(lapply(oldRuns, function(x) x$param$reducedDimName))
   S4Vectors::metadata(inSCE)$sctk[[metaName]] <- NULL
-  for (s in names(failures)) {
+  for (s in union(unlist(oldLabels), names(failures))) {
     newRowData[[paste0(resultName, "_", s, "_est")]] <- NULL
     newRowData[[paste0(resultName, "_", s, "_counts")]] <- NULL
     oldDim <- paste0(reducedDimName, s)
-    if (oldDim %in% SingleCellExperiment::reducedDimNames(inSCE)) {
+    # Users can have an embedding of their own with such a name
+    isOwn <- !oldDim %in% oldDims && !s %in% names(failures)
+    if (oldDim %in% SingleCellExperiment::reducedDimNames(inSCE) && !isOwn) {
       SingleCellExperiment::reducedDim(inSCE, oldDim) <- NULL
     }
   }
@@ -487,7 +496,8 @@ setMethod("getSoupX",
     if (isTRUE(background)) {
         all.results <- S4Vectors::metadata(inSCE)$sctk$runSoupX_bg
     } else {
-        all.results <- S4Vectors::metadata(inSCE)$sctk$runSoupX
+        # Not $runSoupX, which also finds runSoupX_bg
+        all.results <- S4Vectors::metadata(inSCE)$sctk[["runSoupX"]]
     }
     if (is.null(all.results)) {
         stop("No result from 'SoupX' is found. Please run `runSoupX()` first, ",
@@ -518,11 +528,9 @@ setReplaceMethod("getSoupX",
                           value) {
                      # A factor or number would set results by position
                      sampleID <- as.character(sampleID)
-                     if (isTRUE(background)) {
-                         inSCE@metadata$sctk$runSoupX_bg[[sampleID]] <- value
-                     } else {
-                         inSCE@metadata$sctk$runSoupX[[sampleID]] <- value
-                     }
+                     # Not $runSoupX, which also finds runSoupX_bg
+                     name <- if (isTRUE(background)) "runSoupX_bg" else "runSoupX"
+                     S4Vectors::metadata(inSCE)$sctk[[name]][[sampleID]] <- value
                      return(inSCE)
                  })
 

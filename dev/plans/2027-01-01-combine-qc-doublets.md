@@ -325,6 +325,11 @@ own embedding is kept, and so are UMAPs and assays stored under another
 `reducedDimName` or `assayName`. Results with and without a background stay
 separate. If all samples fail, nothing is changed, as today.
 
+`getSoupX()` and its setter used `$runSoupX`, which also finds `runSoupX_bg`. So
+a run without a background copied the entries of an earlier run with one, and the
+getter returned these instead of its error message. Both now use the exact name.
+(Found during the implementation.)
+
 **Results:** old UMAPs and columns are gone after the second run. Values don't
 change.
 
@@ -445,7 +450,8 @@ About 385 changed lines without tests. No new dependency, export or argument.
 * `runScrublet()` works again with current Python versions. It stopped if Python
   had no `pkg_resources`, which new versions of setuptools don't include.
 * `runSoupX()` now removes the UMAPs and `rowData` columns of an earlier run
-  with other sample labels (#844).
+  with other sample labels. `getSoupX()` no longer returns the results with a
+  background if you ask for those without one (#844).
 * `importCellRanger()` now accepts one value of `gzipped` for each sample
   (#852).
 * `SCTK_runQC.R`: `--help` and droplet-only runs work without Scrublet. Missing

@@ -151,6 +151,68 @@ test_that("runSoupX removes older results of a sample that now fails", {
   expect_identical(failed$value, first)
 })
 
+# Names of the rowData columns with the results of a run
+soupXColumns <- function(sce) {
+  grep("^soupX", names(rowData(sce)), value = TRUE)
+}
+
+test_that("runSoupX removes the results of other sample labels (#844)", {
+  threeSamples$pair <- ifelse(threeSamples$sample == "A", "P1", "P2")
+  run <- function(sce, ...) quietly(runSoupX(sce, cluster = "group", ...))
+  first <- run(threeSamples, sample = "sample")
+  # Results with a background are separate, and users have their own embeddings
+  rowData(first)$soupX_bg_A_est <- 1
+  umap <- reducedDim(first, "SoupX_UMAP_A")
+  reducedDim(first, "SoupX_bg_UMAP_A") <- umap
+  reducedDim(first, "SoupX_UMAP_mine") <- umap
+  getSoupX(first, sampleID = "A", background = TRUE) <- list(rho = 0.1)
+
+  second <- run(first, sample = "pair")
+  expect_setequal(names(getSoupX(second)), c("P1", "P2"))
+  expect_setequal(reducedDimNames(second),
+                  c("SoupX_UMAP_P1", "SoupX_UMAP_P2", "SoupX_UMAP_mine",
+                    "SoupX_bg_UMAP_A"))
+  expect_setequal(soupXColumns(second),
+                  c("soupX_bg_A_est", "soupX_P1_est", "soupX_P1_counts",
+                    "soupX_P2_est", "soupX_P2_counts"))
+  expect_named(getSoupX(second, background = TRUE), "A")
+  alone <- run(threeSamples, sample = "pair")
+  expect_equal(assay(second, "SoupX"), assay(alone, "SoupX"))
+
+  # combineSCE() gives the results the names of the objects
+  isA <- threeSamples$sample == "A"
+  combined <- quietly(combineSCE(list(
+    o1 = run(threeSamples[, isA], sample = "sample"),
+    o2 = run(threeSamples[, !isA], sample = "sample")
+  )))
+  expect_setequal(names(getSoupX(combined)), c("o1", "o2_B", "o2_C"))
+  second <- run(combined, sample = "pair")
+  expect_setequal(reducedDimNames(second), c("SoupX_UMAP_P1", "SoupX_UMAP_P2"))
+  expect_length(soupXColumns(second), 4)
+})
+
+test_that("getSoupX() keeps the two kinds of results apart (#844)", {
+  sce <- threeSamples
+  getSoupX(sce, sampleID = "A", background = TRUE) <- list(rho = 0.1)
+  expect_error(getSoupX(sce), "No result from 'SoupX' is found")
+  getSoupX(sce, sampleID = "B") <- list(rho = 0.2)
+  expect_named(getSoupX(sce), "B")
+  expect_named(getSoupX(sce, background = TRUE), "A")
+})
+
+test_that("runSoupX keeps embeddings with other names (#844)", {
+  threeSamples$pair <- ifelse(threeSamples$sample == "A", "P1", "P2")
+  run <- function(sce, ...) quietly(runSoupX(sce, cluster = "group", ...))
+  first <- run(threeSamples, sample = "sample", reducedDimName = "other_")
+  # Not from runSoupX(), although it could have this name
+  reducedDim(first, "SoupX_UMAP_A") <- reducedDim(first, "other_A")
+  second <- run(first, sample = "pair")
+  expect_setequal(reducedDimNames(second),
+                  c("other_A", "other_B", "other_C", "SoupX_UMAP_A",
+                    "SoupX_UMAP_P1", "SoupX_UMAP_P2"))
+  expect_length(soupXColumns(second), 4)
+})
+
 test_that("runSoupX with a background also skips a failing sample", {
   # Droplets that contain only ambient RNA
   cells <- as.matrix(counts(threeSamples))
