@@ -55,6 +55,7 @@ runScDblFinder <- function(inSCE,
   # scDblFinder gets the labels as they are, because the order of the samples
   # changes its random numbers. Text sorts differently from numbers.
   sample <- .manageCellVar(inSCE, var = sample)
+  .checkMissingLabels(sample)
   allCells <- is.null(sample)
   if (allCells) {
     sample <- rep(1, ncol(inSCE))

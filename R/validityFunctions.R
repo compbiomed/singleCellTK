@@ -53,10 +53,15 @@
   if (is.null(sample)) {
     return(rep("all_cells", ncol(inSCE)))
   }
-  if (anyNA(sample)) {
-    stop("'sample' must not have missing values. Every cell needs a label.")
-  }
+  .checkMissingLabels(sample)
   as.character(sample)
+}
+
+.checkMissingLabels <- function(sample) {
+  if (anyNA(sample)) {
+    stop("'sample' must not have missing values. Every cell needs a label.",
+         call. = FALSE)
+  }
 }
 
 # Add the columns of `new` to colData. They replace columns with the same names,

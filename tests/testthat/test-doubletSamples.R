@@ -97,6 +97,11 @@ runTool <- function(tool, x, sample) {
   suppressMessages(do.call(tool, list(x, sample = sample)))
 }
 storedRuns <- function(x, tool) names(S4Vectors::metadata(x)$sctk[[tool]])
+expect_missing_stops <- function(tool, x) {
+  labels <- c(NA, rep(c(1, 2), length.out = ncol(x) - 1))
+  expect_error(suppressWarnings(runTool(tool, x, labels)),
+               "'sample' must not have missing values", label = tool)
+}
 
 test_that("parameters are stored by sample name for all label types (#842)", {
   mockDoubletTools()
@@ -116,8 +121,7 @@ test_that("parameters are stored by sample name for all label types (#842)", {
     expect_identical(storedRuns(res, tool), "1", label = tool)
     res <- runTool(tool, res, NULL)
     expect_identical(storedRuns(res, tool), "all_cells", label = tool)
-    expect_error(runTool(tool, labelInput, c(NA, labelTypes$numeric[-1])),
-                 "'sample' must not have missing values", label = tool)
+    expect_missing_stops(tool, labelInput)
   }
 })
 
@@ -130,6 +134,7 @@ test_that("runBarcodeRankDrops() stores all label types by name (#842)", {
   }
   res <- runTool("runBarcodeRankDrops", res, NULL)
   expect_identical(storedRuns(res, "runBarcodeRankDrops"), "all_cells")
+  expect_missing_stops("runBarcodeRankDrops", sce)
 })
 
 test_that("runScDblFinder() stores names but passes the labels on (#842)", {
@@ -154,6 +159,7 @@ test_that("runScDblFinder() stores names but passes the labels on (#842)", {
   }
   res <- runTool("runScDblFinder", res, NULL)
   expect_identical(storedRuns(res, "runScDblFinder"), "all_cells")
+  expect_missing_stops("runScDblFinder", labelInput)
 })
 
 test_that("runDecontX() stores names but passes the labels on (#842)", {
@@ -165,13 +171,29 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
       decontX(x, batch = batch, ...)
     }, .package = "decontX"
   )
-  labels <- rep(c(10, 3), 50)
   # decontX uses deprecated functions of other packages
-  res <- suppressWarnings(runTool("runDecontX", doubletInput, labels))
-  expect_identical(passed, labels)
-  expect_identical(storedRuns(res, "runDecontX"), c("10", "3"))
-  runs <- S4Vectors::metadata(res)$sctk$runDecontX
-  expect_equal(lengths(lapply(runs, `[[`, "batch")), c("10" = 50, "3" = 50))
+  run <- function(x, labels) suppressWarnings(runTool("runDecontX", x, labels))
+  text <- rep(textLabels, 5)
+  expected <- run(doubletInput, text)
+  for (type in names(labelTypes)) {
+    labels <- rep(labelTypes[[type]], 5)
+    res <- run(doubletInput, labels)
+    # decontX() accepts neither factors nor logical labels
+    isNumber <- is.numeric(labels)
+    expect_identical(passed, if (isNumber) labels else as.character(labels))
+    expect_identical(storedRuns(res, "runDecontX"),
+                     as.character(unique(labels)), label = type)
+    runs <- S4Vectors::metadata(res)$sctk$runDecontX
+    expect_equal(unname(lengths(lapply(runs, `[[`, "batch"))), c(50, 50))
+    expect_equal(res$decontX_contamination, expected$decontX_contamination,
+                 label = type)
+  }
+  # A second run leaves nothing of the first
+  res <- run(res, rep(1, 100))
+  expect_identical(storedRuns(res, "runDecontX"), "1")
+  res <- run(res, NULL)
+  expect_identical(storedRuns(res, "runDecontX"), "all_cells")
+  expect_missing_stops("runDecontX", doubletInput)
 })
 
 test_that("runCxds() doesn't store the hybrid's parameters (#842)", {

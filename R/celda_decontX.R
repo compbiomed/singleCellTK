@@ -107,7 +107,9 @@ runDecontX <- function(inSCE,
     } else if(length(sample) != ncol(inSCE)) {
       stop("'sample' must be the same length as the number of columns in 'inSCE'")
     }
-    if (is.factor(sample)) {
+    .checkMissingLabels(sample)
+    # decontX() accepts neither factors nor logical labels
+    if (is.factor(sample) || is.logical(sample)) {
       sample <- as.character(sample)
     }
     uniqueSample <- unique(sample)
