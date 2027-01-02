@@ -32,7 +32,7 @@ Changes in Version 2.24.7 (2027-01-02)
   names with "_" or "|" (#847).
 * `reportSeuratRun()` and `reportSeuratClustering()` no longer fail with
   SeuratObject 5.4. If `reportSeuratRun()` makes a new PCA, it also makes
-  existing clusters, tSNE and UMAP again.
+  tSNE, UMAP and the clusters in the report again.
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
 * `sctkPythonInstallVirtualEnv()` now installs Python packages that fit
   together. Before, BBKNN, Scanpy and louvain could be installed but not loaded.
