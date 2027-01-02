@@ -101,3 +101,106 @@ test_that(desc = "Testing standard seurat workflow", {
 })
 
 
+
+# Gene names that Seurat changes (#847)
+
+.quiet <- function(code) suppressMessages(suppressWarnings(code))
+
+.assayVersions <- if (packageVersion("SeuratObject") < "5.0") "v3" else
+  c("v3", "v5")
+
+# The same data with names that Seurat keeps, and with names that it changes.
+# "A-1" is the second gene, but the name that Seurat gives to the first one.
+# ICA needs fewer genes than cells.
+.plainNames <- paste0("gene", 1:150)
+.changedNames <- paste0(c("gene_", "gene|"), 1:150)
+.changedNames[1:2] <- c("A_1", "A-1")
+
+.normalized <- function(geneNames) {
+  data(scExample, package = "singleCellTK", envir = environment())
+  sce <- subsetSCECols(sce, colData = "type != 'EmptyDroplet'")[1:150, ]
+  rownames(sce) <- geneNames
+  .quiet(runSeuratNormalizeData(sce, "counts", verbose = FALSE))
+}
+
+test_that("PCA and ICA work for gene names that Seurat changes (#847)", {
+  reductions <- list(
+    seuratPCA = function(...) runSeuratPCA(..., nPCs = 5, verbose = FALSE),
+    seuratICA = function(...) runSeuratICA(..., nics = 5)
+  )
+  subsets <- list(all = NULL, some = c(1:50, 100:140))
+  for (version in .assayVersions) {
+    withr::local_options(Seurat.object.assay.version = version)
+    plain <- .normalized(.plainNames)
+    changed <- .normalized(.changedNames)
+    for (name in names(reductions)) {
+      for (subset in subsets) {
+        for (scale in c(TRUE, FALSE)) {
+          run <- function(x) {
+            .quiet(reductions[[name]](x, useAssay = "seuratNormData",
+                                      useFeatureSubset = subset,
+                                      scale = scale))
+          }
+          expected <- reducedDim(run(plain), name)
+          res <- try(run(changed), silent = TRUE)
+          expect_s4_class(res, "SingleCellExperiment")
+          if (inherits(res, "try-error")) next
+          expect_equal(reducedDim(res, name), expected)
+        }
+      }
+    }
+  }
+})
+
+test_that("plotSeuratGenes() works for names that Seurat changes (#847)", {
+  # The values of each gene in the plot
+  .plotted <- function(plotType, x, features) {
+    plot <- .quiet(try(
+      plotSeuratGenes(x, plotType = plotType, features = features,
+                      groupVariable = "type", combine = FALSE),
+      silent = TRUE
+    ))
+    if (inherits(plot, "try-error")) return(as.character(plot))
+    if (plotType == "dot") return(c(plot$data$avg.exp, plot$data$pct.exp))
+    if (plotType == "heatmap") return(plot$data$Expression)
+    lapply(plot, function(p) {
+      isGene <- !colnames(p$data) %in% c("ident", "UMAP_1", "UMAP_2")
+      p$data[, rev(which(isGene))[1]]
+    })
+  }
+  for (version in .assayVersions) {
+    withr::local_options(Seurat.object.assay.version = version)
+    inputs <- lapply(list(plain = .plainNames, changed = .changedNames),
+                     function(geneNames) {
+      x <- .normalized(geneNames)
+      reducedDim(x, "seuratUMAP") <- cbind(UMAP_1 = seq_len(ncol(x)),
+                                           UMAP_2 = seq_len(ncol(x)))
+      x
+    })
+    for (plotType in c("ridge", "violin", "feature", "dot", "heatmap")) {
+      # Genes 1, 11 and 12 are "A_1", "gene_11" and "gene|12"
+      for (genes in list(1, 11, 12, 11:12)) {
+        expected <- .plotted(plotType, inputs$plain, .plainNames[genes])
+        seuratNames <- .seuratGeneNames(inputs$changed)
+        for (geneNames in list(.changedNames, seuratNames)) {
+          res <- .plotted(plotType, inputs$changed, geneNames[genes])
+          expect_equal(res, expected, check.attributes = FALSE,
+                       info = paste(version, plotType, geneNames[genes]))
+        }
+      }
+    }
+  }
+  # Columns of the cell data can be plotted too
+  for (x in inputs) {
+    expect_equal(.plotted("violin", x, "nCount_RNA")[[1]],
+                 unname(colSums(counts(x))), check.attributes = FALSE)
+  }
+  # "A-1" is the name of gene 2, and the name that Seurat uses for gene 1
+  expect_warning(
+    plotSeuratGenes(inputs$changed, plotType = "violin", features = "A-1"),
+    "'A-1'.*more than one gene"
+  )
+  expect_equal(.plotted("violin", inputs$changed, "A-1"),
+               .plotted("violin", inputs$plain, .plainNames[1]),
+               check.attributes = FALSE)
+})

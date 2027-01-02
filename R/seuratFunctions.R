@@ -101,6 +101,28 @@
   list(mat = mat[order(genes), , drop = FALSE], genes = sort(genes))
 }
 
+#' Translate names of genes to the names that Seurat uses
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param features Character vector of names. They can be Seurat's names
+#' already, such as those in the marker table. Names that aren't genes, such as
+#' columns of the cell data, stay as they are.
+#' @return Character vector of the same length
+#' @noRd
+.toSeuratFeatures <- function(inSCE, features) {
+  features <- as.character(features)
+  seuratNames <- .seuratGeneNames(inSCE)
+  translated <- seuratNames[match(features, rownames(inSCE))]
+  isSeuratName <- features %in% seuratNames
+  isUnclear <- isSeuratName & !is.na(translated) & translated != features
+  if (any(isUnclear)) {
+    warning("'", paste(unique(features[isUnclear]), collapse = "', '"), "' ",
+            "can mean more than one gene, because Seurat changes \"_\" and ",
+            "\"|\" to \"-\". The gene that Seurat calls so is used.",
+            call. = FALSE)
+  }
+  ifelse(isSeuratName | is.na(translated), features, translated)
+}
+
 # Helper/Wrapper Functions ---
 
 #' .getComponentNames
@@ -508,6 +530,38 @@ runSeuratFindHVG <- function(inSCE,
   return(inSCE)
 }
 
+#' Prepare the Seurat object and the genes for PCA and ICA
+#' @param inSCE,useAssay,useFeatureSubset,scale,verbose See
+#' \code{\link{runSeuratPCA}}
+#' @return List with the \code{seuratObject}, which has scaled data, and its
+#' \code{features} to use. \code{NULL} stands for its variable features.
+#' @noRd
+.getReductionInput <- function(inSCE, useAssay, useFeatureSubset, scale,
+                               verbose) {
+  if (isTRUE(scale)) {
+    # ScaleData() below uses the normalized data
+    seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
+  } else {
+    # RunPCA() and RunICA() use the scaled data
+    seuratObject <- convertSCEToSeurat(inSCE, scaledAssay = useAssay)
+  }
+
+  features <- .parseUseFeatureSubset(inSCE, useFeatureSubset,
+                                     altExpObj = NULL,
+                                     returnType = "character")
+  if (!is.null(features)) {
+    features <- .seuratGeneNames(inSCE)[match(features, rownames(inSCE))]
+  } else if (length(Seurat::VariableFeatures(seuratObject)) == 0) {
+    features <- .seuratGeneNames(inSCE)
+  }
+
+  if (isTRUE(scale)) {
+    seuratObject <- Seurat::ScaleData(seuratObject, features = features,
+                                      verbose = verbose)
+  }
+  list(seuratObject = seuratObject, features = features)
+}
+
 #' runSeuratPCA
 #' Computes PCA on the input sce object and stores the calculated principal
 #' components within the sce object
@@ -562,35 +616,13 @@ runSeuratPCA <-
            verbose = TRUE) {
     params <- as.list(environment())
     params$inSCE <- NULL
-    if (!isTRUE(scale)) {
-      # If not doing a scaling, put useAssay as scaled as RunPCA need it
-      seuratObject <-
-        convertSCEToSeurat(inSCE, scaledAssay = useAssay)
-    } else {
-      # If doing scaling, put useAssay as normed, used by ScaleData first
-      seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
-    }
-
-    features <- .parseUseFeatureSubset(inSCE, useFeatureSubset,
-                                       altExpObj = NULL,
-                                       returnType = "character")
-    if (is.null(features)) {
-      if (length(Seurat::VariableFeatures(seuratObject)) == 0) {
-        features <- rownames(inSCE)
-      }
-    }
-
-    if (isTRUE(scale)) {
-      seuratObject <-
-        Seurat::ScaleData(seuratObject, features = features,
-                          verbose = verbose)
-    }
-
+    input <- .getReductionInput(inSCE, useAssay, useFeatureSubset, scale,
+                                verbose)
     seuratObject <- Seurat::RunPCA(
-      seuratObject,
+      input$seuratObject,
       npcs = as.double(nPCs),
       verbose = verbose,
-      features = features,
+      features = input$features,
       seed.use = seed
     )
     inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
@@ -658,34 +690,12 @@ runSeuratICA <-
     params <- as.list(environment())
     params$inSCE <- NULL
 
-    if (!isTRUE(scale)) {
-      # If not doing a scaling, put useAssay as scaled as RunPCA need it
-      seuratObject <-
-        convertSCEToSeurat(inSCE, scaledAssay = useAssay)
-    } else {
-      # If doing scaling, put useAssay as normed, used by ScaleData first
-      seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
-    }
-
-    features <- .parseUseFeatureSubset(inSCE, useFeatureSubset,
-                                       altExpObj = NULL,
-                                       returnType = "character")
-    if (is.null(features)) {
-      if (length(Seurat::VariableFeatures(seuratObject)) == 0) {
-        features <- rownames(inSCE)
-      }
-    }
-
-    if (isTRUE(scale)) {
-      seuratObject <-
-        Seurat::ScaleData(seuratObject, features = features,
-                          verbose = verbose)
-    }
-
+    input <- .getReductionInput(inSCE, useAssay, useFeatureSubset, scale,
+                                verbose)
     seuratObject <- Seurat::RunICA(
-      seuratObject,
+      input$seuratObject,
       nics = as.double(nics),
-      features = features,
+      features = input$features,
       verbose = verbose,
       seed.use = seed
     )
@@ -2432,7 +2442,9 @@ runSeuratFindMarkers <- function(inSCE,
 #'  function.
 #' @param plotType Specify the type of the plot to compute. Options are limited
 #' to "ridge", "violin", "feature", "dot" and "heatmap".
-#' @param features Specify the features to compute the plot against.
+#' @param features Specify the features to compute the plot against. Genes can
+#' have the names of \code{inSCE} or those that Seurat uses, with "-" instead of
+#' "_" and "|".
 #' @param groupVariable Specify the column name from the colData slot that
 #' should be used as grouping variable.
 #'  Default is \code{NULL}.
@@ -2470,10 +2482,11 @@ plotSeuratGenes <- function(inSCE,
     #setup seurat object and the corresponding groups
     seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay, copyReducedDim = TRUE)
     seurat.version <- .getSeuratObjectMajorVersion(seuratObject)
+    features <- .toSeuratFeatures(inSCE, features)
 
     if(plotType %in% c("dot", "heatmap")){
         if (length(features) == 1) {
-            dummyfeature <- rownames(inSCE)[which(!rownames(inSCE) == features)][1]
+            dummyfeature <- setdiff(rownames(seuratObject), features)[1]
             seuratObject <-
                 Seurat::ScaleData(seuratObject, features = c(features,dummyfeature))
         }else{
