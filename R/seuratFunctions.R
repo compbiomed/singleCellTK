@@ -75,8 +75,10 @@
     genesToMatch <- genes
   } else {
     # These can be Seurat's names. If "A-1.1" isn't in the object but "A-1" is,
-    # the object lost one of two genes, and "A-1" can be either.
-    isUnclear <- !genes %in% seuratNames & isLikeObject
+    # the object lost one of two genes, and "A-1" can be either. If the object
+    # has two genes "A-1", then "A-1.1" can be the second one.
+    isUnclear <- (!genes %in% seuratNames & isLikeObject) |
+      firstNames %in% seuratNames[duplicated(seuratNames)]
     genesToMatch <- genes
     objectNames <- seuratNames
   }
