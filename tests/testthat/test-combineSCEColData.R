@@ -85,3 +85,28 @@ test_that("nested DataFrames keep the values of every cell", {
   expect_equal(res$qc$sets$NK, c(NA, NA, NA, 202, 201, NA, NA))
   expect_equal(res$qc$top, rbind(scoresFor(cells, "B"), NA, NA))
 })
+
+test_that("colData names with spaces are kept (#838)", {
+  sceA$`cell type` <- c("T", "B", "T")
+  sceB$`cell type` <- c("B", "T")
+  sceB$`only here` <- 1:2
+  sceB$`50%` <- 3:4
+  expect_no_error(res <- combineSCE(list(x = sceA, y = sceB)))
+  expect_equal(names(colData(res)),
+               c("rownames", "id", "cell type", "only here", "50%"))
+  expect_equal(res$`cell type`, c("T", "B", "T", "B", "T"))
+  expect_equal(res$`only here`, c(NA, NA, NA, 1, 2))
+  res <- combineSCE(list(x = sceA, y = sceB), by.c = "cell type")
+  expect_equal(res$`cell type`, c("T", "B", "T", "B", "T"))
+  res <- combineSCE(list(x = sceA, y = sceB), combined = FALSE)
+  expect_equal(res$y$`cell type`, c("B", "T"))
+})
+
+test_that("repeated colData names still get numbers (#838)", {
+  sceA$`cell type` <- "T"
+  colData(sceA) <- cbind(colData(sceA), DataFrame(a = 1:3), DataFrame(a = 4:6))
+  res <- combineSCE(list(x = sceA, y = sceB))
+  expect_equal(names(colData(res)), c("rownames", "id", "cell type", "a", "a.1"))
+  expect_equal(res$a, c(1:3, NA, NA))
+  expect_equal(res$a.1, c(4:6, NA, NA))
+})

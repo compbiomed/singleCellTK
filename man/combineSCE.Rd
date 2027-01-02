@@ -39,6 +39,9 @@ Every cell keeps its own values. Cell names that occur more than
 once in the combined object get the name of their object in \code{sceList} as
 a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
 names). The original names are in the colData variable \code{rownames}.
+
+If a gene has different rowData values in the objects, the value of the first
+object that has one is kept, with a warning.
 }
 \examples{
 data(scExample, package = "singleCellTK")
