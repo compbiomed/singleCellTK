@@ -122,10 +122,13 @@ test_that("parameters are stored by sample name for all label types (#842)", {
     # A second run leaves nothing of the first
     res <- runTool(tool, res, rep("one", 20))
     expect_identical(storedRuns(res, tool), "one", label = tool)
-    res <- runTool(tool, res, rep(1, 20))
+    # The number 1 for every cell is the same as no samples
+    for (none in list(NULL, rep(1, 20), rep(1L, 20))) {
+      res <- runTool(tool, res, none)
+      expect_identical(storedRuns(res, tool), "all_cells", label = tool)
+    }
+    res <- runTool(tool, res, rep("1", 20))
     expect_identical(storedRuns(res, tool), "1", label = tool)
-    res <- runTool(tool, res, NULL)
-    expect_identical(storedRuns(res, tool), "all_cells", label = tool)
     # runScrublet() turns its errors into warnings
     if (tool != "runScrublet") {
       expectMissingStops(tool, labelInput)
@@ -161,18 +164,15 @@ test_that("runScDblFinder() stores names but passes the labels on (#842)", {
     expect_identical(storedRuns(res, "runScDblFinder"),
                      as.character(unique(labels)))
   }
-  for (one in list(1, TRUE)) {
-    res <- runTool("runScDblFinder", res, rep(one, 20))
-    expect_identical(storedRuns(res, "runScDblFinder"), as.character(one))
+  for (none in list(NULL, rep(1, 20), rep(TRUE, 20), rep("1", 20),
+                    c(NA, rep(1, 19)))) {
+    res <- runTool("runScDblFinder", res, none)
+    expect_identical(storedRuns(res, "runScDblFinder"), "all_cells")
   }
-  for (labels in list(labelTypes$factor, rep(1, 20))) {
-    labels[1] <- NA
-    res <- runTool("runScDblFinder", labelInput, labels)
-    expect_identical(storedRuns(res, "runScDblFinder"),
-                     as.character(unique(labels[-1])))
-  }
-  res <- runTool("runScDblFinder", res, NULL)
-  expect_identical(storedRuns(res, "runScDblFinder"), "all_cells")
+  labels <- labelTypes$factor
+  labels[1] <- NA
+  res <- runTool("runScDblFinder", labelInput, labels)
+  expect_identical(storedRuns(res, "runScDblFinder"), c("3", "10"))
 })
 
 test_that("runScDblFinder() leaves out cells without a label (#842)", {
@@ -225,8 +225,10 @@ test_that("runDecontX() stores names but passes the labels on (#842)", {
                  label = type)
   }
   # A second run leaves nothing of the first
+  res <- run(res, rep("one", 100))
+  expect_identical(storedRuns(res, "runDecontX"), "one")
   res <- run(res, rep(1, 100))
-  expect_identical(storedRuns(res, "runDecontX"), "1")
+  expect_identical(storedRuns(res, "runDecontX"), "all_cells")
   res <- run(res, NULL)
   expect_identical(storedRuns(res, "runDecontX"), "all_cells")
   expectMissingStops("runDecontX", doubletInput)

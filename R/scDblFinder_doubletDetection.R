@@ -56,8 +56,7 @@ runScDblFinder <- function(inSCE,
   # changes its random numbers. Text sorts differently from numbers.
   # scDblFinder leaves out cells without a label.
   sample <- .manageCellVar(inSCE, var = sample)
-  allCells <- is.null(sample)
-  if (allCells) {
+  if (is.null(sample)) {
     sample <- rep(1, ncol(inSCE))
   }
 
@@ -105,12 +104,11 @@ runScDblFinder <- function(inSCE,
   levels(inSCE$scDblFinder_doublet_call) <- list(Singlet = "singlet",
                                                  Doublet = "doublet")
 
-  runNames <- "all_cells"
-  if (!allCells) {
-    runNames <- as.character(unique(sample[!is.na(sample)]))
-  }
+  labelled <- sample[!is.na(sample)]
+  # As in earlier versions, also for TRUE and the text "1"
+  runNames <- if (all(labelled == 1)) "all_cells" else unique(labelled)
   metadata(inSCE)$sctk$runScDblFinder <-
-    lapply(stats::setNames(nm = runNames), function(x) argsList)
+    lapply(stats::setNames(nm = as.character(runNames)), function(x) argsList)
 
   colData(tempSCE) <- colData(inSCE)
   metadata(tempSCE) <- metadata(inSCE)

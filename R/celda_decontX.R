@@ -240,7 +240,7 @@ runDecontX <- function(inSCE,
 
   for (s in unique(sample)) {
     # A number would be used as a position
-    runName <- as.character(s)
+    runName <- if (.isOneSample(sample)) "all_cells" else as.character(s)
     newMeta$runDecontX[[runName]] <- newMeta_bc$runDecontX
     newMeta$runDecontX[[runName]]$batch <- batchMeta[batchMeta == s]
     newMeta$runDecontX[[runName]]$batchBackground <-

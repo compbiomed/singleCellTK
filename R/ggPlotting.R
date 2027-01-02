@@ -2433,8 +2433,9 @@ plotEmptyDropsScatter <- function(inSCE,
 # The stored runBarcodeRankDrops() results of the sample `label`. In objects
 # from older versions, those of a number are at this position, without names,
 # and those of samples that were all 1 are called "all_cells". Without samples,
-# the label is "all_cells", and the only stored run is the right one.
-.getBarcodeRankRun <- function(runs, label, nSamples) {
+# the label is "all_cells". Then the only stored run is the right one, if it ran
+# on all cells. In an object from combineSCE(), it can be of some cells only.
+.getBarcodeRankRun <- function(runs, label, nSamples, hasResult) {
   position <- suppressWarnings(as.integer(label))
   if (label %in% names(runs)) {
     return(runs[[label]])
@@ -2443,7 +2444,8 @@ plotEmptyDropsScatter <- function(inSCE,
     return(runs[[position]])
   }
   runs <- Filter(Negate(is.null), runs)
-  isAllCells <- "all_cells" %in% c(label, names(runs))
+  isAllCells <- "all_cells" %in% names(runs) ||
+    (label %in% "all_cells" && length(hasResult) > 0 && all(hasResult))
   if (nSamples == 1 && length(runs) == 1 && isAllCells) {
     return(runs[[1]])
   }
@@ -2503,9 +2505,11 @@ plotBarcodeRankScatter <- function(inSCE,
 
   samples <- unique(sample)
   meta <- S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops
+  hasResult <- !is.na(inSCE$dropletUtils_BarcodeRank_Knee)
   plotlist <- lapply(samples, function(x){
 
-    sampleMeta <- .getBarcodeRankRun(meta, x, length(samples))$metaOutput
+    sampleMeta <- .getBarcodeRankRun(meta, x, length(samples),
+                                     hasResult)$metaOutput
     knee <- sampleMeta$dropletUtils_barcodeRank_knee
     inflection <- sampleMeta$dropletUtils_barcodeRank_inflection
     df <- data.frame(rank = sampleMeta$dropletUtils_barcodeRank_rank,

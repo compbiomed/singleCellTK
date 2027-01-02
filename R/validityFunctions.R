@@ -45,7 +45,8 @@
     return(var)
 }
 
-# As .getSampleLabels(), but cells may have no label
+# The sample label of each cell as text, or "all_cells" if there are no samples.
+# Cells can have no label.
 .sampleToText <- function(inSCE, sample) {
   sample <- .manageCellVar(inSCE, var = sample)
   if (is.null(sample)) {
@@ -54,13 +55,24 @@
   as.character(sample)
 }
 
-# The sample label of each cell as text, or "all_cells" if there are no samples.
-# Results are stored by these names. A number would be used as a position, and a
-# factor as the position of its level.
-.getSampleLabels <- function(inSCE, sample) {
+# The name by which a tool stores its results for each cell: the sample label as
+# text, or "all_cells" if there are no samples. A number would be used as a
+# position, and a factor as the position of its level.
+.getSampleLabels <- function(inSCE, sample, allowMissing = FALSE) {
+  if (.isOneSample(.manageCellVar(inSCE, var = sample))) {
+    sample <- NULL
+  }
   sample <- .sampleToText(inSCE, sample)
-  .checkMissingLabels(sample)
+  if (!allowMissing) {
+    .checkMissingLabels(sample)
+  }
   sample
+}
+
+# TRUE if there are no sample labels, or if they are the number 1 for each cell.
+# Both are stored as "all_cells", which the plots and reports look for.
+.isOneSample <- function(sample) {
+  !is.character(sample) && !is.factor(sample) && all(sample %in% 1)
 }
 
 .checkMissingLabels <- function(sample) {

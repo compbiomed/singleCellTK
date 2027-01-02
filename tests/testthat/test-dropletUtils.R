@@ -97,26 +97,34 @@ test_that("one stored run for all cells is found without its label (#842)", {
   expect_length(plottedTotals(rankInput, NULL), 0)
 })
 
-test_that("reports use the run of the label 1 for all samples (#842)", {
+test_that("a run on some of the cells isn't shown for all (#842)", {
+  # Only the first object has results
+  half <- seq_len(ncol(sce)) %% 2 == 1
+  first <- suppressMessages(runBarcodeRankDrops(sce[, half], lower = 77))
+  for (sampleNames in list(c("1", "2"), c("a", "b"))) {
+    both <- suppressMessages(combineSCE(
+      stats::setNames(list(first, sce[, !half]), sampleNames)
+    ))
+    runs <- S4Vectors::metadata(both)$sctk$runBarcodeRankDrops
+    expect_identical(names(runs), sampleNames[1])
+    expect_length(plottedTotals(both, NULL), 0)
+    labels <- rep(sampleNames, c(sum(half), sum(!half)))
+    expect_gt(length(plottedTotals(both, labels)[[sampleNames[1]]]), 0)
+    params <- .getReportParams(both, "runBarcodeRankDrops", sampleNames[2],
+                               sampleNames)
+    expect_named(params, "note")
+    expect_identical(.matchReportRuns(c("A", "B"), names(runs))$titles,
+                     c("A", "B"))
+  }
+})
+
+test_that("reports find the run of the label 1 for every cell (#842)", {
   one <- suppressMessages(
     runBarcodeRankDrops(rankInput, sample = rep(1, ncol(rankInput)))
   )
-  together <- suppressMessages(runBarcodeRankDrops(rankInput))
-  samples <- c("s1", "s2")
-  match <- function(x) {
-    runs <- S4Vectors::metadata(x)$sctk$runBarcodeRankDrops
-    res <- .matchReportRuns(rankInput$text, names(runs))
-    list(title = res$titles, found = all(res$cellRun %in% names(runs)))
-  }
-  expect_identical(match(together), list(title = "All samples", found = TRUE))
-  expect_identical(match(one), match(together))
-  params <- function(x) {
-    .getReportParams(x, "runBarcodeRankDrops", "s2", samples)$argsList$lower
-  }
-  expect_identical(params(together), 100)
-  expect_identical(params(one), 100)
-  # A run with the name of another sample isn't used
-  S4Vectors::metadata(one)$sctk$runBarcodeRankDrops <-
-    stats::setNames(S4Vectors::metadata(one)$sctk$runBarcodeRankDrops, "s3")
-  expect_null(params(one))
+  runs <- S4Vectors::metadata(one)$sctk$runBarcodeRankDrops
+  expect_identical(.matchReportRuns(rankInput$text, names(runs))$titles,
+                   "All samples")
+  params <- .getReportParams(one, "runBarcodeRankDrops", "s2", c("s1", "s2"))
+  expect_identical(params$argsList$lower, 100)
 })

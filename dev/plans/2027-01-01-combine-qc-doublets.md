@@ -209,8 +209,8 @@ merge base):
   `runEmptyDrops()`, `runBarcodeRankDrops()` and `runDecontX()` already stopped,
   with an unclear error. They now stop with a clear one.
 - `runScDblFinder()` worked: cells without a label get `NA`. This stays, and the
-  parameters are stored for the other samples only. It failed if all other labels
-  were 1, which now works.
+  parameters are stored for the other samples only. It failed if all other
+  labels were 1, which now works.
 - `runScrublet()` warned and returned the object unchanged. This stays, with a
   clear reason.
 - `plotBarcodeRankScatter()` worked, with an empty plot for these cells. This
@@ -230,17 +230,18 @@ merge base):
   no names, a numeric label is used as the position, as it was stored. If the
   only entry is "all_cells" and there is one sample, it uses that. The reports
   already handle both (2.25.6), and that code stays.
-- `runScDblFinder()` uses "all_cells" only if `sample` is `NULL`. Today it also
-  does so if all labels are equal to 1, including `TRUE`.
+- If every cell has the number 1 as its label, the results are stored as
+  "all_cells", as before. For `runScDblFinder()`, this also applies to the text
+  "1". (Corrected after the second review: the plan was to store them as "1",
+  but the plots and reports look for "all_cells".)
+- `plotBarcodeRankScatter()` without `sample` uses the only stored run, also if
+  it has another name, if all cells have results. In an object from
+  `combineSCE()`, a run can be of some cells only.
 
 **Who reads the names:** `plotBarcodeRankScatter()`, and `.getReportParams()`
 and `.matchReportRuns()` for the reports. They compare text, so they now find
 the right sample. `combineSCE()` loses unnamed entries; named ones are kept.
-`getSceParams()` doesn't use the names. One difference: a label that is the
-number 1 for every cell is stored as "1", as any other label, not as
-"all_cells". So that it is still found, `plotBarcodeRankScatter()` without
-`sample` uses the stored run if there is only one, and the reports use an only
-run called "1" as they use "all_cells". (Added after the second review.)
+`getSceParams()` doesn't use the names.
 
 **Results:** scores and calls don't change. Names in the metadata do, and the
 barcode rank plots of factor labels.
@@ -250,10 +251,10 @@ labels give the same names as text, for each tool (Scrublet with the mock that
 `test-scrublet.R` has). Scores are the same for all label types, and for
 `runScDblFinder()` and `runDecontX()` the same as from the other package with
 the original labels. Missing labels behave as listed above; the number 1 for
-every cell is stored as "1". The plot of each sample has that sample's points, also for both kinds of
-older objects. A second run with other labels leaves no old entries, and
-`runCxds()` after the hybrid stores only its own. In a new
-`test-doubletSamples.R` and `test-dropletUtils.R`.
+every cell is stored as "all_cells". The plot of each sample has that sample's
+points, also for both kinds of older objects. A second run with other labels
+leaves no old entries, and `runCxds()` after the hybrid stores only its own. In
+a new `test-doubletSamples.R` and `test-dropletUtils.R`.
 
 **Added after the code review:** `runDecontX()` stopped with an error from
 decontX for logical labels, so it passes them on as text, as it does factors.
