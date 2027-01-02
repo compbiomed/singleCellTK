@@ -716,16 +716,18 @@ runSCANORAMA <- function(inSCE, useAssay = 'logcounts', batch = 'batch',
   reticulate::py_run_string('
 import numpy as np
 import scanorama
+from scipy.sparse import csr_matrix, issparse
 batches = list(set(adata.obs["batch"]))
 adatas = [adata[adata.obs["batch"] == b,] for b in batches]
-datasets_full = [a.X for a in adatas]
+# Scanorama accepts no other sparse format
+datasets_full = [csr_matrix(a.X) if issparse(a.X) else a.X for a in adatas]
 genes_list = [a.var_names.to_list() for a in adatas]
 corrected, genes = scanorama.correct(datasets_full, genes_list, sigma=sigma,
                                      alpha=alpha, knn=KNN)
 corrected = [m.toarray() for m in corrected]
 cellOrders = [adata.obs["batch"] == b for b in batches]
 integrated = np.zeros(adata.shape)
-integrated[:,:] = np.NAN
+integrated[:,:] = np.nan
 for i in range(len(batches)):
     integrated[cellOrders[i],] = corrected[i]
 geneidx = {gene: idx for idx, gene in enumerate(genes)}

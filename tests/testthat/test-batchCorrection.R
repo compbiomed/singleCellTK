@@ -76,13 +76,23 @@ if (isTRUE(reticulate::py_available(initialize = FALSE))) {
       testthat::expect_true("BBKNN" %in% reducedDimNames(sceBatches))
     })
   }
-  if(reticulate::py_module_available(module = "scanorama")){
-    test_that(desc = "Testing SCANORAMA", {
-      sceBatches <- runSCANORAMA(inSCE = sceBatches)
-      testthat::expect_true("SCANORAMA" %in% assayNames(sceBatches))
-    })
-  }
 }
+
+test_that("Scanorama works for dense and sparse data (#857)", {
+  skip_if_not(reticulate::py_module_available("scanorama"),
+              "Scanorama is not available")
+  res <- runSCANORAMA(inSCE = sceBatches)
+  expect_true("SCANORAMA" %in% assayNames(res))
+  corrected <- assay(res, "SCANORAMA")
+  expect_equal(dimnames(corrected), dimnames(sceBatches))
+  expect_true(all(is.finite(corrected)))
+
+  assay(sceBatches, "sparse") <- methods::as(
+    as.matrix(assay(sceBatches, "logcounts")), "CsparseMatrix"
+  )
+  res <- runSCANORAMA(inSCE = sceBatches, useAssay = "sparse")
+  expect_equal(assay(res, "SCANORAMA"), corrected)
+})
 
 test_that(desc = "runMNNCorrect hides batchelor's internal deprecations", {
   expect_no_warning(runMNNCorrect(inSCE = sceBatches, assayName = "MNN2"),
