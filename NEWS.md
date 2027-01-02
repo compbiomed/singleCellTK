@@ -25,7 +25,9 @@ Changes in Version 2.24.7 (2027-01-02)
   is now a warning or an error. Genes that were removed from the object are left
   out with a warning. If gene names can mean more than one gene, there is an
   error, or a warning for normalized data. By default, `runSeuratICA()` now uses
-  `"seuratNormData"` if `scale = TRUE` (#841).
+  `"seuratNormData"` if `scale = TRUE`. `cbind()` of objects that were scaled
+  separately now stops if their scaled genes differ. Before, it could mix up the
+  genes (#841).
 * `runSeuratPCA()`, `runSeuratICA()` and `plotSeuratGenes()` now work for gene
   names with "_" or "|" (#847).
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
