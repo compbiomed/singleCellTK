@@ -67,6 +67,8 @@ Changes in Version 2.25.8 (2027-01-02)
   existing clusters, tSNE and UMAP again.
 * `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
   the `altExp` (#851).
+* `runScanpyFindClusters()`, `runScanpyUMAP()` and `runScanpyTSNE()` now work for
+  dimension reductions with column names. They stopped with an error.
 * `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
 * `sctkPythonInstallVirtualEnv()` now installs Python packages that fit
   together. Before, BBKNN, Scanpy and louvain could be installed but not loaded.
