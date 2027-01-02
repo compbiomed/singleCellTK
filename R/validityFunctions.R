@@ -45,6 +45,20 @@
     return(var)
 }
 
+# The sample label of each cell as text, or "all_cells" if there are no samples.
+# Results are stored by these names. A number would be used as a position, and a
+# factor as the position of its level.
+.getSampleLabels <- function(inSCE, sample) {
+  sample <- .manageCellVar(inSCE, var = sample)
+  if (is.null(sample)) {
+    return(rep("all_cells", ncol(inSCE)))
+  }
+  if (anyNA(sample)) {
+    stop("'sample' must not have missing values. Every cell needs a label.")
+  }
+  as.character(sample)
+}
+
 # Add the columns of `new` to colData. They replace columns with the same names,
 # such as those of an earlier run.
 .replaceColData <- function(inSCE, new) {
