@@ -106,7 +106,8 @@ test_that("repeated colData names still get numbers (#838)", {
   sceA$`cell type` <- "T"
   colData(sceA) <- cbind(colData(sceA), DataFrame(a = 1:3), DataFrame(a = 4:6))
   res <- combineSCE(list(x = sceA, y = sceB))
-  expect_equal(names(colData(res)), c("rownames", "id", "cell type", "a", "a.1"))
+  expect_equal(names(colData(res)),
+               c("rownames", "id", "cell type", "a", "a.1"))
   expect_equal(res$a, c(1:3, NA, NA))
   expect_equal(res$a.1, c(4:6, NA, NA))
 })

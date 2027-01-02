@@ -235,7 +235,8 @@ runSoupX <- function(inSCE,
   newRowData <- SummarizedExperiment::rowData(inSCE)
 
   # The new columns replace those of an earlier run, so drop the rest of it. Its
-  # sample labels can be different, and combineSCE() changes the names of oldRuns.
+  # sample labels can be different, and are not always the names of oldRuns,
+  # because combineSCE() changes these.
   oldRuns <- S4Vectors::metadata(inSCE)$sctk[[metaName]]
   oldLabels <- lapply(names(oldRuns), function(run) {
     labels <- oldRuns[[run]]$param$sample
@@ -529,8 +530,9 @@ setReplaceMethod("getSoupX",
                      # A factor or number would set results by position
                      sampleID <- as.character(sampleID)
                      # Not $runSoupX, which also finds runSoupX_bg
-                     name <- if (isTRUE(background)) "runSoupX_bg" else "runSoupX"
-                     S4Vectors::metadata(inSCE)$sctk[[name]][[sampleID]] <- value
+                     runs <- ifelse(isTRUE(background), "runSoupX_bg",
+                                    "runSoupX")
+                     metadata(inSCE)$sctk[[runs]][[sampleID]] <- value
                      return(inSCE)
                  })
 

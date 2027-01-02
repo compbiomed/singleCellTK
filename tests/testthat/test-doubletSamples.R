@@ -2,7 +2,7 @@
 data("scExample", package = "singleCellTK")
 doubletInput <- sce[, which(sce$type != "EmptyDroplet")[1:100]]
 
-test_that("a second runScDblFinder() replaces the results of the first (#840)", {
+test_that("a second runScDblFinder() replaces the first one's results (#840)", {
   run <- function(x, seed) {
     suppressWarnings(suppressMessages(runScDblFinder(x, seed = seed)))
   }

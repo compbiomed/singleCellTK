@@ -2,15 +2,15 @@
 
 ## Stop if R packages are missing, and say how to install them
 .checkPackages <- function(packages) {
-    installed <- vapply(packages, requireNamespace, logical(1), quietly = TRUE)
-    if (!all(installed)) {
-        needed <- packages[!installed]
-        stop("The SCTK-QC pipeline needs R packages that are not installed: ",
-            paste(needed, collapse = ", "), ". To install them, run in R:\n",
-            "install.packages(\"BiocManager\")\n",
-            "BiocManager::install(c(",
-            paste0("\"", needed, "\"", collapse = ", "), "))", call. = FALSE)
-    }
+  installed <- vapply(packages, requireNamespace, logical(1), quietly = TRUE)
+  if (!all(installed)) {
+    needed <- packages[!installed]
+    stop("The SCTK-QC pipeline needs R packages that are not installed: ",
+      paste(needed, collapse = ", "), ". To install them, run in R:\n",
+      "install.packages(\"BiocManager\")\n",
+      "BiocManager::install(c(",
+      paste0("\"", needed, "\"", collapse = ", "), "))", call. = FALSE)
+  }
 }
 
 ## The other packages are checked after the arguments are read, so that --help
@@ -67,16 +67,16 @@
 
 ## Stop if the python module for Scrublet is missing. Only cells need it.
 .checkScrublet <- function(dataType, detectCell) {
-    if (dataType == "Droplet" && !isTRUE(detectCell)) {
-        return(invisible(NULL))
-    }
-    if (!reticulate::py_module_available(module = "scrublet")) {
-        stop("Cannot find python module 'scrublet'. ",
-            "Scrublet can be installed on the local machine ",
-            "with pip (e.g. pip install --user scrublet). To select the ",
-            "Python environment that has it, set the environment variable ",
-            "RETICULATE_PYTHON to the path of its python.", call. = FALSE)
-    }
+  if (dataType == "Droplet" && !isTRUE(detectCell)) {
+    return(invisible(NULL))
+  }
+  if (!reticulate::py_module_available(module = "scrublet")) {
+    stop("Cannot find python module 'scrublet'. ",
+      "Scrublet can be installed on the local machine ",
+      "with pip (e.g. pip install --user scrublet). To select the ",
+      "Python environment that has it, set the environment variable ",
+      "RETICULATE_PYTHON to the path of its python.", call. = FALSE)
+  }
 }
 
 ##Read in flags from command line using optparse

@@ -92,7 +92,7 @@ test_that("the scds tools say why a sample failed (#843)", {
     n <- if (tool == "runCxdsBcdsHybrid") "nTop" else "ntop"
     args <- stats::setNames(list(tool, input, 150), c("tool", "x", n))
     expect_warning(res <- do.call(runScds, args),
-                   "did not complete successfully for sample: s2.*Error:.*[a-z]")
+                   "did not complete successfully for sample: s2. Error: .")
     scores <- colData(res$res)[[ncol(colData(res$res))]]
     expect_equal(is.na(scores), input$sample == "s2")
     # Nothing worked, so this is the value that was asked for
