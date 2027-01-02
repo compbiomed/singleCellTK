@@ -7194,6 +7194,13 @@ shinyServer(function(input, output, session) {
                                    covariates = input$fmCovar,
                                    fdrThreshold = fdrThreshold,
                                    useThresh = isTRUE(input$fmUseThresh))
+      # runFindMarker() may only give a warning, which the app doesn't show
+      if (isTRUE(nrow(metadata(vals$counts)$findMarker) == 0)) {
+        shinyalert("No markers were found",
+                   paste("No gene passes the cutoffs. You can try a higher",
+                         "FDR value."),
+                   type = "warning")
+      }
       message(date(), " ... Updating find marker heatmap")
       updateFMPlot()
       
@@ -7225,7 +7232,7 @@ shinyServer(function(input, output, session) {
   
   observe({
     if (!is.null(vals$counts) &&
-        !is.null(metadata(vals$counts)$findMarker)) {
+          isTRUE(nrow(metadata(vals$counts)$findMarker) > 0)) {
       shinyjs::enable("fmDownload")
     } else {
       shinyjs::disable("fmDownload")
