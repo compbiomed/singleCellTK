@@ -23,14 +23,20 @@ convertSCEToSeurat(
 \item{inSCE}{A \code{SingleCellExperiment} object to convert to a Seurat
 object.}
 
-\item{countsAssay}{Which assay to use from sce object for raw counts.
-Default \code{NULL}.}
+\item{countsAssay}{Which assay to use from sce object for raw counts. This
+can also be the name of an \code{altExp} that has all genes of the object.
+Default \code{NULL}, which uses the first assay.}
 
-\item{normAssay}{Which assay to use from sce object for normalized data.
-Default \code{NULL}.}
+\item{normAssay}{Which assay to use from sce object for normalized data. This
+can also be the name of an \code{altExp}. If it doesn't have all genes of the
+object, a warning is given and the counts are normalized instead. Default
+\code{NULL}, which also normalizes the counts.}
 
-\item{scaledAssay}{Which assay to use from sce object for scaled data.
-Default \code{NULL}.}
+\item{scaledAssay}{Which assay to use from sce object for scaled data. This
+can also be the name of an \code{altExp}, which may have only some of the
+genes. Default \code{NULL}. In each of these three arguments, genes of an
+\code{altExp} that the object doesn't have, for example because they were
+removed, are left out with a warning.}
 
 \item{copyColData}{Boolean. Whether copy 'colData' of SCE object to
 the 'meta.data' of Seurat object. Default \code{FALSE}.}

@@ -1,3 +1,12 @@
+# The version of a Python package as text, or NA if Python can't tell. The older
+# module for this, pkg_resources, is no longer part of setuptools.
+.getPythonPackageVersion <- function(package) {
+  tryCatch(
+    as.character(reticulate::import("importlib.metadata")$version(package)),
+    error = function(e) NA_character_
+  )
+}
+
 #' @title Find doublets using \code{scrublet}.
 #' @description A wrapper function that calls \code{scrub_doublets} from python
 #'  module \code{scrublet}. Simulates doublets from the observed data and uses
@@ -142,7 +151,7 @@ runScrublet <- function(inSCE,
   ##  Getting current arguments values
   argsList <- mget(names(formals()),sys.frame(sys.nframe()))
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
-  argsList$packageVersion <- pkg_resources$"require"("scrublet")[[1]]
+  argsList$packageVersion <- .getPythonPackageVersion("scrublet")
   
   sample <- .manageCellVar(inSCE, var = sample)
   if (is.null(sample)) {

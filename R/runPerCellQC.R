@@ -312,10 +312,9 @@ runPerCellQC <- function(inSCE,
                                  flatten = flatten,
                                  detectionLimit = detectionLimit,
                                  numThreads = BiocParallel::bpnworkers(BPPARAM))
-  colData(inSCE) <- cbind(colData(inSCE), qcMetrics)
-
-  ## rename mito gene columns in colData(inSCE)
-  names(colData(inSCE)) <- gsub('subsets_mito', 'mito', names(colData(inSCE)))
+  ## rename mito gene columns
+  names(qcMetrics) <- gsub("subsets_mito", "mito", names(qcMetrics))
+  inSCE <- .replaceColData(inSCE, qcMetrics)
 
   argsList <- argsList[!names(argsList) %in% ("BPPARAM")]
   metadata(inSCE)$sctk$runPerCellQC$all_cells <- argsList[-1]

@@ -32,10 +32,13 @@ shinyServer(function(input, output, session) {
   # MISC - Used throughout app
   #-----------------------------------------------------------------------------
   
+  # The object given to singleCellTK(), if any
+  startSCE <- .addSampleVariable(.tagAssays(getShinyOption("inputSCEset")))
+
   #reactive values object
   vals <- reactiveValues(
-    counts = .tagAssays(getShinyOption("inputSCEset")),
-    original = .tagAssays(getShinyOption("inputSCEset")),
+    counts = startSCE,
+    original = startSCE,
     batchRes = NULL,
     gsvaRes = NULL,
     gsvaLimma = NULL,
@@ -71,71 +74,51 @@ shinyServer(function(input, output, session) {
     fmHMshowHide = FALSE
   )
   
+  # Sets the choices of a list, but keeps what the user selected if it still
+  # exists. Shiny would select the first choice, or none in a list for several.
+  updateChoices <- function(id, choices, default = NULL) {
+    selected <- .keepSelected(isolate(input[[id]]), choices, default)
+    updateSelectInput(session, id, choices = choices, selected = selected)
+  }
+
   #Update all of the columns that depend on pvals columns
   updateColDataNames <- function(){
     pdataOptions <- colnames(colData(vals$counts))
-    updateSelectInput(session, "soupXCluster", choices = c("None", pdataOptions))
-    updateSelectInput(session, "qcSampleSelect", choices = pdataOptions)
-    updateSelectInput(session, "filteredSample",
-                      choices = c("none", pdataOptions))
-    updateSelectInput(session, "deleterowdatacolumn",
-                      choices = pdataOptions)
-    updateSelectInput(session, "colorBy",
-                      choices = c("No Color", "Gene Expression", pdataOptions))
-    updateSelectInput(session, "shapeBy",
-                      choices = c("No Shape", pdataOptions))
-    updateSelectInput(session, "scMergeCT",
-                      choices = c(pdataOptions))
-    updateSelectInput(session, "combatCond",
-                      choices = pdataOptions)
-    updateSelectInput(session, "combatBioCond",
-                      choices = c("None", pdataOptions))
-    updateSelectInput(session, "batchCorrVar",
-                      choices = pdataOptions)
-    updateSelectInput(session, "batchCheckVar",
-                      choices = pdataOptions)
-    updateSelectInput(session, "batchCheckCond",
-                      choices = c("None", pdataOptions))
-    updateSelectInput(session, "clustVisCol", choices = pdataOptions)
-    updateSelectInput(session, "deC1Class",
-                      choices = pdataOptions)
-    updateSelectInput(session, "deC2G1Col",
-                      choices = pdataOptions)
-    updateSelectInput(session, "deC2G2Col",
-                      choices = pdataOptions)
-    updateSelectInput(session, 'deCovar', choices = pdataOptions)
-    updateSelectInput(session, "deHMcolData",
-                      choices = pdataOptions)
-    updateSelectInput(session, "deHMSplitCol",
-                      choices = c('condition', pdataOptions),
-                      selected = 'condition')
-    updateSelectInput(session, "fmCluster", choices = pdataOptions)
-    updateSelectInput(session, "fmHMcolData",
-                      choices = pdataOptions)
-    updateSelectInput(session, "hmCellAnn", choices = pdataOptions)
-    updateSelectInput(session, "pathwayPlotVar",
-                      choices = pdataOptions)
-    updateSelectInput(session, "selectReadDepthCondition",
-                      choices = pdataOptions)
-    updateSelectInput(session, "selectCellNumCondition",
-                      choices = pdataOptions)
-    updateSelectInput(session, "selectSnapshotCondition",
-                      choices = pdataOptions)
-    updateSelectInput(session, "annotModifyChoice",
-                      choices = c("none", pdataOptions))
-    updateSelectInput(session, "hmCellCol",
-                      choices = pdataOptions)
-    updateSelectInput(session, "hmCellTextBy",
-                      choices = c("Row Names", pdataOptions))
-    updateSelectInput(session, 'hmAddCellLabel',
-                      choices = c("Default cell IDs", pdataOptions))
-    updateSelectInput(session, "ctLabelByCluster",
-                      choices = pdataOptions)
+    updateChoices("soupXCluster", c("None", pdataOptions))
+    updateChoices("qcSampleSelect", pdataOptions)
+    updateChoices("filteredSample", c("none", pdataOptions))
+    updateChoices("deleterowdatacolumn", pdataOptions)
+    updateChoices("colorBy", c("No Color", "Gene Expression", pdataOptions))
+    updateChoices("shapeBy", c("No Shape", pdataOptions))
+    updateChoices("scMergeCT", pdataOptions)
+    updateChoices("combatCond", pdataOptions)
+    updateChoices("combatBioCond", c("None", pdataOptions))
+    updateChoices("batchCorrVar", pdataOptions)
+    updateChoices("batchCheckVar", pdataOptions)
+    updateChoices("batchCheckCond", c("None", pdataOptions))
+    updateChoices("clustVisCol", pdataOptions)
+    updateChoices("deC1Class", pdataOptions)
+    updateChoices("deC2G1Col", pdataOptions)
+    updateChoices("deC2G2Col", pdataOptions)
+    updateChoices("deCovar", pdataOptions)
+    updateChoices("deHMcolData", pdataOptions)
+    updateChoices("deHMSplitCol", c("condition", pdataOptions), "condition")
+    updateChoices("fmCluster", pdataOptions)
+    updateChoices("fmHMcolData", pdataOptions)
+    updateChoices("hmCellAnn", pdataOptions)
+    updateChoices("pathwayPlotVar", pdataOptions)
+    updateChoices("selectReadDepthCondition", pdataOptions)
+    updateChoices("selectCellNumCondition", pdataOptions)
+    updateChoices("selectSnapshotCondition", pdataOptions)
+    updateChoices("annotModifyChoice", c("none", pdataOptions))
+    updateChoices("hmCellCol", pdataOptions)
+    updateChoices("hmCellTextBy", c("Row Names", pdataOptions))
+    updateChoices("hmAddCellLabel", c("Default cell IDs", pdataOptions))
+    updateChoices("ctLabelByCluster", pdataOptions)
     if (!is.null(hmTemp$sce)) {
       hmAnnAllColors$col <- dataAnnotationColor(hmTemp$sce, 'col')
     }
-    updateSelectInput(session, "TSCANclusterName",
-                      choices = c("Auto generate clusters", pdataOptions))
+    updateChoices("TSCANclusterName", c("Auto generate clusters", pdataOptions))
   }
   
   updateGeneNames <- function(){
@@ -152,74 +135,48 @@ shinyServer(function(input, output, session) {
   
   updateFeatureAnnots <- function(){
     
-    selectRowData <- colnames(rowData(vals$counts))
-    my_list <- data.frame()
-    for(i in selectRowData) {
-      my_list[i,1] <- paste0(i, " (e.g. ", paste(head(rowData(vals$counts)[,i], n = 3), collapse = ","), ")")
+    features <- rowData(vals$counts)
+    selectRowData <- colnames(features)
+    # The examples are only shown. The values are the names of the columns.
+    withDefault <- function(columns) {
+      examples <- paste(head(rownames(vals$counts), n = 3), collapse = ",")
+      names(columns) <- .withExamples(features[columns])
+      c(stats::setNames("Default", paste0("Default (e.g. ", examples, ")")),
+        columns)
     }
-    selectRowDataWithExamples <- as.character(my_list[,1])
+    # Names need one value for each feature
+    canBeShown <- Filter(function(column) {
+      !is.null(.columnValues(features[[column]]))
+    }, selectRowData)
+    canBeNames <- Filter(function(column) {
+      !anyNA(.columnValues(features[[column]]))
+    }, canBeShown)
     
-    
-    selectNonNARowData <- names(apply(rowData(vals$counts), 2, anyNA)[apply(rowData(vals$counts), 2, anyNA) == FALSE])
-    my_list2 <- data.frame()
-    for(j in selectNonNARowData) {
-      my_list2[j,1] <- paste0(j, " (e.g. ", paste(head(rowData(vals$counts)[,j], n = 3), collapse = ","), ")")
-    }
-    selectNonNARowDataWithExamples <- as.character(my_list2[,1])
-    
-    Default <- paste0("Default (e.g. ", paste(head(rownames(vals$counts), n = 3), collapse = ","), ")")
-    
-    updateSelectInput(session, "gsByParam",
-                      choices = c("rownames", selectRowData))
-    updateSelectInput(session, "importFeatureDispOpt",
-                      choices = c(Default,
-                                  selectRowDataWithExamples))
-    updateSelectInput(session, "importFeatureNamesOpt",
-                      choices = c(Default,
-                                  selectNonNARowDataWithExamples))
-    updateSelectInput(session, "filteredFeature",
-                      choices = c("none", selectRowData))
-    updateSelectInput(session, "hvgPlotFeatureDisplay",
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, "fmHMFeatureDisplay",
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, "deHMrowData",
-                      choices = selectRowData)
-    updateSelectInput(session, "deHMSplitRow",
-                      choices = c('regulation', selectRowData),
-                      selected = 'regulation')
-    updateSelectInput(session, "deHMrowLabel",
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, "deVolcFeatureDisplay",
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, 'deVioLabel',
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, 'deRegLabel',
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, 'tscanDEFeatureDisplay',
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, 'plotTSCANClusterDEG_featureDisplay',
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, "plotTSCANDimReduceFeatures_featureDisplay",
-                      choices = c("Rownames (Default)",
-                                  selectRowData))
-    updateSelectInput(session, "fmHMrowData",
-                      choices = selectRowData)
-    updateSelectInput(session, "hmGeneCol",
-                      choices = selectRowData)
-    updateSelectInput(session, "hmGeneTextBy",
-                      choices = c("Row Names", selectRowData))
-    updateSelectInput(session, 'hmGeneAnn', choices = selectRowData)
-    updateSelectInput(session, 'hmAddGeneLabel',
-                      choices = c("Default feature IDs", selectRowData))
+    updateChoices("gsByParam", c("rownames", selectRowData))
+    updateChoices("importFeatureDispOpt", withDefault(canBeShown))
+    updateChoices("importFeatureNamesOpt", withDefault(canBeNames))
+    updateChoices("filteredFeature", c("none", selectRowData))
+    updateChoices("hvgPlotFeatureDisplay",
+                  c("Rownames (Default)", selectRowData))
+    updateChoices("fmHMFeatureDisplay", c("Rownames (Default)", selectRowData))
+    updateChoices("deHMrowData", selectRowData)
+    updateChoices("deHMSplitRow", c("regulation", selectRowData), "regulation")
+    updateChoices("deHMrowLabel", c("Rownames (Default)", selectRowData))
+    updateChoices("deVolcFeatureDisplay",
+                  c("Rownames (Default)", selectRowData))
+    updateChoices("deVioLabel", c("Rownames (Default)", selectRowData))
+    updateChoices("deRegLabel", c("Rownames (Default)", selectRowData))
+    updateChoices("tscanDEFeatureDisplay",
+                  c("Rownames (Default)", selectRowData))
+    updateChoices("plotTSCANClusterDEG_featureDisplay",
+                  c("Rownames (Default)", selectRowData))
+    updateChoices("plotTSCANDimReduceFeatures_featureDisplay",
+                  c("Rownames (Default)", selectRowData))
+    updateChoices("fmHMrowData", selectRowData)
+    updateChoices("hmGeneCol", selectRowData)
+    updateChoices("hmGeneTextBy", c("Row Names", selectRowData))
+    updateChoices("hmGeneAnn", selectRowData)
+    updateChoices("hmAddGeneLabel", c("Default feature IDs", selectRowData))
     if (!is.null(hmTemp$sce)) {
       hmAnnAllColors$row <- dataAnnotationColor(hmTemp$sce, 'row')
     }
@@ -296,7 +253,7 @@ shinyServer(function(input, output, session) {
     updateSelectInputTag(session, "scanpySelectNormalizationAssay",
                          choices = currassays, showTags = FALSE)
     
-    if(input$hvgMethodFS == "vst"){
+    if (isTRUE(input$hvgMethodFS == "vst")) {
       updateSelectInputTag(session, "assaySelectFS_Norm", recommended = c("raw"))
     }
     else{
@@ -393,26 +350,23 @@ shinyServer(function(input, output, session) {
   
   updateReddimInputs <- function(){
     currreddim <- names(reducedDims(vals$counts))
-    updateSelectInput(session, "FastMNNReddim", choices = currreddim)
-    updateSelectInput(session, "HarmonyReddim", choices = currreddim)
-    updateSelectInput(session, "selectRedDimPlot_tsneUmap",
-                      choices = currreddim)
-    updateSelectInput(session, "clustVisReddim", choices = currreddim)
-    updateSelectInput(session, "clustKMeansReddim", choices = currreddim)
-    updateSelectInput(session, "clustSeuratReddim", choices = currreddim)
-    updateSelectInput(session, "QuickAccess",
-                      choices = c(currreddim, "Custom"))
-    updateSelectInput(session, "ApproachSelect_Xaxis", choices = currreddim)
-    updateSelectInput(session, "ApproachSelect_Yaxis", choices = currreddim)
-    updateSelectInput(session, "ApproachSelect_Colorby", choices = currreddim)
+    updateChoices("FastMNNReddim", currreddim)
+    updateChoices("HarmonyReddim", currreddim)
+    updateChoices("selectRedDimPlot_tsneUmap", currreddim)
+    updateChoices("clustVisReddim", currreddim)
+    updateChoices("clustKMeansReddim", currreddim)
+    updateChoices("clustSeuratReddim", currreddim)
+    updateChoices("QuickAccess", c(currreddim, "Custom"))
+    updateChoices("ApproachSelect_Xaxis", currreddim)
+    updateChoices("ApproachSelect_Yaxis", currreddim)
+    updateChoices("ApproachSelect_Colorby", currreddim)
     suppressWarnings({availPathwayRes <- getPathwayResultNames(vals$counts)})
-    updateSelectizeInput(session, "pathwayRedDimNames",
-                         choices = availPathwayRes)
-    updateSelectInput(session, "TSCANReddim", choices = currreddim)
-    updateSelectInput(session, "TSCANVisRedDim", choices = currreddim)
-    updateSelectInput(session, "DEClusterRedDimNames", choices = currreddim)
-    updateSelectInput(session, "plotTSCANClusterDEG_useReducedDim", choices = currreddim)
-    updateSelectInput(session, "plotTSCANDimReduceFeatures_useReducedDim", choices = currreddim)
+    updateChoices("pathwayRedDimNames", availPathwayRes)
+    updateChoices("TSCANReddim", currreddim)
+    updateChoices("TSCANVisRedDim", currreddim)
+    updateChoices("DEClusterRedDimNames", currreddim)
+    updateChoices("plotTSCANClusterDEG_useReducedDim", currreddim)
+    updateChoices("plotTSCANDimReduceFeatures_useReducedDim", currreddim)
   }
   
   
@@ -1340,18 +1294,8 @@ shinyServer(function(input, output, session) {
       }
       allImportEntries$samples <- list()
       
-      # Add sample variable if it was not included
-      if (!"sample" %in% names(colData(vals$original)) &&
-          !"Sample" %in% names(colData(vals$original))) {
-        sampleVar <- "sample"
-        # Let the sample name of all cells be "sample"
-        colData(vals$original)$sample = sampleVar
-      } else if ("sample" %in% names(colData(vals$original))) {
-        sampleVar <- "sample"
-      } else {
-        sampleVar <- "Sample"
-      }
-      
+      vals$original <- .addSampleVariable(vals$original)
+
       if (!is.null(vals$original)) {
         vals$counts <- vals$original
         #store assayType information in the metadata
@@ -1371,18 +1315,8 @@ shinyServer(function(input, output, session) {
             rowData(vals$counts) <- S4Vectors::DataFrame(feature_id = rownames(vals$counts))
           }
         }
-        # ToDo: Remove these automatic updates and replace with
-        # observeEvents functions that activate upon the tab selection
-        updateColDataNames()
-        updateSelectInput(session, "qcSampleSelect", selected = sampleVar)
-        updateFeatureAnnots()
-        updateNumSamples()
-        updateAssayInputs()
-        updateGeneNames()
-        updateReddimInputs()
-        shinyjs::show(id="annotationData")
         js$enableTabs()
-        updateGeneSetSelection()
+        updateInputsForNewData()
       } else {
         shinyalert::shinyalert("Error!", "The data upload failed!",
                                type = "error")
@@ -1403,18 +1337,6 @@ shinyServer(function(input, output, session) {
       vals$pcY <- NULL
       vals$batchRes <- NULL
       vals$hvgCalculated <- list(status = FALSE, method = NULL)
-      dbList <- getMSigDBTable()
-      geneSetDBChoices <- formatGeneSetDBChoices(dbIDs = dbList$ID, dbCats = dbList$Category_Description)
-      updateCheckboxGroupInput(session, 'geneSetDB', choices = geneSetDBChoices)
-      
-      updateSeuratUIFromRDS(vals$counts)
-      cleanGSTable()
-      updateHVGMetricSelection()
-      updateHVGListSelection()
-      updateDEAnalysisNames()
-      updateEnrichRAnalysisNames()
-      updateFeatureDisplaySelect()
-      updateTSCANUICollapse()
       # TODO: There are more things that need to be cleaned when uploading new
       # dataset, including any plots, tables that are origined from the old
       # datasets. Otherwise, errors may pop out when Shiny listens to the new
@@ -1427,7 +1349,51 @@ shinyServer(function(input, output, session) {
       callModule(module = nonLinearWorkflow, id = "nlw-import", parent = session,
                  qcf = TRUE)
     }))
-  
+
+  # Updates everything on the page that depends on the object, after an import
+  # and if the app starts with an object. An error in one update must not end
+  # the session or keep the others from running.
+  updateInputsForNewData <- function() {
+    # ToDo: Remove these automatic updates and replace with
+    # observeEvents functions that activate upon the tab selection
+    errors <- .runAll(list(
+      updateColDataNames,
+      function() {
+        updateSelectInput(session, "qcSampleSelect",
+                          selected = .sampleVariable(vals$counts))
+      },
+      updateFeatureAnnots,
+      updateNumSamples,
+      updateAssayInputs,
+      updateGeneNames,
+      updateReddimInputs,
+      function() shinyjs::show(id = "annotationData"),
+      updateGeneSetSelection,
+      function() {
+        dbList <- getMSigDBTable()
+        geneSetDBChoices <- formatGeneSetDBChoices(
+          dbIDs = dbList$ID, dbCats = dbList$Category_Description
+        )
+        updateCheckboxGroupInput(session, "geneSetDB",
+                                 choices = geneSetDBChoices)
+      },
+      function() updateSeuratUIFromRDS(vals$counts),
+      cleanGSTable,
+      updateHVGMetricSelection,
+      updateHVGListSelection,
+      updateDEAnalysisNames,
+      updateEnrichRAnalysisNames,
+      updateFeatureDisplaySelect,
+      updateTSCANUICollapse
+    ))
+    if (length(errors) > 0) {
+      shinyalert("Some parts of the page could not be updated",
+                 text = paste(errors, collapse = "\n"), type = "error")
+    }
+  }
+
+  observeEvent(startSCE, updateInputsForNewData(), once = TRUE)
+
   updateSeuratUIFromRDS <- function(inSCE){
     if(!is.null(metadata(inSCE)$seurat$plots)){
       showNotification(HTML("Computation from Seurat Report detected in the input object, therefore the toolkit will now populate the Seurat tab with computated data & plots for further inspection. Click on the button below to directly go the the Seurat tab of the toolkit now! <br><br>"),
@@ -1649,6 +1615,17 @@ shinyServer(function(input, output, session) {
       
       #Find Markers
       shinyjs::enable(selector = "#SeuratUI > div[value='Find Markers']")
+      updateSelectInput(session, "seuratFindMarkerSelectPhenotype",
+                        choices = colnames(colData(vals$counts)),
+                        selected = metadata(vals$counts)$seurat$plots$group)
+
+      #Downstream Analysis
+      shinyjs::show(selector = "div[value='Downstream Analysis']")
+      updateCollapse(session = session, "SeuratUI",
+                     style = list("Downstream Analysis" = "info"))
+
+      # Not all reports have markers
+      if (is.null(metadata(vals$counts)$seurat$plots$top9)) return()
       updateCollapse(session = session, "SeuratUI", style = list("Find Markers" = "success"))
       
       shinyjs::show(selector = ".seurat_findmarker_table")
@@ -1723,19 +1700,12 @@ shinyServer(function(input, output, session) {
         h6(paste("Heatmap plotted across all groups against genes with adjusted p-values <", input$seuratFindMarkerPValAdjInput))
       })
       
-      updateSelectInput(session, "seuratFindMarkerSelectPhenotype", choices = colnames(colData(vals$counts)), selected = metadata(vals$counts)$seurat$plots$group)
-      
-      
       vals$fts <- callModule(
         module = filterTableServer,
         id = "filterSeuratFindMarker",
         dataframe = metadata(vals$counts)$seurat$plots$top9,
         topText = "You can view the marker genes in the table below and apply custom filters to filter the table accordingly. A joint heatmap for all the marker genes available in the table is plotted underneath the table. Additional visualizations are plotted for select genes which can be selected by clicking on the rows of the table."
       )
-      
-      #Downstream Analysis
-      shinyjs::show(selector = "div[value='Downstream Analysis']")
-      updateCollapse(session = session, "SeuratUI", style = list("Downstream Analysis" = "info"))
     }
   }
   
@@ -1750,12 +1720,11 @@ shinyServer(function(input, output, session) {
       withBusyIndicatorServer("importFeatureDipSet", {
         selected <- NULL
         
-        if (!stringr::word(input$importFeatureDispOpt, 1) == "Default") {
-          featureName <- word(input$importFeatureDispOpt, 1)
-          selected <- featureName
+        if (input$importFeatureDispOpt != "Default") {
+          selected <- input$importFeatureDispOpt
         }
-        if (!stringr::word(input$importFeatureNamesOpt, 1) == "Default") {
-          featureID <- word(input$importFeatureNamesOpt, 1)
+        if (input$importFeatureNamesOpt != "Default") {
+          featureID <- input$importFeatureNamesOpt
           rownames(vals$counts) <- rowData(vals$counts)[[featureID]]
         }
         vals$counts <- setSCTKDisplayRow(vals$counts, selected)
@@ -3552,12 +3521,29 @@ shinyServer(function(input, output, session) {
                       value = paste0("Seurat", "_", algo, "_",
                                      "Resolution", input$clustSeuratRes))
       disable("clustName")
-    } else if(input$clustAlgo %in% seq(14, 15)){
-      algoList <- list('14' = "louvain",
-                       '15' = "leiden")
-      algo <- algoList[[as.character(input$clustAlgo)]]
-      updateTextInput(session, "clustName",
-                      value = paste0("Scanpy", "_", algo, "_", input$clustSeuratRes))
+    } else if (input$clustAlgo %in% seq(14, 15)) {
+      updateScanpyClustName()
+      enable("clustName")
+    }
+  })
+
+  # All names that the app filled in. The page returns a new name with a delay,
+  # so after two quick changes of the resolution it can still be an older one.
+  scanpyNames <- new.env()
+
+  updateScanpyClustName <- function() {
+    algoList <- list("14" = "louvain", "15" = "leiden")
+    algo <- algoList[[as.character(input$clustAlgo)]]
+    name <- paste0("Scanpy_", algo, "_", input$clustScanpyRes)
+    scanpyNames$default <- union(scanpyNames$default, name)
+    updateTextInput(session, "clustName", value = name)
+  }
+
+  observeEvent(input$clustScanpyRes, {
+    # Don't overwrite a name that the user typed
+    if (input$clustAlgo %in% seq(14, 15) &&
+          isTRUE(input$clustName %in% scanpyNames$default)) {
+      updateScanpyClustName()
     }
   })
   
@@ -3706,21 +3692,40 @@ shinyServer(function(input, output, session) {
         plotReddim <- input$clustSeuratReddim
       }
       else if (input$clustAlgo %in% seq(14, 15)){
+        if (!isTruthy(input$clustKMeansReddim)) {
+          stop("Must select a reducedDim! If none available, compute one in ",
+               "the Dimensionality Reduction tab.")
+        }
         algoList <- list('14' = "louvain",
                          '15' = "leiden")
         algo <- algoList[[as.character(input$clustAlgo)]]
         useAssay <- assayNames(vals$counts)[1] # change this
-        vals$counts <- runScanpyFindClusters(inSCE = vals$counts, 
-                                             useAssay = useAssay, 
-                                             algorithm = algo, 
-                                             dims = input$clustScanpyDims, 
-                                             resolution = input$clustScanpyRes, 
-                                             nNeighbors = input$clustScanpyNeighbors, 
-                                             niterations = input$clustScanpyIter, 
-                                             use_weights = input$clustScanpyWeights, 
-                                             cor_method = input$clustScanpyCorrMethod,
-                                             colDataName = input$clustName,
-                                             useReduction = input$clustKMeansReddim)
+        # Without Scanpy, the function returns the object unchanged. Clusters of
+        # an earlier run with this name would then be shown as new ones.
+        scanpyInput <- vals$counts
+        colData(scanpyInput)[[saveClusterName]] <- NULL
+        # Scanpy can't use a matrix with column names, such as a PCA of scater
+        embedding <- reducedDim(vals$counts, input$clustKMeansReddim)
+        clustered <- runScanpyFindClusters(
+          inSCE = scanpyInput,
+          useAssay = useAssay,
+          useReducedDim = input$clustKMeansReddim,
+          externalReduction = unname(as.matrix(embedding)),
+          method = algo,
+          dims = min(input$clustScanpyDims, ncol(embedding)),
+          resolution = input$clustScanpyRes,
+          nNeighbors = input$clustScanpyNeighbors,
+          niterations = input$clustScanpyIter,
+          use_weights = input$clustScanpyWeights,
+          cor_method = input$clustScanpyCorrMethod,
+          colDataName = saveClusterName
+        )
+        if (!saveClusterName %in% colnames(colData(clustered))) {
+          stop("Scanpy clustering didn't run, because the Python module for ",
+               "Scanpy or for the '", algo, "' algorithm isn't available. See ",
+               "the help page of sctkPythonInstallConda().")
+        }
+        vals$counts <- clustered
         updateSelectInput(session, "clustVisReddim",
                           selected = input$clustKMeansReddim)
         plotReddim <- input$clustKMeansReddim
@@ -5730,18 +5735,32 @@ shinyServer(function(input, output, session) {
   
   output$bpClusterUI <- renderUI({
     req(vals$counts)
-    selectInput(
-      'bpCluster',
-      "",
-      colnames(colData(vals$counts)), multiple = FALSE, width = '550px')
+    choices <- colnames(colData(vals$counts))
+    selectInput("bpCluster", "", choices,
+                selected = .keepSelected(isolate(input$bpCluster), choices),
+                multiple = FALSE, width = "550px")
   })
   
+  # The column with the gene names in the box for the genes, and these names
+  bpNames <- new.env()
+
   observe({
     req(vals$counts) 
     
     if (!is.null(metadata(vals$counts)$featureDisplay) && metadata(vals$counts)$featureDisplay %in% names(rowData(vals$counts))) {
       featureDisplayValue <- metadata(vals$counts)$featureDisplay
-      updateSelectizeInput(session, "bpFeatures", choices = rowData(vals$counts)[[featureDisplayValue]], server = TRUE)
+      choices <- .columnValues(rowData(vals$counts)[[featureDisplayValue]])
+      req(choices)
+      labels <- stats::setNames(as.character(choices), rownames(vals$counts))
+      selected <- NULL
+      if (identical(bpNames$column, featureDisplayValue) &&
+            .sameLabels(bpNames$labels, labels)) {
+        selected <- .keepSelected(isolate(input$bpFeatures), choices)
+      }
+      bpNames$column <- featureDisplayValue
+      bpNames$labels <- labels
+      updateSelectizeInput(session, "bpFeatures", choices = choices,
+                           server = TRUE, selected = selected)
     }
   })
   
@@ -6026,18 +6045,18 @@ shinyServer(function(input, output, session) {
     {
       req(vals$counts)
       saveassayname <- gsub(" ", "_", input$FastMNNSaveReddim)
-      if(isTRUE(input$FastMNNPcInput)){
-        fmnnAssay <- input$FastMNNReddim
-      } else {
-        fmnnAssay <- input$batchCorrAssay
-      }
       message(date(), " ... Running FastMNN batch correction method")
-      vals$counts <- runFastMNN(vals$counts,
-                                useAssay = fmnnAssay,
-                                batch = input$batchCorrVar,
-                                reducedDimName = saveassayname,
-                                pcInput = input$FastMNNPcInput
-      )
+      if (isTRUE(input$FastMNNPcInput)) {
+        vals$counts <- runFastMNN(vals$counts,
+                                  useReducedDim = input$FastMNNReddim,
+                                  batch = input$batchCorrVar,
+                                  reducedDimName = saveassayname)
+      } else {
+        vals$counts <- runFastMNN(vals$counts,
+                                  useAssay = input$batchCorrAssay,
+                                  batch = input$batchCorrVar,
+                                  reducedDimName = saveassayname)
+      }
       message(date(), " ... FastMNN finished")
       vals$batchRes[[saveassayname]] <- 'reddim'
       updateReddimInputs()
@@ -6200,9 +6219,16 @@ shinyServer(function(input, output, session) {
     }
   ))
   
+  # The boxes below are only drawn again if this number changes. Otherwise they
+  # would lose their values after each analysis.
+  nFeatures <- reactiveVal()
+  observe({
+    if (!is.null(vals$counts)) nFeatures(nrow(vals$counts))
+  })
+
   output$Srt3IntNAnchUI <- renderUI({
-    if(!is.null(vals$counts)){
-      ngene <- nrow(vals$counts)
+    if (!is.null(nFeatures())) {
+      ngene <- nFeatures()
       tagList(
         
         numericInput('Srt3IntNAnch', "Number of anchors:",
@@ -6241,8 +6267,8 @@ shinyServer(function(input, output, session) {
   ))
   
   output$zinbwaveNHvgUI <- renderUI({
-    if(!is.null(vals$counts)){
-      ngenes <- nrow(vals$counts)
+    if (!is.null(nFeatures())) {
+      ngenes <- nFeatures()
       zwdefault <- min(ngenes, 1000)
       numericInput('zinbwaveNHVG', 'Number of highly variable genes to use:',
                    value = zwdefault, max = ngenes)
@@ -6250,8 +6276,8 @@ shinyServer(function(input, output, session) {
   })
   
   output$zinbwaveEpsUI <- renderUI({
-    if(!is.null(vals$counts)){
-      ngenes <- nrow(vals$counts)
+    if (!is.null(nFeatures())) {
+      ngenes <- nFeatures()
       zwdefault <- min(ngenes, 1000)
       numericInput('zinbwaveEps', 'Epsilon value:',
                    value = zwdefault, max = ngenes)
@@ -6508,32 +6534,48 @@ shinyServer(function(input, output, session) {
   })
   
   ## DE - condition determination method1 ####
-  output$deC1G1UI <- renderUI({
-    if(!is.null(vals$counts) &
-       !input$deC1Class == "None"){
-      classCol <- colData(vals$counts)[[input$deC1Class]]
-      classChoices <- sort(as.vector(unique(classCol)))
-      selectInput(inputId = "deC1G1", label = "Select Condition(s)",
-                  choices = classChoices, multiple = TRUE)
-    } else {
-      selectInput(inputId = "deC1G1", label = "Select Condition(s)",
-                  choices = NULL, multiple = TRUE)
+  # The class, its values, and the value of each cell. It only changes if they
+  # do, so that the boxes aren't drawn again after each analysis.
+  deC1Conditions <- reactiveVal()
+  observe({
+    class <- input$deC1Class
+    values <- NULL
+    if (!is.null(vals$counts) &&
+          isTRUE(class %in% names(colData(vals$counts)))) {
+      # NULL for a list or a nested table, which can't be used as a class
+      values <- .columnValues(colData(vals$counts)[[class]])
     }
-  })
-  
-  output$deC1G2UI <- renderUI({
-    if(!is.null(vals$counts) &
-       !input$deC1Class == "None"){
-      classCol <- colData(vals$counts)[[input$deC1Class]]
-      classChoices <- sort(as.vector(unique(classCol)))
-      selectInput(inputId = "deC1G2", label = "Select Condition(s)",
-                  choices = classChoices, multiple = TRUE)
-    } else {
-      selectInput(inputId = "deC1G2", label = "Select Condition(s)",
-                  choices = NULL, multiple = TRUE)
+    labels <- NULL
+    if (!is.null(values)) {
+      labels <- stats::setNames(as.character(values), .cellNames(vals$counts))
     }
+    deC1Conditions(list(class = class, values = sort(unique(values)),
+                        labels = labels))
   })
-  
+
+  # What each box showed when it was last drawn. This isn't always the last
+  # change, because Shiny doesn't draw the boxes while their tab is hidden.
+  deC1Drawn <- new.env()
+
+  deC1GroupInput <- function(id) {
+    conditions <- deC1Conditions()
+    drawn <- deC1Drawn[[id]]
+    deC1Drawn[[id]] <- conditions
+    selected <- NULL
+    # Cluster "1" isn't the same condition in another class, or after clustering
+    # again under the same name
+    if (identical(drawn$class, conditions$class) &&
+          .sameLabels(drawn$labels, conditions$labels)) {
+      selected <- .keepSelected(isolate(input[[id]]), conditions$values)
+    }
+    selectInput(inputId = id, label = "Select Condition(s)",
+                choices = conditions$values, selected = selected,
+                multiple = TRUE)
+  }
+
+  output$deC1G1UI <- renderUI(deC1GroupInput("deC1G1"))
+  output$deC1G2UI <- renderUI(deC1GroupInput("deC1G2"))
+
   output$deC1G1CellCheckUI <- renderUI({
     if(!is.null(input$deC1G1) &
        length(input$deC1G1) > 0){
@@ -6613,7 +6655,10 @@ shinyServer(function(input, output, session) {
                      }
                    })
       df <- data.frame(df, row.names = colnames(vals$counts))
-      DT::datatable(df, filter = "top", options = list(scrollX = TRUE))
+      hidden <- .hideColumns(names(colData(vals$counts)),
+                             isolate(input$deC2G1Col))
+      DT::datatable(df, filter = "top",
+                    options = list(scrollX = TRUE, columnDefs = hidden))
     }
   }, server = TRUE)
   deC2G1Table_proxy <- DT::dataTableProxy("deC2G1Table")
@@ -6654,7 +6699,10 @@ shinyServer(function(input, output, session) {
                      }
                    })
       df <- data.frame(df, row.names = colnames(vals$counts))
-      DT::datatable(df, filter = "top", options = list(scrollX = TRUE))
+      hidden <- .hideColumns(names(colData(vals$counts)),
+                             isolate(input$deC2G2Col))
+      DT::datatable(df, filter = "top",
+                    options = list(scrollX = TRUE, columnDefs = hidden))
     }
   }, server = TRUE)
   deC2G2Table_proxy <- DT::dataTableProxy("deC2G2Table")
@@ -7212,9 +7260,8 @@ shinyServer(function(input, output, session) {
       paste0("findMarkerResult_", input$fmCluster, ".csv")
     },
     content = function(file) {
-      fullTable <- metadata(vals$counts)$findMarker
-      filteredTable <- fullTable[input$fmResTable_rows_all,]
-      utils::write.csv(filteredTable, file, row.names = FALSE)
+      utils::write.csv(metadata(vals$counts)$findMarker, file,
+                       row.names = FALSE)
     }
   )
   
@@ -7311,7 +7358,7 @@ shinyServer(function(input, output, session) {
   #colData for grouping the data (optional for user)
   observeEvent(input$pathway, {
     if(!is.null(vals$counts)){
-      updateSelectInput(session, "pathwayPlotVar", choices = colnames(colData(vals$counts)))
+      updateChoices("pathwayPlotVar", colnames(colData(vals$counts)))
     }
   })
   
@@ -7594,23 +7641,23 @@ shinyServer(function(input, output, session) {
     msg = "Please wait while subsampler is being computed. See console log for progress.",
     {
       req(vals$counts)
-      if(is.na(input$minCount)){
+      if (is.na(input$depthMinCount)) {
         stop("Minimum readcount must be a non-empty numeric value!")
       }
-      if(is.na(input$minCells)){
+      if (is.na(input$depthMinCells)) {
         stop("Minimum number of cells must be a non-empty numeric value!")
       }
-      if(is.na(input$iterations)){
+      if (is.na(input$depthIterations)) {
         stop("Number of bootstrap iterations must be a non-empty numeric value!")
       }
       vals$subDepth <- downSampleDepth(originalData = vals$counts,
                                        useAssay = input$depthAssay,
-                                       minCount = input$minCount,
-                                       minCells = input$minCells,
+                                       minCount = input$depthMinCount,
+                                       minCells = input$depthMinCells,
                                        maxDepth = 10 ^ input$maxDepth,
                                        realLabels = input$selectReadDepthCondition,
                                        depthResolution = input$depthResolution,
-                                       iterations = input$iterations)
+                                       iterations = input$depthIterations)
       
       output$depthDone <- renderPlot({
         plot(apply(vals$subDepth[, , 1], 2, median)~
@@ -7650,64 +7697,66 @@ shinyServer(function(input, output, session) {
       req(vals$counts)
       if (is.na(input$minCellNum) ||
           is.na(input$maxCellNum) ||
-          is.na(input$iterations) ||
+          is.na(input$cellsIterations) ||
           is.na(input$totalReads) ||
-          is.na(input$minCount) ||
-          is.na(input$minCells) ||
-          is.na(input$depthResolution)) {
+          is.na(input$cellsMinCount) ||
+          is.na(input$cellsMinCells) ||
+          is.na(input$cellsResolution)) {
         stop("One or more parameter values are empty!")
       }
+      totalReads <- input$totalReads
       if (input$useReadCount) {
-        vals$subCells <- downSampleCells(originalData = vals$counts,
-                                         useAssay = input$cellsAssay,
-                                         realLabels = input$selectCellNumCondition,
-                                         totalReads = sum(SummarizedExperiment::assay(vals$counts, input$cellsAssay)),
-                                         minCellnum = input$minCellNum,
-                                         maxCellnum = input$maxCellNum,
-                                         minCountDetec = input$minCount,
-                                         minCellsDetec = input$minCells,
-                                         depthResolution = input$depthResolution,
-                                         iterations = input$iterations)
-      } else {
-        vals$subCells <- downSampleCells(originalData = vals$counts,
-                                         useAssay = input$cellsAssay,
-                                         realLabels = input$selectCellNumCondition,
-                                         totalReads = input$totalReads,
-                                         minCellnum = input$minCellNum,
-                                         maxCellnum = input$maxCellNum,
-                                         minCountDetec = input$minCount,
-                                         minCellsDetec = input$minCells,
-                                         depthResolution = input$depthResolution,
-                                         iterations = input$iterations)
+        totalReads <- sum(assay(vals$counts, input$cellsAssay))
       }
+      vals$subCells <- downSampleCells(
+        originalData = vals$counts,
+        useAssay = input$cellsAssay,
+        realLabels = input$selectCellNumCondition,
+        totalReads = totalReads,
+        minCellnum = input$minCellNum,
+        maxCellnum = input$maxCellNum,
+        minCountDetec = input$cellsMinCount,
+        minCellsDetec = input$cellsMinCells,
+        depthResolution = input$cellsResolution,
+        iterations = input$cellsIterations
+      )
       output$cellsDone <- renderPlot({
         plot(apply(vals$subCells[, , 1], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of virtual cells", ylab = "Number of detected genes",
              main = "Number of dected genes by cell number")
         lines(apply(vals$subCells[, , 1], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 1], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
       output$minEffectCells <- renderPlot({
         plot(apply(vals$subCells[, , 2], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of virtual cells", ylab = "Average significant effect size",
              ylim = c(0, 2))
         lines(apply(vals$subCells[, , 2], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 2], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
       output$sigNumCells <- renderPlot({
         plot(apply(vals$subCells[, , 3], 2, median)~
-               seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution),
+               seq(from = input$minCellNum, to = input$maxCellNum,
+                   length.out = input$cellsResolution),
              lwd = 4, xlab = "Number of vitual cells", ylab = "Number of significantly DiffEx genes")
         lines(apply(vals$subCells[, , 3], 2, function(x){quantile(x, 0.25)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
         lines(apply(vals$subCells[, , 3], 2, function(x){quantile(x, 0.75)})~
-                seq(from = input$minCellNum, to = input$maxCellNum, length.out = input$depthResolution), lty = 2, lwd = 3)
+                seq(from = input$minCellNum, to = input$maxCellNum,
+                    length.out = input$cellsResolution), lty = 2, lwd = 3)
       })
     }
   ))
@@ -8365,29 +8414,36 @@ shinyServer(function(input, output, session) {
       }
     }))
   
+  # The values of the selected variable, or none if it is a list or a table
+  seuratMarkerGroups <- function() {
+    column <- colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]]
+    as.character(unique(.columnValues(column)))
+  }
+
   observeEvent(input$seuratFindMarkerSelectPhenotype, {
     if(!is.null(vals$counts)){
       updateSelectInput(
         session = session,
         inputId = "seuratFindMarkerGroup1",
-        choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])
+        choices = seuratMarkerGroups()
       )
       updateSelectInput(
         session = session,
         inputId = "seuratFindMarkerGroup2",
-        choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])
+        choices = seuratMarkerGroups()
       )
     }
   })
   
   observeEvent(input$seuratFindMarkerGroup1, {
     if(!is.null(vals$counts)){
-      matchedIndex <- match(input$seuratFindMarkerGroup1,  unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]]))
+      groups <- seuratMarkerGroups()
+      matchedIndex <- match(input$seuratFindMarkerGroup1, groups)
       if(!is.na(matchedIndex)){
         updateSelectInput(
           session = session,
           inputId = "seuratFindMarkerGroup2",
-          choices = unique(colData(vals$counts)[[input$seuratFindMarkerSelectPhenotype]])[-matchedIndex]
+          choices = groups[-matchedIndex]
         )
       }
     }

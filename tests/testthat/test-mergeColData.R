@@ -18,3 +18,13 @@ test_that(desc = "Testing mergeSCEColData", {
 
 
 
+test_that("mergeSCEColData() keeps column names with spaces (#838)", {
+  sce2 <- sce[, 5:1]
+  sce2$`new column` <- 5:1
+  sce$`cell type` <- "T"
+  merged <- mergeSCEColData(sce, sce2)
+  expect_setequal(setdiff(names(colData(merged)), names(colData(sce2))),
+                  "cell type")
+  expect_equal(merged$`new column`, c(1:5, rep(NA, ncol(sce) - 5)))
+  expect_equal(colnames(merged), colnames(sce))
+})

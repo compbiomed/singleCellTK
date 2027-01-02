@@ -60,6 +60,12 @@ runScDblFinder <- function(inSCE,
 
   message(date(), " ... Running 'scDblFinder'")
 
+  # The results get these names only at the end, so remove an earlier run's here
+  written <- paste0("scDblFinder_", c("sample", "doublet_call", "doublet_score",
+                                      "weighted", "cxds_score"))
+  isOld <- names(colData(inSCE)) %in% written
+  colData(inSCE) <- colData(inSCE)[, !isOld, drop = FALSE]
+
   ## Loop through each sample and run barcodeRank
 
   rm.ix <- which(colSums(assay(inSCE, useAssay)) == 0)

@@ -177,7 +177,7 @@ discreteColorPalette <- function(n, palette = c("random", "ggplot", "celda"),
   for (i in seq_len(chuN)) {
     start <- (i-1)*chuS + 1
     end <- min(i*chuS, dimN[2])
-    Mat[[i]] <- methods::as(x[, start:end], "CsparseMatrix")
+    Mat[[i]] <- methods::as(x[, start:end, drop = FALSE], "CsparseMatrix")
   }
   x <- do.call(base::cbind, Mat)
   colnames(x) <- cn

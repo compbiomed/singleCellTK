@@ -65,8 +65,8 @@ mergeSCEColData <- function(inSCE1, inSCE2, id1 = "column_name", id2 = "column_n
     placeholder <- FALSE
   }
 
-  coldata.merge <- base::merge(coldata.sce1,
-    coldata.not.in.sce1,
+  coldata.merge <- base::merge(.toMergeTable(coldata.sce1),
+    .toMergeTable(coldata.not.in.sce1),
     all.x = TRUE,
     sort = FALSE,
     by.x = id1,
@@ -87,6 +87,7 @@ mergeSCEColData <- function(inSCE1, inSCE2, id1 = "column_name", id2 = "column_n
   if(!columnNameColExist1){
     coldata.merge$column_name <- NULL
   }
-  SummarizedExperiment::colData(inSCE1) <- S4Vectors::DataFrame(coldata.merge)
+  SummarizedExperiment::colData(inSCE1) <-
+    S4Vectors::DataFrame(coldata.merge, check.names = FALSE)
   return(inSCE1)
 }

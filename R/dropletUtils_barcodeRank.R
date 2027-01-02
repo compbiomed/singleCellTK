@@ -137,6 +137,6 @@ runBarcodeRankDrops <- function(inSCE,
       list(metaOutput = metaOutput, argsList = argsList)
   }
   
-  colData(inSCE) <- cbind(colData(inSCE), output)
+  inSCE <- .replaceColData(inSCE, output)
   return(inSCE)
 }
