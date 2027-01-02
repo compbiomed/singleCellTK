@@ -3868,7 +3868,7 @@ shinyServer(function(input, output, session) {
   ))
   
   #plot results
-  observeEvent(input$TSCANPlot, {
+  observeEvent(input$updateTSCANPlot, {
     req(vals$counts)
     output$TSCANPlot <- renderPlot({
       isolate({
@@ -7395,7 +7395,7 @@ shinyServer(function(input, output, session) {
   })
   
   #plot results
-  observeEvent(input$pathwayPlot, {
+  observeEvent(input$updatePathwayPlot, {
     output$pathwayPlot <- renderPlot({
       isolate({
         plotPathway(inSCE = vals$counts,
@@ -9093,7 +9093,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting attribute with colnames from incoming dataset
   #create selectinput for selecting attribute value
-  output$inputSelectAttribute_colData <- renderUI({
+  output$inputSelectAttribute_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttribute_colData",
@@ -9102,7 +9102,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeDelete_colData <- renderUI({
+  output$inputSelectAttributeDelete_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeDelete_colData",
@@ -9113,7 +9113,7 @@ shinyServer(function(input, output, session) {
   })
   
   #create selectinput for selecting column to delete
-  output$inputSelectAttributeValue_colData <- renderUI({
+  output$inputSelectAttributeValue_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation) &&
        ncol(vals$columnAnnotation) > 0 &&
        !is.null(input$inputSelectAttribute_colData) &&
@@ -9126,7 +9126,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting merge_1 attribute
   #create selectinput for selecting merge_2 attribute
-  output$inputSelectAttributeMerge1_colData <- renderUI({
+  output$inputSelectAttributeMerge1_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeMerge1_colData",
@@ -9135,7 +9135,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeMerge2_colData <- renderUI({
+  output$inputSelectAttributeMerge2_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeMerge2_colData",
@@ -9147,7 +9147,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting fill_1 attribute
   #create selectinput for selecting fill_2 attribute
-  output$inputSelectAttributeFill1_colData <- renderUI({
+  output$inputSelectAttributeFill1_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeFill1_colData",
@@ -9156,7 +9156,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeFill2_colData <- renderUI({
+  output$inputSelectAttributeFill2_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeFill2_colData",
@@ -9167,7 +9167,7 @@ shinyServer(function(input, output, session) {
   })
   
   #create selectinput for selecting attribute value for magic fill
-  output$inputSelectAttributeFillvalue_colData <- renderUI({
+  output$inputSelectAttributeFillvalue_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeFillvalue_colData",
@@ -9186,7 +9186,7 @@ shinyServer(function(input, output, session) {
   })
   
   #create selectinput for selecting attribute for clean operation
-  output$inputSelectAttributeClean_colData <- renderUI({
+  output$inputSelectAttributeClean_colDataUI <- renderUI({
     if(!is.null(vals$columnAnnotation)){
       if(ncol(vals$columnAnnotation) > 0){
         selectInput("inputSelectAttributeClean_colData",
@@ -9458,7 +9458,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting attribute with colnames from incoming dataset
   #create selectinput for selecting attribute value
-  output$inputSelectAttribute_rowData <- renderUI({
+  output$inputSelectAttribute_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttribute_rowData",
@@ -9467,7 +9467,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeDelete_rowData <- renderUI({
+  output$inputSelectAttributeDelete_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeDelete_rowData",
@@ -9491,7 +9491,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting merge_1 attribute
   #create selectinput for selecting merge_2 attribute
-  output$inputSelectAttributeMerge1_rowData <- renderUI({
+  output$inputSelectAttributeMerge1_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeMerge1_rowData",
@@ -9500,7 +9500,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeMerge2_rowData <- renderUI({
+  output$inputSelectAttributeMerge2_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeMerge2_rowData",
@@ -9512,7 +9512,7 @@ shinyServer(function(input, output, session) {
   
   #create selectinput for selecting fill_1 attribute
   #create selectinput for selecting fill_2 attribute
-  output$inputSelectAttributeFill1_rowData <- renderUI({
+  output$inputSelectAttributeFill1_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeFill1_rowData",
@@ -9521,7 +9521,7 @@ shinyServer(function(input, output, session) {
       }
     }
   })
-  output$inputSelectAttributeFill2_rowData <- renderUI({
+  output$inputSelectAttributeFill2_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeFill2_rowData",
@@ -9551,7 +9551,7 @@ shinyServer(function(input, output, session) {
   })
   
   #create selectinput for selecting attribute for clean operation
-  output$inputSelectAttributeClean_rowData <- renderUI({
+  output$inputSelectAttributeClean_rowDataUI <- renderUI({
     if(!is.null(vals$rowAnnotation)){
       if(ncol(vals$rowAnnotation) > 0){
         selectInput("inputSelectAttributeClean_rowData",

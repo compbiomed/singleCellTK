@@ -8,8 +8,8 @@ shinyPanelColumnAnnotation <- fluidPage(
       tabPanel(
         "Bins",
         panel(
-          uiOutput("inputSelectAttribute_colData"),
-          uiOutput("inputSelectAttributeValue_colData"),
+          uiOutput("inputSelectAttribute_colDataUI"),
+          uiOutput("inputSelectAttributeValue_colDataUI"),
           textInput("inputCriteria_colData", "criteria parameter"),
           selectInput("inputOperator_colData", "select comparison",
                       choices = c("=",">","<",">=","<=")),
@@ -20,8 +20,8 @@ shinyPanelColumnAnnotation <- fluidPage(
       tabPanel(
         "Merge Columns",
         panel(
-          uiOutput("inputSelectAttributeMerge1_colData"),
-          uiOutput("inputSelectAttributeMerge2_colData"),
+          uiOutput("inputSelectAttributeMerge1_colDataUI"),
+          uiOutput("inputSelectAttributeMerge2_colDataUI"),
           textInput("inputSelectSeparatorMerge_colData",
                     "add separator between merged values", value = "_"),
           actionButton("buttonConfirmMerge_colData","Confirm Merge")
@@ -30,9 +30,9 @@ shinyPanelColumnAnnotation <- fluidPage(
       tabPanel(
         "Magic Fill",
         panel(
-          uiOutput("inputSelectAttributeFill1_colData"),
-          uiOutput("inputSelectAttributeFill2_colData"),
-          uiOutput("inputSelectAttributeFillvalue_colData"),
+          uiOutput("inputSelectAttributeFill1_colDataUI"),
+          uiOutput("inputSelectAttributeFill2_colDataUI"),
+          uiOutput("inputSelectAttributeFillvalue_colDataUI"),
           textInput("inputReplaceText_colData", "new value"),
           actionButton("buttonConfirmFill_colData","Confirm Fill")
         )
@@ -40,7 +40,7 @@ shinyPanelColumnAnnotation <- fluidPage(
       tabPanel(
         "Clean",
         panel(
-          uiOutput("inputSelectAttributeClean_colData"),
+          uiOutput("inputSelectAttributeClean_colDataUI"),
           selectInput("inputRemovalOperation_colData",
                       "select removal criteria",
                       choices = c("remove alphabets", "remove digits",
@@ -59,7 +59,7 @@ shinyPanelColumnAnnotation <- fluidPage(
       tabPanel(
         "Delete Column",
         panel(
-          uiOutput("inputSelectAttributeDelete_colData"),
+          uiOutput("inputSelectAttributeDelete_colDataUI"),
           actionButton("buttonConfirmDeleteColumn_colData", "Delete")
         )
       ),

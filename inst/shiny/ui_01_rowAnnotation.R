@@ -8,7 +8,7 @@ shinyPanelRowAnnotation <- fluidPage(
       tabPanel(
         "Bins",
         panel(
-          uiOutput("inputSelectAttribute_rowData"),
+          uiOutput("inputSelectAttribute_rowDataUI"),
           selectizeInput("inputSelectAttributeValue_rowData",
                          "select attribute value", choices = NULL),
           textInput("inputCriteria_rowData", "criteria parameter"),
@@ -21,8 +21,8 @@ shinyPanelRowAnnotation <- fluidPage(
       tabPanel(
         "Merge Columns",
         panel(
-          uiOutput("inputSelectAttributeMerge1_rowData"),
-          uiOutput("inputSelectAttributeMerge2_rowData"),
+          uiOutput("inputSelectAttributeMerge1_rowDataUI"),
+          uiOutput("inputSelectAttributeMerge2_rowDataUI"),
           textInput("inputSelectSeparatorMerge_rowData",
                     "add separator between merged values", value = "_"),
           actionButton("buttonConfirmMerge_rowData","Confirm Merge")
@@ -31,8 +31,8 @@ shinyPanelRowAnnotation <- fluidPage(
       tabPanel(
         "Magic Fill",
         panel(
-          uiOutput("inputSelectAttributeFill1_rowData"),
-          uiOutput("inputSelectAttributeFill2_rowData"),
+          uiOutput("inputSelectAttributeFill1_rowDataUI"),
+          uiOutput("inputSelectAttributeFill2_rowDataUI"),
           selectizeInput("inputSelectAttributeFillvalue_rowData",
                          "select attribute value", choices = NULL),
           textInput("inputReplaceText_rowData", "new value"),
@@ -42,7 +42,7 @@ shinyPanelRowAnnotation <- fluidPage(
       tabPanel(
         "Clean",
         panel(
-          uiOutput("inputSelectAttributeClean_rowData"),
+          uiOutput("inputSelectAttributeClean_rowDataUI"),
           selectInput("inputRemovalOperation_rowData",
                       "select removal criteria",
                       choices = c("remove alphabets", "remove digits",
@@ -63,7 +63,7 @@ shinyPanelRowAnnotation <- fluidPage(
       tabPanel(
         "Delete Column",
         panel(
-          uiOutput("inputSelectAttributeDelete_rowData"),
+          uiOutput("inputSelectAttributeDelete_rowDataUI"),
           actionButton("buttonConfirmDeleteColumn_rowData", "Delete")
         )
       ),

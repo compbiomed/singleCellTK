@@ -45,3 +45,49 @@ test_that("the Sample Size Calculator reads the boxes of its tab (#802)", {
   expect_true(all(names(inputs) %in% ui))
   expect_equal(ui[duplicated(ui)], character())
 })
+
+# All ids in the files that the app loads for its page
+.pageIds <- function(file = "ui.R") {
+  path <- system.file("shiny", file, package = "singleCellTK")
+  code <- parse(path, keep.source = FALSE)
+  sourced <- Filter(function(x) is.call(x) && identical(x[[1]], quote(source)),
+                    as.list(code))
+  sourced <- vapply(sourced, function(x) x[[2]], character(1))
+  sourced <- sourced[grepl("^ui_", sourced)]
+  c(.idsIn(code), unlist(lapply(sourced, .pageIds)))
+}
+
+test_that("each id of the page is used once (#802)", {
+  page <- .pageIds()
+  # One from each level of files that load each other
+  expect_true(all(c("consoleText", "fmDownload", "qcSampleSelect") %in% page))
+  expect_equal(page[duplicated(page)], character())
+  # What the server draws later doesn't repeat an id. Most of it is for an
+  # output that is filled by the server.
+  server <- parse(system.file("shiny", "server.R", package = "singleCellTK"),
+                  keep.source = FALSE)
+  drawn <- unique(.idsIn(server))
+  expect_true(all(c("deC1G1", "hmCellCol") %in% drawn))
+  expect_equal(intersect(drawn, page), character())
+})
+
+test_that("the server fills the areas of the annotation tabs (#802)", {
+  for (file in c("ui_01_columnAnnotation.R", "ui_01_rowAnnotation.R")) {
+    areas <- grep("^inputSelect.*UI$", .uiIds(file), value = TRUE)
+    expect_gt(length(areas), 6)
+    expect_length(.serverCode(outputs = areas), length(areas))
+  }
+})
+
+test_that("the page script only scrolls the console (#802)", {
+  script <- NULL
+  path <- system.file("shiny", "ui.R", package = "singleCellTK")
+  for (x in as.list(parse(path, keep.source = FALSE))) {
+    if (is.call(x) && identical(x[[2]], quote(jsScriptAutoScrollConsole))) {
+      script <- x[[3]]
+    }
+  }
+  expect_match(script, "function startAutoScroll")
+  # It looked for the console before the page had one, which is an error
+  expect_no_match(script, "MutationObserver|alert")
+})
