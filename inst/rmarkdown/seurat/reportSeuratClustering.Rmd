@@ -65,7 +65,7 @@ The clustering results can then be visualized using non-linear dimensionality re
 ```
 
 <!-- Compute -->
-```{r, results='asis', warning=FALSE, message=FALSE,  eval = !(runClustering && all(paste0("Seurat_louvain_Resolution", seq(from = minResolution, to = maxResolution, by=0.1)) %in% names(colData(data))))}
+```{r, results='asis', warning=FALSE, message=FALSE,  eval = !(runClustering && all(paste0("Seurat_louvain_Resolution", seq(from = minResolution, to = maxResolution, by=0.1)) %in% names(colData(data)))) || forceRun}
 j <- minResolution
 for(i in 1:(((maxResolution-minResolution)*10)+1)){
   data <- runSeuratFindClusters(data, useReduction = "pca", resolution = j, verbose = FALSE)
@@ -91,7 +91,7 @@ if(!showClusterDesc){
 }
 ```
 
-```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotTSNE && "tsne" %in% Seurat::Reductions(metadata(data)$seurat$obj))}
+```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotTSNE && "tsne" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || forceRun}
 data <- runSeuratTSNE(data, useReduction = "pca", dims = significant_PC)
 ```
 
@@ -127,7 +127,7 @@ for(i in 1:(((maxResolution-minResolution)*10)+1)){
 }
 ```
 
-```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotUMAP && "umap" %in% Seurat::Reductions(metadata(data)$seurat$obj))}
+```{r, results='asis', warning=FALSE, message=FALSE, eval = !(plotUMAP && "umap" %in% Seurat::Reductions(metadata(data)$seurat$obj)) || forceRun}
 data <- runSeuratUMAP(data, useReduction = "pca", dims = significant_PC)
 ```
 

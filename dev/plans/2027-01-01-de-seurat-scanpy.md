@@ -59,7 +59,12 @@ decision 3. Now:
   `scaledAssay` (error). `normAssay` gives the same warning as above, because
   all variable genes may have been removed.
 - It stops if the removed genes make a name unclear: with "A-1" and "A-1.1" in
-  the altExp, the "A-1" that is left in the object may be either.
+  the altExp, the "A-1" that is left in the object may be either. This only
+  concerns names with "-" whose shorter form is a gene too, and not names such as
+  "RP11-34P13.7" or "TBCE.1". It can't be noticed if the altExp has only one of
+  the two genes, as is already the case for the variable genes.
+- `.convertToMatrix()` failed for a matrix with one row, which such an altExp can
+  have now.
 
 `.isRawAssay()` and `.checkLogNormalized()` will use the same helper. Otherwise
 raw counts in an altExp would now be scaled without being normalized.
@@ -236,11 +241,13 @@ the cell data.
 **Change:** use Seurat's `Reductions()`, `[["pca"]]` and `JS()`. Whether the PCA
 is run is decided once, at the start. Otherwise the PCA would always be found
 afterwards, and its settings, which the app reads, would not be stored. No other
-template has this pattern. It has its own commit.
+template has this pattern. With `forceRun = TRUE`, existing clusters, tSNE and
+UMAP are made again too. Otherwise the working check would keep those of the
+earlier PCA. This has its own commits.
 
 **Results change:** no, the reports failed. **Test:** knit `reportSeuratRun.Rmd`
-with all of its templates, with an existing PCA that is kept, and with a new one
-and JackStraw scores.
+with all of its templates, with existing results that are kept or made again,
+and with JackStraw scores.
 
 ## #851: runScanpyFindHVG(altExp = TRUE)
 
@@ -335,15 +342,18 @@ please ask for a new report if it still happens.
 - `reportSeuratDimRed()` on its own stops with "object 'significant_PC' not
   found", unless `plotJackStraw = TRUE`. Only `reportSeuratRun()` sets this
   number. New issue.
+- `runDimRed = FALSE`, `plotTSNE = FALSE` and `plotUMAP = FALSE` still run these
+  steps in the reports, against their help. New issue.
 
 ## Files
 
 `R/runDEAnalysis.R`, `R/plotDEAnalysis.R`, `R/runFindMarker.R`,
 `R/plotFindMarkerHeatmap.R`, `R/abundance.R`, `R/runTSCAN.R`,
 `R/seuratFunctions.R`, `R/scanpyFunctions.R`, `R/runBatchCorrection.R`,
-`R/reticulate_setup.R`, their `man/` pages (generated),
+`R/reticulate_setup.R`, `R/miscFunctions.R`, their `man/` pages (generated),
 `inst/rmarkdown/seurat/reportSeuratFeatureSelection.Rmd`,
 `inst/rmarkdown/seurat/reportSeuratDimRed.Rmd`,
+`inst/rmarkdown/seurat/reportSeuratClustering.Rmd`,
 `.github/workflows/R-CMD-check.yaml`. Tests: `test-deg.R`,
 `test-diffAbundanceDET.R`, `test-trajectory.R`, `test-seuratConversion.R`,
 `test-seuratFunctions.R`, `test-scanpyHVG.R`, `test-batchCorrection.R`,

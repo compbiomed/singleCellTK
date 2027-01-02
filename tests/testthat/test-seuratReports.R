@@ -186,6 +186,28 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
   expect_equal(.pca(res$sce), .pca(x))
   expect_match(res$text, "contained the +40 +top most variable")
 
+  # Clusters, tSNE and UMAP of an earlier PCA are kept or repeated in the same way
+  cluster <- "Seurat_louvain_Resolution0.3"
+  x <- .quiet({
+    x <- runSeuratFindClusters(x, resolution = 0.3, dims = 2, verbose = FALSE)
+    x <- runSeuratTSNE(x, useReduction = "pca", dims = 2)
+    runSeuratUMAP(x, useReduction = "pca", dims = 2)
+  })
+  expect_true(cluster %in% names(colData(x)))
+  x[[cluster]] <- rep("old", ncol(x))
+  .reduction <- function(inSCE, name) {
+    Seurat::Embeddings(metadata(inSCE)$seurat$obj[[name]])
+  }
+  for (forceRun in c(FALSE, TRUE)) {
+    res <- .knitRun(x, forceRun = forceRun, pc.count = 10, plotHeatmaps = FALSE)
+    expect_equal(all(res$sce[[cluster]] == "old"), !forceRun)
+    for (name in c("tsne", "umap")) {
+      isSame <- all.equal(.reduction(res$sce, name), .reduction(x, name),
+                          check.attributes = FALSE)
+      expect_equal(isTRUE(isSame), !forceRun)
+    }
+  }
+
   # The significant components come from the JackStraw scores, and the app reads
   # the settings of a PCA that was made for the report
   res <- .knitRun(x, forceRun = TRUE, pc.count = 6, plotJackStraw = TRUE,
