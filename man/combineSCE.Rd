@@ -40,6 +40,10 @@ once in the combined object get the name of their object in \code{sceList} as
 a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
 names). The original names are in the colData variable \code{rownames}.
 
+Sample summary tables and gene set collections with the same name are joined.
+In the tables, a column name that several objects have, and \code{All
+Samples}, get the name of their object as a prefix.
+
 If a gene has different rowData values in the objects, the value of the first
 object that has one is kept, with a warning.
 }

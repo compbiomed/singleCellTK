@@ -444,10 +444,84 @@
 #   return(metaList)
 # }
 
+# Merge metadata that is stored by entry name, not by sample, such as the sample
+# summary tables. `entries` has the named list of each object. Entries with the
+# same name are joined if `canJoin` allows it for all of them. If not, each is
+# kept with its object's name.
+.mergeNamedEntries <- function(entries, sceNames, canJoin, join) {
+  allNames <- unique(unlist(lapply(entries, names)))
+  merged <- list()
+  for (name in allNames) {
+    found <- which(vapply(entries, function(x) name %in% names(x), logical(1)))
+    values <- lapply(entries[found], function(x) x[[name]])
+    if (all(vapply(values, canJoin, logical(1)))) {
+      merged[[name]] <- join(values, sceNames[found])
+      next
+    }
+    for (i in seq_along(values)) {
+      taken <- union(allNames, names(merged))
+      newName <- paste(sceNames[found[i]], name, sep = "_")
+      newName <- utils::tail(make.unique(c(taken, newName)), 1)
+      merged[[newName]] <- values[[i]]
+    }
+  }
+  merged
+}
+
+.canJoinTable <- function(x) {
+  (is.matrix(x) || is.data.frame(x)) && !is.null(rownames(x)) &&
+    !anyNA(rownames(x)) && !anyDuplicated(rownames(x))
+}
+
+# Put sample summary tables side by side. Rows are matched by name, and columns
+# are samples. Names that several tables have, and "All Samples", get the name
+# of their object.
+.joinSummaryTables <- function(tables, sceNames) {
+  tables <- unname(tables)
+  columns <- lapply(tables, colnames)
+  repeated <- unlist(lapply(columns, unique))
+  repeated <- c("All Samples", repeated[duplicated(repeated)])
+  newNames <- lapply(seq_along(tables), function(i) {
+    if (is.null(columns[[i]])) {
+      return(rep(sceNames[i], ncol(tables[[i]])))
+    }
+    prefixed <- is.na(columns[[i]]) | columns[[i]] %in% repeated
+    ifelse(prefixed, paste(sceNames[i], columns[[i]], sep = "_"), columns[[i]])
+  })
+  rows <- unique(unlist(lapply(tables, rownames)))
+  aligned <- lapply(tables, function(x) {
+    x <- x[match(rows, rownames(x)), , drop = FALSE]
+    rownames(x) <- rows
+    x
+  })
+  joined <- do.call(cbind, aligned)
+  colnames(joined) <- make.unique(unlist(newNames))
+  joined
+}
+
+.isGeneSetCollection <- function(x) methods::is(x, "GeneSetCollection")
+
+# Join gene set collections. A gene set that several have gets the genes of all.
+.joinGeneSets <- function(collections, sceNames) {
+  sets <- list()
+  for (set in unlist(lapply(unname(collections), as.list))) {
+    name <- GSEABase::setName(set)
+    if (name %in% names(sets)) {
+      GSEABase::geneIds(sets[[name]]) <- union(GSEABase::geneIds(sets[[name]]),
+                                               GSEABase::geneIds(set))
+    } else {
+      sets[[name]] <- set
+    }
+  }
+  GSEABase::GeneSetCollection(unname(sets))
+}
+
 .mergeMetaSCE <- function(SCE_list) {
   # Merge highest level metadata entries (except "sctk") by sample names in
   # SCE_list. For analysis results in "sctk", merge by SCE_list sample name if 
   # given "all_cells" in one object, else, use existing sample names. 
+  # "sample_summary" and "genesets" are not stored by sample, so their entries
+  # are merged by name.
   samples <- names(SCE_list)
   sampleMeta <- lapply(SCE_list, S4Vectors::metadata)
   metaNames <- unique(unlist(lapply(sampleMeta, names)))
@@ -458,6 +532,15 @@
   metaNames <- metaNames[!metaNames %in% c("sctk")]
   NewMeta <- list()
   for (meta in sctkMetaNames) {
+    if (meta %in% c("sample_summary", "genesets")) {
+      isTables <- meta == "sample_summary"
+      NewMeta$sctk[[meta]] <- .mergeNamedEntries(
+        lapply(sampleSctkMeta, function(x) x[[meta]]), samples,
+        canJoin = if (isTables) .canJoinTable else .isGeneSetCollection,
+        join = if (isTables) .joinSummaryTables else .joinGeneSets
+      )
+      next
+    }
     for (i in seq_along(sampleSctkMeta)) {
       # `i` is for identifying each SCE object, usually matching a sample in 
       # the pipeline. `sampleAvail` for samples stored in metadata entry, in
@@ -497,6 +580,10 @@
 #' once in the combined object get the name of their object in \code{sceList} as
 #' a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
 #' names). The original names are in the colData variable \code{rownames}.
+#'
+#' Sample summary tables and gene set collections with the same name are joined.
+#' In the tables, a column name that several objects have, and \code{All
+#' Samples}, get the name of their object as a prefix.
 #'
 #' If a gene has different rowData values in the objects, the value of the first
 #' object that has one is kept, with a warning.
