@@ -72,6 +72,9 @@ test_that(desc = "Testing Harmony", {
 test_that("BBKNN stores an embedding of the corrected data (#857)", {
   skip_if_not(reticulate::py_module_available("bbknn"),
               "BBKNN is not available")
+  # runBBKNN() also uses it
+  skip_if_not(reticulate::py_module_available("scanpy"),
+              "Scanpy is not available")
   res <- runBBKNN(inSCE = sceBatches)
   expect_true("BBKNN" %in% reducedDimNames(res))
   embedding <- reducedDim(res, "BBKNN")
