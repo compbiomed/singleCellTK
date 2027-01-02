@@ -45,6 +45,15 @@
     return(var)
 }
 
+# Add the columns of `new` to colData. They replace columns with the same names,
+# such as those of an earlier run.
+.replaceColData <- function(inSCE, new) {
+  old <- SummarizedExperiment::colData(inSCE)
+  old <- old[, !names(old) %in% names(new), drop = FALSE]
+  SummarizedExperiment::colData(inSCE) <- cbind(old, new)
+  inSCE
+}
+
 .manageFeatureVar <- function(inSCE, var = NULL, as.factor = FALSE) {
   if (!is.null(var)) {
     if (!is.vector(var) & !is.factor(var)) {

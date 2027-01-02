@@ -128,6 +128,6 @@ runEmptyDrops <- function(inSCE,
     S4Vectors::metadata(inSCE)$sctk$runEmptyDrops$all_cells <- argsList
   }
   
-  colData(inSCE) <- cbind(colData(inSCE), output)
+  inSCE <- .replaceColData(inSCE, output)
   return(inSCE)
 }
