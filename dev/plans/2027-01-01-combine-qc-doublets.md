@@ -257,9 +257,10 @@ labels give the same names as text, for each tool (Scrublet with the mock that
 `runScDblFinder()` and `runDecontX()` the same as from the other package with
 the original labels. Missing labels behave as listed above; the number 1 for
 every cell is stored as "all_cells". The plot of each sample has that sample's
-points, also for both kinds of older objects, and never those of other cells. A second run with other labels
-leaves no old entries, and `runCxds()` after the hybrid stores only its own. In
-a new `test-doubletSamples.R` and `test-dropletUtils.R`.
+points, also for both kinds of older objects, and never those of other cells. A
+second run with other labels leaves no old entries, and `runCxds()` after the
+hybrid stores only its own. In a new `test-doubletSamples.R` and
+`test-dropletUtils.R`.
 
 **Added after the code review:** `runDecontX()` stopped with an error from
 decontX for logical labels, so it passes them on as text, as it does factors.

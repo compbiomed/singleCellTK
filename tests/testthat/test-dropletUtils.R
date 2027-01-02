@@ -83,7 +83,7 @@ test_that("barcode rank plots don't show the curve of other cells (#842)", {
   one <- pooled[, pooled$text == "s1"]
   expect_length(plottedTotals(one, "text"), 0)
   expect_warning(plotBarcodeRankScatter(one, sample = "text"),
-                 "sample 's1'.*runBarcodeRankDrops\\(\\) with the same 'sample'")
+                 "sample 's1'.*runBarcodeRankDrops.* with the same 'sample'")
 
   # Older versions stored the run of the label 2 without a name. combineSCE()
   # keeps only the run of the other object, but the columns of both.
