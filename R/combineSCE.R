@@ -219,16 +219,56 @@
   make.unique(cellNames)
 }
 
-.mergeRedimSCE <- function(sceList, reduceList) {
+# Columns of embeddings are matched by name. An embedding without column names
+# gets those of the first object whose embedding has names and the same size.
+.nameReducedDims <- function(reduceList, dimName, sceNames) {
+  hasDim <- which(vapply(reduceList, function(x) dimName %in% names(x),
+                         logical(1)))
+  sizes <- vapply(reduceList[hasDim], function(x) ncol(x[[dimName]]),
+                  integer(1))
+  named <- !vapply(reduceList[hasDim], function(x) {
+    is.null(colnames(x[[dimName]]))
+  }, logical(1))
+  if (!any(named)) {
+    if (length(unique(sizes)) > 1) {
+      stop("The embedding '", dimName, "' has no column names and different ",
+           "numbers of columns in the objects (",
+           paste0("'", sceNames[hasDim], "': ", sizes, collapse = ", "),
+           "), so it can't be combined. Add column names or remove it.")
+    }
+    return(reduceList)
+  }
+  for (i in which(!named)) {
+    idx <- hasDim[i]
+    same <- hasDim[named & sizes == sizes[i]]
+    if (length(same) > 0) {
+      colnames(reduceList[[idx]][[dimName]]) <-
+        colnames(reduceList[[same[1]]][[dimName]])
+    } else {
+      warning("The embedding '", dimName, "' of '", sceNames[idx], "' has no ",
+              "column names, and its number of columns (", sizes[i], ") ",
+              "differs from those of the other objects. In the combined ",
+              "object, its values are NA.", call. = FALSE)
+    }
+  }
+  reduceList
+}
+
+.mergeRedimSCE <- function(sceList, sceNames) {
   ## get reducedDims for each SCE SummarizedExperiment::
   reduceList <- lapply(sceList, SingleCellExperiment::reducedDims)
   ## get every reducedDim exists in at least one SCEs
   UnionReducedDims <- unique(unlist(lapply(sceList, SingleCellExperiment::reducedDimNames)))
-  
+  for (dimName in UnionReducedDims) {
+    reduceList <- .nameReducedDims(reduceList, dimName, sceNames)
+  }
+
   ## for each reducedDim, get union row/cols
   reducedDims <- list()
   for (reduceDim in UnionReducedDims) {
-    x <- lapply(sceList, function(x) {if (reduceDim %in% SingleCellExperiment::reducedDimNames(x)) {SingleCellExperiment::reducedDim(x, reduceDim)}})
+    x <- lapply(reduceList, function(x) {
+      if (reduceDim %in% names(x)) x[[reduceDim]]
+    })
     reducedDims[[reduceDim]] <- .getDimUnion(x)
   }
   
@@ -478,12 +518,12 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   newFeList <- .mergeRowDataSCE(sceList, by.r)
   ## colData
   newCbList <- .mergeColDataSCE(sceList, by.c)
-  ## reducedDim
-  redMatList <- .mergeRedimSCE(sceList)
   samples <- names(sceList)
   if (is.null(samples)) {
     samples <- paste0("sample", seq_along(sceList))
   }
+  ## reducedDim
+  redMatList <- .mergeRedimSCE(sceList, samples)
   ## assay
   assayList <- .mergeAssaySCE(sceList, samples)
   New_SCE <- list()
