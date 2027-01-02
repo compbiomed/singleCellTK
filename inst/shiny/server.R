@@ -2255,7 +2255,8 @@ shinyServer(function(input, output, session) {
         # (from partials) insertUI for choosing greater than and less than params
         addFilteringThresholdOptions(vals$original[[colName]])
         # if less than 25 unique categories, give categorical option
-        if (.hasFewValues(vals$original[[colName]])) {
+        if (.hasFewValues(vals$original[[colName]]) &&
+              any(is.finite(vals$original[[colName]]))) {
           insertUI(
             selector = "#convertFilterType",
             ui = checkboxInput("convertToCat", "Convert to categorical filter?")
@@ -5474,8 +5475,9 @@ shinyServer(function(input, output, session) {
       if(isTRUE(input$hmScale)){
         mat <- as.matrix(computeZScore(mat))
       }
-      sliderInput("hmTrim",  "Trim", min = floor(min(mat)),
-                  max = ceiling(max(mat)), value = c(-2, 2), step = 0.5)
+      limits <- range(mat, finite = TRUE)
+      sliderInput("hmTrim",  "Trim", min = floor(limits[1]),
+                  max = ceiling(limits[2]), value = c(-2, 2), step = 0.5)
     }
   })
   
@@ -5574,8 +5576,7 @@ shinyServer(function(input, output, session) {
                     if(is.numeric(colData(hmTemp$sce)[[i]])){
                       if(input[[paste0('hmcol', i, 'type')]] == 'Continuous'){
                         cFun <- circlize::colorRamp2(
-                          c(min(colData(hmTemp$sce)[[i]]),
-                            max(colData(hmTemp$sce)[[i]])),
+                          range(colData(hmTemp$sce)[[i]], finite = TRUE),
                           c(input[[paste0('hmcol', i, 'Low')]],
                             input[[paste0('hmcol', i, 'High')]])
                         )
@@ -5608,8 +5609,7 @@ shinyServer(function(input, output, session) {
                     if(is.numeric(rowData(hmTemp$sce)[[i]])){
                       if(input[[paste0('hmrow', i, 'type')]] == 'Continuous'){
                         cFun <- circlize::colorRamp2(
-                          c(min(rowData(hmTemp$sce)[[i]]),
-                            max(rowData(hmTemp$sce)[[i]])),
+                          range(rowData(hmTemp$sce)[[i]], finite = TRUE),
                           c(input[[paste0('hmrow', i, 'Low')]],
                             input[[paste0('hmrow', i, 'High')]])
                         )

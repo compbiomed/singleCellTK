@@ -559,6 +559,8 @@ findOverlapping <- function(arr1, arr2) {
   length(unique(x)) < 25
 }
 
+.noValuesMessage <- "This column has no values to filter by."
+
 .isSingleNumber <- function(value) {
   is.numeric(value) && length(value) == 1 && !is.na(value)
 }
@@ -584,6 +586,11 @@ findOverlapping <- function(arr1, arr2) {
 # and `criteriaLT`.
 .readColFilterChoices <- function(x, convertToCat, criteria, useGT,
                                   criteriaGT, useLT, criteriaLT) {
+  # No boxes are shown then, but the other arguments still have the values of
+  # an earlier filter.
+  if (is.numeric(x) && !any(is.finite(x))) {
+    return(list(error = .noValuesMessage))
+  }
   if (!is.numeric(x) || (.hasFewValues(x) && isTRUE(convertToCat))) {
     if (length(criteria) == 0) {
       return(list(error = "Please select at least one value to keep."))

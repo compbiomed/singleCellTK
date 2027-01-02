@@ -588,3 +588,94 @@ test_that("operator buttons allow one choice and start on none", {
     }
   })
 })
+
+# The boxes that the cell filter shows for these values, as HTML
+.thresholdBoxes <- function(values) {
+  shown <- ""
+  env <- .appEnv(list(insertUI = function(selector, ui) {
+    shown <<- as.character(ui)
+  }))
+  suppressWarnings(env$addFilteringThresholdOptions(values))
+  shown
+}
+
+test_that("the cell filter ignores missing values in the range (#856)", {
+  complete <- .thresholdBoxes(c(1, 2.5, 4))
+  expect_match(complete, "between 1.00000 and 4.00000")
+  expect_no_match(complete, "no value")
+  # Also if there are infinite values, such as log10(0)
+  someNA <- .thresholdBoxes(c(1, NA, 4, -Inf, NaN))
+  expect_match(someNA, "between 1.00000 and 4.00000")
+  expect_match(someNA, 'value="1"')
+  expect_match(someNA, "2 cells have no value")
+  expect_match(.thresholdBoxes(c(1, NA)), "1 cell has no value")
+  for (none in list(c(NA_real_, NA), c(NaN, NA))) {
+    none <- .thresholdBoxes(none)
+    expect_match(none, "no values")
+    expect_no_match(none, "input")
+  }
+})
+
+test_that("a column without values can't be used as a filter (#856)", {
+  # The page still has the numbers of an earlier filter
+  choices <- function(x, convertToCat = FALSE) {
+    shinyEnv$.readColFilterChoices(x, convertToCat, "a", TRUE, 10, FALSE, NULL)
+  }
+  for (convert in c(TRUE, FALSE)) {
+    expect_match(c("", choices(c(NA_real_, NA), convert)$error), "no values",
+                 all = FALSE)
+  }
+  expect_equal(choices(c(1, NA))$criteriaGT, 10)
+})
+
+test_that("a heatmap can have annotations with missing values (#856)", {
+  drawn <- NULL
+  env <- .appEnv(list(
+    unit = grid::unit,
+    shinyalert = function(..., callbackR) callbackR(TRUE),
+    withBusyIndicatorServer = function(buttonId, expr) expr,
+    plotSCEHeatmap = function(...) {
+      drawn <<- list(...)
+      plot(1)
+    }
+  ))
+  mat <- matrix(1:400, 20)
+  score <- replace(as.numeric(1:20), 20, NA)
+  sce <- SingleCellExperiment(list(logcounts = mat),
+                              colData = DataFrame(score = score),
+                              rowData = DataFrame(size = rev(score)))
+  code <- .serverCode(inputs = "plotHeatmap", objects = "hmTemp")
+  suppressWarnings(.testServerCode(code, sce, {
+    env$hmTemp$sce <- sce
+    env$hmTemp$colDataName <- "score"
+    env$hmTemp$rowDataName <- "size"
+    session$setInputs(hmcolscoretype = "Continuous", hmcolscoreLow = "white",
+                      hmcolscoreHigh = "red", hmrowsizetype = "Continuous",
+                      hmrowsizeLow = "white", hmrowsizeHigh = "blue",
+                      hmTrim = c(-2, 2), hmCSLow = "blue", hmCSMedium = "white",
+                      hmCSHigh = "red", hmAssay = "logcounts", hmScale = TRUE)
+    session$setInputs(plotHeatmap = 1)
+    if (!session$isClosed()) output$Heatmap
+  }, env))
+  # The same colors as without the missing value
+  expect_type(drawn$cellAnnotationColor$score, "closure")
+  values <- c(1, 10, 19)
+  expect_equal(drawn$cellAnnotationColor$score(values),
+               circlize::colorRamp2(c(1, 19), c("white", "red"))(values))
+  expect_equal(drawn$featureAnnotationColor$size(values),
+               circlize::colorRamp2(c(1, 19), c("white", "blue"))(values))
+})
+
+test_that("the limits of the trim slider ignore missing values (#856)", {
+  sce <- SingleCellExperiment(list(logcounts = matrix(c(-3, NA, 1, 4.5), 2)))
+  limits <- NULL
+  env <- .appEnv(list(sliderInput = function(inputId, label, min, max, ...) {
+    limits <<- c(min, max)
+    shiny::sliderInput(inputId, label, min, max, ...)
+  }))
+  .testServerCode(.serverCode(outputs = "hmTrimUI"), sce, {
+    session$setInputs(hmAssay = "logcounts", hmScale = FALSE)
+    output$hmTrimUI
+  }, env)
+  expect_equal(limits, c(-3, 5))
+})
