@@ -326,6 +326,13 @@ loaded.
 stand-in for `reticulate::import()`, so these tests still don't need Python.
 Then once by hand with real Python that has no `pkg_resources`.
 
+**Checked with real Scrublet 0.2.3** (macOS, Python 3.12, no `pkg_resources`):
+`runScrublet()` with default settings gives scores, calls, UMAP and t-SNE, if
+NumPy is older than 2.6 (Numba 0.68 needs that) and annoy 1.17.3 is built
+without its `-ffast-math` flag. With that flag, Apple Clang 17 makes annoy
+return one neighbor per cell. Then, or with NumPy 2.6, `runScrublet()` warns and
+returns the object unchanged. Not tested on Linux or Windows.
+
 ### #844: SoupX results of an earlier run
 
 **Wrong:** after `runSoupX()` with other sample labels, the UMAPs and `rowData`
@@ -465,8 +472,8 @@ About 385 changed lines without tests. No new dependency, export or argument.
   fails, the warning gives the reason. `runCxdsBcdsHybrid()` used `ntop` in
   `cxdsArgs` and `bcdsArgs` for the first sample only. Run it again if you set
   these and have several samples (#843).
-* `runScrublet()` works again with current Python versions. It stopped if Python
-  had no `pkg_resources`, which new versions of setuptools don't include.
+* `runScrublet()` no longer stops if Python has no `pkg_resources`, which new
+  versions of setuptools don't include.
 * `runSoupX()` now removes the UMAPs and `rowData` columns of an earlier run
   with other sample labels. `getSoupX()` no longer returns the results with a
   background if you ask for those without one (#844).
@@ -481,7 +488,7 @@ About 385 changed lines without tests. No new dependency, export or argument.
 
 Port the wrong results: #836, #838, #840, the barcode rank plots of #842, and
 the hybrid `ntop` of #843. Also port the `runScrublet()` fix, because the
-function can't be used with current Python versions. Each is its own commit, so
+function stops without `pkg_resources`. Each is its own commit, so
 it can be picked. Devel only: the rest.
 
 ## Decisions for the maintainer
