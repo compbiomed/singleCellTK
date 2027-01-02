@@ -1,3 +1,94 @@
+Changes in Version 2.25.8 (2027-01-02)
+================================================================================
+* `combineSCE()` no longer replaces the coordinates of an embedding with `NA` if
+  only some objects have column names for it. Combine the objects again if an
+  embedding has missing values (#836).
+* `combineSCE()` now keeps the names of the sample summary tables, so
+  `getSampleSummaryStatsTable()` and the Cell Ranger and STARsolo tabs of the
+  cell QC report work for combined objects. Tables with the same name are
+  joined. Gene set collections keep their names too (#837).
+* `combineSCE()` and `mergeSCEColData()` now accept and keep column names with
+  spaces, such as "cell type", which was an error or became `cell.type`. If a
+  gene has different `rowData` values, `combineSCE()` now keeps the value of the
+  first object, as its warning says. It kept the one that sorts first (#838).
+* `runPerCellQC()`, `runScDblFinder()`, `runEmptyDrops()` and
+  `runBarcodeRankDrops()` now replace the results of an earlier run. They added
+  columns with the same names, and `$` returned the old values. If you ran one
+  of these twice on an object, run it again (#840).
+* Doublet, empty droplet and decontX results are now stored by sample name if
+  the labels are numbers, and for `runScDblFinder()` also if they are factors.
+  `plotBarcodeRankScatter()` and `plotBarcodeRankDropsResults()` could show the
+  curve of another sample if the labels were a factor (#842). If there are no
+  results for the chosen cells, they give a warning.
+* `runCxds()`, `runBcds()` and `runCxdsBcdsHybrid()` now say when they use a
+  lower `ntop` than you asked for, and store the one that was used. If scds
+  fails, the warning gives the reason. `runCxdsBcdsHybrid()` used `ntop` in
+  `cxdsArgs` and `bcdsArgs` for the first sample only. Run it again if you set
+  these and have several samples (#843).
+* `runScrublet()` no longer stops if Python has no `pkg_resources`, which new
+  versions of setuptools don't include.
+* `runSoupX()` now removes the UMAPs and `rowData` columns of an earlier run
+  with other sample labels. `getSoupX()` no longer returns the results with a
+  background if you ask for those without one (#844).
+* `importCellRanger()` now accepts one value of `gzipped` for each sample
+  (#852).
+* `SCTK_runQC.R`: `--help` and droplet-only runs work without Scrublet. Missing
+  R packages are listed in an error and no longer installed without asking. With
+  `--splitSample FALSE` and one sample, the exported cell metadata has the
+  sample name for every `--dataType` (#853).
+* `convertSCEToSeurat()` now uses the values of an `altExp` that is given as
+  `countsAssay`, `normAssay` or `scaledAssay`. Before, it ignored them without a
+  message. This also applies to Seurat functions with the name of an `altExp` in
+  `useAssay`. Rerun these if the `altExp` has all genes. If it has fewer, there
+  is now a warning or an error. Genes that were removed from the object are left
+  out with a warning. If gene names can mean more than one gene, there is an
+  error, or a warning for normalized data. By default, `runSeuratICA()` now uses
+  `"seuratNormData"` if `scale = TRUE` (#841).
+* The differential expression functions, `runFindMarker()`, `diffAbundanceFET()`
+  and `runTSCAN()` now say what is wrong if covariates or cluster labels are
+  missing, if a cluster has one cell, or if there are too few genes.
+  `runFindMarker()` gives an empty table and a warning if no gene passes the
+  filters, and uses `useReducedDim` when it is set. `getFindMarkerTopTable()`
+  now works for such markers. `runANOVA()` and `runTSCAN()` now accept factors
+  with unused levels (#845).
+* `plotMASTThresholdGenes()`, and `plotDEGViolin()` and `plotDEGRegression()`
+  with `threshP = TRUE`, now stop with a message for fewer than 30 expressed
+  genes. Before, they never finished (#846).
+* `runSeuratPCA()`, `runSeuratICA()` and `plotSeuratGenes()` now work for gene
+  names with "_" or "|" (#847).
+* `reportSeuratFeatureSelection()` and `reportSeuratRun()` now keep the variable
+  genes that were already selected if `forceRun` or `runHVG` is `FALSE`, also
+  for imported Seurat objects, and use them for the PCA. They also work with the
+  older Seurat assay class (#849).
+* `reportSeuratRun()` and `reportSeuratClustering()` no longer fail with
+  SeuratObject 5.4. If `reportSeuratRun()` makes a new PCA, it also makes
+  existing clusters, tSNE and UMAP again.
+* `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
+  the `altExp` (#851).
+* `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
+* `sctkPythonInstallVirtualEnv()` now installs Python packages that fit
+  together. Before, BBKNN, Scanpy and louvain could be installed but not loaded.
+  If you have this problem, install them again under a new `envname` (#702).
+* Shiny app: lists of cell and feature annotations and dimension reductions keep
+  your choice after filtering, QC, clustering, and other steps. They went back
+  to the first entry. Check earlier results if you ran QC twice in one session:
+  the second run may have used another variable for the samples (#615). The
+  groups on the Differential Expression tab are also kept after a run (#855).
+* Shiny app: fixed Scanpy on the Clustering tab and FastMNN on the Batch
+  Correction tab, which always stopped with an error (#850).
+* Shiny app: the two tabs of the Sample Size Calculator no longer share their
+  settings. A number typed on one tab was also used by the other, which still
+  showed its old number (#802).
+* Shiny app: `singleCellTK(inSCE = sce)` now fills all lists, such as the sample
+  variable on the QC tab (#854).
+* Shiny app: the cell filter shows the range of a column with missing values,
+  and how many cells have no value (#856). Heatmaps can show such a column as a
+  continuous annotation.
+* Shiny app: "View Thresholding" is turned off for dimension reductions, where
+  it gave an error (#846).
+* Shiny app: "Download Results" on the Find Marker tab now contains the markers.
+  The file was always empty. If no markers are found, the app says so.
+
 Changes in Version 2.25.7 (2027-01-01)
 ================================================================================
 * `runMAST()` now centers numeric covariates, such as age. Before, `Log2_FC` was
