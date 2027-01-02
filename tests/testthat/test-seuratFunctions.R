@@ -164,8 +164,9 @@ test_that("plotSeuratGenes() works for names that Seurat changes (#847)", {
     if (plotType == "dot") return(c(plot$data$avg.exp, plot$data$pct.exp))
     if (plotType == "heatmap") return(plot$data$Expression)
     lapply(plot, function(p) {
-      isGene <- !colnames(p$data) %in% c("ident", "UMAP_1", "UMAP_2")
-      p$data[, rev(which(isGene))[1]]
+      # Seurat 6 adds a column with the name of the gene
+      isOther <- c("ident", "feature", "UMAP_1", "UMAP_2")
+      p$data[, rev(setdiff(colnames(p$data), isOther))[1]]
     })
   }
   for (version in .assayVersions) {
