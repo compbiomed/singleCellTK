@@ -179,6 +179,8 @@ Also in this template:
   genes again. They are now selected only if there are none, or if both
   `runHVG` and `forceRun` are `TRUE`.
 - Label at most as many genes as there are. It is always 10 now.
+- Kept genes of an imported Seurat object may not have the statistics for the
+  plot. The report then says so and leaves out the plot, instead of failing.
 - Don't load `ggpubr` and `kableExtra`, which the template doesn't use. `ggpubr`
   isn't in `DESCRIPTION`, so the report fails where it isn't installed.
 
