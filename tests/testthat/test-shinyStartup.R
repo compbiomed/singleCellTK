@@ -115,7 +115,8 @@ test_that("an object without a sample column gets one (#854)", {
                "updateSeuratUIFromRDS", "updateHVGMetricSelection",
                "updateHVGListSelection", "updateDEAnalysisNames",
                "updateEnrichRAnalysisNames", "updateFeatureDisplaySelect",
-               "updateTSCANUICollapse", "updateInputsForNewData")
+               "updateTSCANUICollapse", "updateInputsForNewData",
+               "updateChoices")
   calls <- .recordCalls(c("updateSelectInput", "updateSelectizeInput",
                           "updateCheckboxGroupInput", "show", "hide",
                           "toggleState", "enable", "disable", "shinyalert",
