@@ -54,8 +54,8 @@ runScDblFinder <- function(inSCE,
 
   # scDblFinder gets the labels as they are, because the order of the samples
   # changes its random numbers. Text sorts differently from numbers.
+  # scDblFinder leaves out cells without a label.
   sample <- .manageCellVar(inSCE, var = sample)
-  .checkMissingLabels(sample)
   allCells <- is.null(sample)
   if (allCells) {
     sample <- rep(1, ncol(inSCE))
@@ -105,7 +105,10 @@ runScDblFinder <- function(inSCE,
   levels(inSCE$scDblFinder_doublet_call) <- list(Singlet = "singlet",
                                                  Doublet = "doublet")
 
-  runNames <- if (allCells) "all_cells" else as.character(unique(sample))
+  runNames <- "all_cells"
+  if (!allCells) {
+    runNames <- as.character(unique(sample[!is.na(sample)]))
+  }
   metadata(inSCE)$sctk$runScDblFinder <-
     lapply(stats::setNames(nm = runNames), function(x) argsList)
 

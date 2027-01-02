@@ -198,10 +198,23 @@ labels and aren't affected.
 **Change:** not in `.manageCellVar()`. Batch correction, DE and heatmaps use it
 too, and need numbers and factors as they are. Instead, a new helper in
 `R/validityFunctions.R`, `.getSampleLabels(inSCE, sample)`, returns text labels,
-or "all_cells" if `sample` is `NULL`. It stops with a clear message on missing
-labels, which already fail today with an unclear one. Used in `runCxds()`,
-`runBcds()`, `runCxdsBcdsHybrid()`, `runDoubletFinder()`, `runScrublet()`,
-`runEmptyDrops()`, `runBarcodeRankDrops()` and `plotBarcodeRankScatter()`.
+or "all_cells" if `sample` is `NULL`. Used in `runCxds()`, `runBcds()`,
+`runCxdsBcdsHybrid()`, `runDoubletFinder()`, `runScrublet()`, `runEmptyDrops()`
+and `runBarcodeRankDrops()`. `plotBarcodeRankScatter()` uses the same text.
+
+Missing labels (corrected after the second review; checked with each tool on the
+merge base):
+
+- `runCxds()`, `runBcds()`, `runCxdsBcdsHybrid()`, `runDoubletFinder()`,
+  `runEmptyDrops()`, `runBarcodeRankDrops()` and `runDecontX()` already stopped,
+  with an unclear error. They now stop with a clear one.
+- `runScDblFinder()` worked: cells without a label get `NA`. This stays, and the
+  parameters are stored for the other samples only. It failed if all other labels
+  were 1, which now works.
+- `runScrublet()` warned and returned the object unchanged. This stays, with a
+  clear reason.
+- `plotBarcodeRankScatter()` worked, with an empty plot for these cells. This
+  stays.
 
 - `runScDblFinder()` and `runDecontX()` pass the original labels to the other
   package, and use text only for the metadata. Text sorts differently (10 before
@@ -236,8 +249,8 @@ barcode rank plots of factor labels.
 labels give the same names as text, for each tool (Scrublet with the mock that
 `test-scrublet.R` has). Scores are the same for all label types, and for
 `runScDblFinder()` and `runDecontX()` the same as from the other package with
-the original labels. Missing labels stop; the number 1 for every cell is stored
-as "1". The plot of each sample has that sample's points, also for both kinds of
+the original labels. Missing labels behave as listed above; the number 1 for
+every cell is stored as "1". The plot of each sample has that sample's points, also for both kinds of
 older objects. A second run with other labels leaves no old entries, and
 `runCxds()` after the hybrid stores only its own. In a new
 `test-doubletSamples.R` and `test-dropletUtils.R`.
