@@ -8,7 +8,7 @@ components within the sce object}
 \usage{
 runSeuratICA(
   inSCE,
-  useAssay = "seuratScaledData",
+  useAssay = if (isTRUE(scale)) "seuratNormData" else "seuratScaledData",
   useFeatureSubset = NULL,
   scale = TRUE,
   reducedDimName = "seuratICA",
@@ -20,7 +20,10 @@ runSeuratICA(
 \arguments{
 \item{inSCE}{(sce) object on which to compute ICA}
 
-\item{useAssay}{Assay containing scaled counts to use in ICA.}
+\item{useAssay}{Assay to use in ICA. It should have normalized values if
+\code{scale = TRUE}, and scaled values if \code{scale = FALSE}. Default
+\code{"seuratNormData"} if \code{scale = TRUE}, and
+\code{"seuratScaledData"} if \code{scale = FALSE}.}
 
 \item{useFeatureSubset}{Subset of feature to use for dimension reduction. A
 character string indicating a \code{rowData} variable that stores the logical

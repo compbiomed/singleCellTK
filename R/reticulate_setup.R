@@ -133,7 +133,10 @@ sctkPythonInstallConda <- function(envname = "sctk-reticulate",
 #' using \code{\link[reticulate]{virtualenv_install}} from package \code{\link[reticulate]{reticulate}}. This
 #' will create a new virtual environment with the name \code{envname} if not already present.
 #' @param envname Character. Name of the virtual environment to create.
-#' @param packages Character Vector. List of packages to install.
+#' @param packages Character Vector. List of packages to install. They are
+#' installed in one step, so that pip chooses versions that fit together. The
+#' default includes an older \code{setuptools}, because \code{louvain} needs a
+#' module that newer versions don't have.
 #' @param selectEnvironment Boolean. Run \code{\link[singleCellTK]{selectSCTKVirtualEnvironment}} after installing all packages to select the virtual environment. Default TRUE.
 #' @param python The path to a Python interpreter, to be used with the created virtual environment. When NULL, the Python interpreter associated with the current session will be used. Default NULL.
 #' @return None. Installation of virtual environment.
@@ -148,15 +151,21 @@ sctkPythonInstallConda <- function(envname = "sctk-reticulate",
 #' going through the whole installation process again.
 #' @export
 sctkPythonInstallVirtualEnv <- function(envname = "sctk-reticulate",
-                                        packages = c("scipy", "numpy", "astroid", "six", "scrublet", "scanpy", "louvain", "leidenalg", "scanorama", "bbknn", "anndata"),
+                                        packages = c("scipy", "numpy",
+                                                     "astroid", "six",
+                                                     "scrublet", "scanpy",
+                                                     "louvain", "leidenalg",
+                                                     "scanorama", "bbknn",
+                                                     "anndata",
+                                                     "setuptools<81"),
                                         selectEnvironment = TRUE,
                                         python = NULL) {
 
   path <- reticulate::virtualenv_create(envname = envname, python = python)
 
-  for(i in packages) {
-    reticulate::virtualenv_install(envname = envname, packages = i, ignore_installed = TRUE)
-  }
+  # All in one call, so that pip chooses versions that fit together
+  reticulate::virtualenv_install(envname = envname, packages = packages,
+                                 ignore_installed = TRUE)
 
   if(isTRUE(selectEnvironment)) selectSCTKVirtualEnvironment(envname = envname)
 

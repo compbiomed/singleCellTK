@@ -26,7 +26,9 @@ function.}
 \item{plotType}{Specify the type of the plot to compute. Options are limited
 to "ridge", "violin", "feature", "dot" and "heatmap".}
 
-\item{features}{Specify the features to compute the plot against.}
+\item{features}{Specify the features to compute the plot against. Genes can
+have the names of \code{inSCE} or those that Seurat uses, with "-" instead of
+"_" and "|".}
 
 \item{groupVariable}{Specify the column name from the colData slot that
 should be used as grouping variable.

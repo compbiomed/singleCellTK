@@ -69,20 +69,37 @@ test_that(desc = "Testing Harmony", {
     hRD, SingleCellExperiment::reducedDim(sceRD2, "HARMONY"))
 })
 
-if (isTRUE(reticulate::py_available(initialize = FALSE))) {
-  if(reticulate::py_module_available(module = "bbknn")){
-    test_that(desc = "Testing BBKNN", {
-      sceBatches <- runBBKNN(inSCE = sceBatches)
-      testthat::expect_true("BBKNN" %in% reducedDimNames(sceBatches))
-    })
-  }
-  if(reticulate::py_module_available(module = "scanorama")){
-    test_that(desc = "Testing SCANORAMA", {
-      sceBatches <- runSCANORAMA(inSCE = sceBatches)
-      testthat::expect_true("SCANORAMA" %in% assayNames(sceBatches))
-    })
-  }
-}
+test_that("BBKNN stores an embedding of the corrected data (#857)", {
+  skip_if_not(reticulate::py_module_available("bbknn"),
+              "BBKNN is not available")
+  # runBBKNN() also uses it
+  skip_if_not(reticulate::py_module_available("scanpy"),
+              "Scanpy is not available")
+  res <- runBBKNN(inSCE = sceBatches)
+  expect_true("BBKNN" %in% reducedDimNames(res))
+  embedding <- reducedDim(res, "BBKNN")
+  expect_equal(dim(embedding), c(ncol(sceBatches), 50))
+  expect_true(all(is.finite(embedding)))
+})
+
+test_that("Scanorama works for dense and sparse data (#857)", {
+  skip_if_not(reticulate::py_module_available("scanorama"),
+              "Scanorama is not available")
+  # runSCANORAMA() uses it to make the AnnData object
+  skip_if_not(reticulate::py_module_available("scanpy"),
+              "Scanpy is not available")
+  res <- runSCANORAMA(inSCE = sceBatches)
+  expect_true("SCANORAMA" %in% assayNames(res))
+  corrected <- assay(res, "SCANORAMA")
+  expect_equal(dimnames(corrected), dimnames(sceBatches))
+  expect_true(all(is.finite(corrected)))
+
+  assay(sceBatches, "sparse") <- methods::as(
+    as.matrix(assay(sceBatches, "logcounts")), "CsparseMatrix"
+  )
+  res <- runSCANORAMA(inSCE = sceBatches, useAssay = "sparse")
+  expect_equal(assay(res, "SCANORAMA"), corrected)
+})
 
 test_that(desc = "runMNNCorrect hides batchelor's internal deprecations", {
   expect_no_warning(runMNNCorrect(inSCE = sceBatches, assayName = "MNN2"),

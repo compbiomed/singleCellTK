@@ -186,7 +186,8 @@ Default \code{"cluster2"}.}
 
 \item{covariates}{A character vector of additional covariates to use when
 building the model. All covariates must exist in
-\code{names(colData(inSCE))}. Default \code{NULL}.}
+\code{names(colData(inSCE))} and can't have missing values in the compared
+cells. Not used by \code{"wilcox"}. Default \code{NULL}.}
 
 \item{fullReduced}{Logical, DESeq2 only argument. If \code{TRUE}, apply LRT
 (Likelihood ratio test) comparing the 'full' model, with the condition and

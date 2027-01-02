@@ -30,11 +30,13 @@ flavor='seurat_v3', in which counts data is expected.}
 genes. One of \code{'seurat'}, \code{'cell_ranger'}, or \code{'seurat_v3'}.
 Default \code{"seurat"}.}
 
-\item{altExpName}{Character. Name of the alternative experiment object to
-add if \code{returnAsAltExp = TRUE}. Default \code{featureSubset}.}
+\item{altExpName}{Character. Name of the \code{altExp} to use if
+\code{altExp = TRUE}. Default \code{"featureSubset"}.}
 
-\item{altExp}{Logical value indicating if the input object is an
-altExperiment. Default \code{FALSE}.}
+\item{altExp}{Logical. Whether to find the variable genes of the
+\code{altExp} called \code{altExpName}, instead of those of \code{inSCE}.
+\code{useAssay} is then an assay of this \code{altExp}, and the results are
+stored in it. Default \code{FALSE}.}
 
 \item{hvgNumber}{numeric value of how many genes to select as highly
 variable. Default \code{2000}}

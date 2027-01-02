@@ -1,3 +1,6 @@
+# What users can do if MAST's threshold can't be used for the plotted genes
+.threshPHint <- "Plot more genes (`nrow`, `ncol`) or use `threshP = FALSE`."
+
 #' Check if the specified MAST result in SingleCellExperiment object is
 #' complete. But does not garantee the biological correctness.
 #' @param inSCE \link[SingleCellExperiment:SingleCellExperiment-class]{SingleCellExperiment} inherited object. a
@@ -40,8 +43,9 @@
 #' @param useResult character. A string specifying the \code{analysisName}
 #' used when running a differential expression analysis function.
 #' @param threshP logical. Whether to plot threshold values from adaptive
-#' thresholding, instead of using the assay used by \code{runMAST()}. Default
-#' \code{FALSE}.
+#' thresholding, instead of using the assay used by \code{runMAST()}. This
+#' needs at least 30 expressed genes in the plot, and can't be used for a
+#' \code{reducedDim}. Default \code{FALSE}.
 #' @param labelBy A single character for a column of \code{rowData(inSCE)} as
 #' where to search for the labeling text. Default \code{NULL}.
 #' @param nrow Integer. Number of rows in the plot grid. Default \code{6}.
@@ -76,6 +80,9 @@ plotDEGViolin <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
   useAssay <- result$useAssay
   useReducedDim <- result$useReducedDim
   deg <- deg[order(deg$FDR),]
+  if (isTRUE(threshP) && !is.null(useReducedDim)) {
+    .stopThresholdReducedDim("Use `threshP = FALSE`.")
+  }
   geneToPlot <- deg[seq_len(min(nrow(deg), nrow*ncol)), "Gene"]
   groupName1 <- result$groupNames[1]
   ix1 <- result$select$ix1
@@ -119,10 +126,7 @@ plotDEGViolin <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
   sca <- suppressMessages(MAST::FromMatrix(expres, cdat,
                                            check_sanity = check_sanity))
   if(threshP){
-    #TODO: if nrow*ncol < `min_per_bin`` below, there would be an error.
-    invisible(utils::capture.output(thres <-
-                                      MAST::thresholdSCRNACountMatrix(expres, nbins = 20,
-                                                                      min_per_bin = 30)))
+    thres <- .applyMASTThreshold(expres, .threshPHint)
     SummarizedExperiment::assay(sca) <- thres$counts_threshold
   }
   flatDat <- methods::as(sca, "data.table")
@@ -156,7 +160,8 @@ plotDEGViolin <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
 #' used when running a differential expression analysis function.
 #' @param threshP logical. Whether to plot threshold values from adaptive
 #' thresholding, instead of using the assay used by when performing DE analysis.
-#' Default \code{FALSE}.
+#' This needs at least 30 expressed genes in the plot, and can't be used for a
+#' \code{reducedDim}. Default \code{FALSE}.
 #' @param labelBy A single character for a column of \code{rowData(inSCE)} as
 #' where to search for the labeling text. Default \code{NULL}.
 #' @param nrow Integer. Number of rows in the plot grid. Default \code{6}.
@@ -190,6 +195,9 @@ plotDEGRegression <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
   deg <- result$result
   useReducedDim <- result$useReducedDim
   useAssay <- result$useAssay
+  if (isTRUE(threshP) && !is.null(useReducedDim)) {
+    .stopThresholdReducedDim("Use `threshP = FALSE`.")
+  }
   geneToPlot <- deg[seq_len(min(nrow(deg), nrow*ncol)), "Gene"]
   groupName1 <- result$groupNames[1]
   ix1 <- result$select$ix1
@@ -237,11 +245,7 @@ plotDEGRegression <- function(inSCE, useResult, threshP = FALSE, labelBy = NULL,
     stop("Standardized cellular detection rate not various, unable to plot.")
   }
   if(threshP){
-    #TODO: if nrow*ncol < `min_per_bin`` below, there would be an error.
-    invisible(utils::capture.output(thres <-
-                                      MAST::thresholdSCRNACountMatrix(expres,
-                                                                      nbins = 20,
-                                                                      min_per_bin = 30)))
+    thres <- .applyMASTThreshold(expres, .threshPHint)
     SummarizedExperiment::assay(sca) <- thres$counts_threshold
   }
   flatDat <- methods::as(sca, "data.table")
@@ -694,7 +698,7 @@ plotDEGVolcano <- function(
 #' @details This shows, for all cells, the threshold that
 #' \code{\link{runMAST}} applies to the selected cells if \code{useThresh} is
 #' \code{TRUE}. By default \code{\link{runMAST}} does not use it. The plot does
-#' not change any result.
+#' not change any result. At least 30 expressed genes are needed.
 #' @param inSCE SingleCellExperiment object
 #' @param useAssay character, default \code{"logcounts"}
 #' @param doPlot Logical scalar. Whether to directly plot in the plotting area.
@@ -713,6 +717,11 @@ plotDEGVolcano <- function(
 #' plotMASTThresholdGenes(mouseBrainSubsetSCE)
 plotMASTThresholdGenes <- function(inSCE, useAssay="logcounts", doPlot = TRUE,
                                    isLogged = TRUE, check_sanity = TRUE){
+  # expData() uses a reducedDim before an assay of the same name
+  if (!useAssay %in% SingleCellExperiment::altExpNames(inSCE) &&
+        useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
+    .stopThresholdReducedDim("Use the name of an assay.")
+  }
   # data preparation
   expres <- expData(inSCE, useAssay)
   if(!is.matrix(expres)){
@@ -724,9 +733,9 @@ plotMASTThresholdGenes <- function(inSCE, useAssay="logcounts", doPlot = TRUE,
   SCENew <- MAST::FromMatrix(expres, SingleCellExperiment::colData(inSCE),
                              fdata, check_sanity = check_sanity)
   SCENew <- SCENew[which(MAST::freq(SCENew) > 0), ]
-  invisible(utils::capture.output(thres <- MAST::thresholdSCRNACountMatrix(
-    SummarizedExperiment::assay(SCENew), nbins = 20, min_per_bin = 30,
-    data_log = isLogged)))
+  thres <- .applyMASTThreshold(SummarizedExperiment::assay(SCENew),
+                               "The plot can't be made for fewer genes.",
+                               data_log = isLogged)
   # plotting
   plotNRow <- ceiling(length(thres$valleys) / 4)
   thres.grob <- ggplotify::as.grob(function(){

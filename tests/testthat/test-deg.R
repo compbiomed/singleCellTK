@@ -649,3 +649,175 @@ test_that("the scale of a numeric covariate doesn't change MAST's fold changes",
   expect_equal(all$Log2_FC[match(res$Gene, all$Gene)], res$Log2_FC,
                tolerance = 1e-5)
 })
+
+# Clear messages for input that the methods can't use (#845)
+
+.simMarkers <- function() {
+  set.seed(1)
+  cond <- rep(c("A", "B", "C"), each = 20)
+  mat <- matrix(stats::rpois(40 * 60, 5), nrow = 40,
+                dimnames = list(paste0("g", 1:40), paste0("c", 1:60)))
+  mat[1:3, cond == "A"] <- mat[1:3, cond == "A"] + 20L
+  sim <- SingleCellExperiment(list(counts = mat, logcounts = log1p(mat)),
+                              colData = DataFrame(cond = cond))
+  sim$batch <- rep(c("x", "y"), 30)
+  sim$age <- seq_len(60) / 10
+  reducedDim(sim, "scores") <- t(logcounts(sim)[1:6, ])
+  colnames(reducedDim(sim, "scores")) <- paste0("score", 1:6)
+  sim
+}
+
+.runMethod <- function(sim, method, covariates = NULL) {
+  useAssay <- if (method == "DESeq2") "counts" else "logcounts"
+  res <- suppressMessages(suppressWarnings(
+    runDEAnalysis(sim, method = method, useAssay = useAssay, class = "cond",
+                  classGroup1 = "A", classGroup2 = "B", groupName1 = "A",
+                  groupName2 = "B", analysisName = "sim", verbose = FALSE,
+                  covariates = covariates)
+  ))
+  metadata(res)$diffExp$sim$result
+}
+
+test_that("missing values in covariates are named (#845)", {
+  sim <- .simMarkers()
+  sim$batch[c(1, 2, 21)] <- NA
+  sim$age[30] <- NA
+  for (method in c("MAST", "DESeq2", "Limma", "ANOVA")) {
+    expect_error(.runMethod(sim, method, "batch"),
+                 "covariate 'batch'.*3 of the selected cells")
+    expect_error(.runMethod(sim, method, c("cond2", "age")), "covariates exist")
+    expect_error(.runMethod(sim, method, "age"),
+                 "covariate 'age'.*1 of the selected cells")
+  }
+  # The Wilcoxon test doesn't use covariates
+  expect_equal(.runMethod(sim, "wilcox", "batch"), .runMethod(sim, "wilcox"))
+  # Cells of other groups don't matter
+  sim <- .simMarkers()
+  expected <- .runMethod(sim, "Limma", "batch")
+  sim$batch[60] <- NA
+  expect_equal(.runMethod(sim, "Limma", "batch"), expected)
+})
+
+test_that("ANOVA handles covariates like Limma and MAST (#845)", {
+  sim <- .simMarkers()
+  expected <- .runMethod(sim, "ANOVA", "batch")
+  # Level "z" is only found in the other cells, or nowhere
+  sim$batch[60] <- "z"
+  sim$batch <- factor(sim$batch, levels = c("v", "x", "y", "z"))
+  res <- try(.runMethod(sim, "ANOVA", "batch"), silent = TRUE)
+  expect_equal(res, expected)
+  sim$samp <- paste0(sim$cond, rep(1:2, 30))
+  expect_error(.runMethod(sim, "ANOVA", "samp"),
+               "cannot be separated from the covariates: samp")
+})
+
+test_that("MAST says that it needs two expressed genes (#845)", {
+  sim <- .simMarkers()
+  expect_error(.runMethod(sim[1, ], "MAST"),
+               "at least two expressed.*there is 1.*wilcox.*Limma.*ANOVA")
+  logcounts(sim)[-1, ] <- 0
+  expect_error(.runMethod(sim[1:10, ], "MAST"), "at least two expressed")
+  for (method in c("wilcox", "Limma", "ANOVA")) {
+    expect_equal(.runMethod(sim[1, ], method)$Gene, "g1")
+  }
+})
+
+test_that("runFindMarker() returns an empty table if no gene passes (#845)", {
+  sim <- .simMarkers()
+  expected <- metadata(suppressMessages(runFindMarker(sim, cluster = "cond")))
+  expected <- expected$findMarker
+  for (args in list(list(fdrThreshold = 0), list(minMeanExpr = 1000))) {
+    expect_warning(
+      res <- try(suppressMessages(
+        do.call(runFindMarker, c(list(sim, cluster = "cond"), args))
+      ), silent = TRUE), "No marker"
+    )
+    expect_s4_class(res, "SingleCellExperiment")
+    if (inherits(res, "try-error")) next
+    markers <- metadata(res)$findMarker
+    expect_equal(nrow(markers), 0)
+    expect_equal(vapply(markers, class, character(1)),
+                 vapply(expected, class, character(1)))
+    expect_equal(nrow(getFindMarkerTopTable(res)), 0)
+    expect_error(plotFindMarkerHeatmap(res), "No marker passes")
+  }
+  # Here, only the filters of the plot leave nothing
+  res <- suppressMessages(runFindMarker(sim, cluster = "cond"))
+  expect_error(plotFindMarkerHeatmap(res, minMeanExpr = 1000),
+               "No marker passes")
+})
+
+test_that("runFindMarker() uses a reducedDim if it is given (#845)", {
+  sim <- .simMarkers()
+  expected <- suppressMessages(
+    runFindMarker(sim, useAssay = NULL, useReducedDim = "scores",
+                  cluster = "cond")
+  )
+  res <- try(suppressMessages(
+    runFindMarker(sim, useReducedDim = "scores", cluster = "cond")
+  ), silent = TRUE)
+  expect_s4_class(res, "SingleCellExperiment")
+  top <- getFindMarkerTopTable(expected, maxCtrlExprPerc = 1, topN = 10)
+  expect_setequal(top$Gene, paste0("score", 1:3))
+  skip_if(inherits(res, "try-error"))
+  expect_equal(metadata(res)$findMarker, metadata(expected)$findMarker)
+})
+
+test_that("runFindMarker() stops if cells have no label (#845)", {
+  sim <- .simMarkers()
+  sim$cond[c(3, 5)] <- NA
+  for (cluster in list("cond", sim$cond, factor(sim$cond))) {
+    expect_error(suppressMessages(runFindMarker(sim, cluster = cluster)),
+                 "'cluster'.*2 cells")
+  }
+})
+
+# MAST's adaptive threshold never stops if there are too few genes (#846)
+test_that("the plots with MAST's threshold stop for few genes (#846)", {
+  # The time limit makes a regression fail instead of blocking the tests.
+  .limited <- function(code) {
+    setTimeLimit(elapsed = 60, transient = TRUE)
+    on.exit(setTimeLimit())
+    suppressMessages(suppressWarnings(code))
+  }
+  plots <- list(
+    threshold = function(x) plotMASTThresholdGenes(x, doPlot = FALSE),
+    violin = function(x) plotDEGViolin(x, "sim", threshP = TRUE),
+    regression = function(x) plotDEGRegression(x, "sim", threshP = TRUE)
+  )
+  # Results with the given number of expressed genes, and two that no cell has
+  simulate <- function(nGenes) {
+    sim <- .simOnOff()[seq_len(nGenes + 2), ]
+    logcounts(sim)[nGenes + 1:2, ] <- 0
+    suppressMessages(
+      runDEAnalysis(sim, method = "wilcox", class = "cond", classGroup1 = "A",
+                    classGroup2 = "B", groupName1 = "A", groupName2 = "B",
+                    analysisName = "sim", verbose = FALSE)
+    )
+  }
+  enough <- simulate(30)
+  few <- simulate(29)
+  for (name in names(plots)) {
+    expect_error(.limited(plots[[name]](few)),
+                 "needs at least 30 expressed genes, but there are 29")
+    res <- try(.limited(plots[[name]](enough)), silent = TRUE)
+    expect_false(inherits(res, "try-error"), info = name)
+  }
+
+  scores <- .simScores(nScore = 40, nGene = 10)
+  scores <- suppressMessages(
+    runDEAnalysis(scores, method = "wilcox", useReducedDim = "scores",
+                  class = "cond", classGroup1 = "A", classGroup2 = "B",
+                  groupName1 = "A", groupName2 = "B", analysisName = "sim",
+                  verbose = FALSE)
+  )
+  plots$threshold <- function(x) {
+    plotMASTThresholdGenes(x, useAssay = "scores", doPlot = FALSE)
+  }
+  for (name in names(plots)) {
+    expect_error(.limited(plots[[name]](scores)), "not for a reducedDim")
+  }
+  # expData() uses the reducedDim if an assay has the same name
+  assay(scores, "scores") <- assay(scores)
+  expect_error(.limited(plots$threshold(scores)), "not for a reducedDim")
+})

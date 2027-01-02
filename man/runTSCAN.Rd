@@ -21,7 +21,8 @@ specified and MST construction. Default \code{"PCA"}.}
 
 \item{cluster}{Grouping for each cell in \code{inSCE}. A vector with equal
 length to the number of the cells in \code{inSCE}, or a single character for
-retriving \code{colData} variable. Default \code{NULL}, will run
+retriving \code{colData} variable. Every cell needs a label, and every
+cluster at least two cells. Default \code{NULL}, will run
 \code{runScranSNN} to obtain.}
 
 \item{starter}{Character. Specifies the starting node from which to compute

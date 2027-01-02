@@ -189,10 +189,12 @@ runScanpyScaleData <- function(inSCE,
 #' @param method selected method to use for computation of highly variable
 #' genes. One of \code{'seurat'}, \code{'cell_ranger'}, or \code{'seurat_v3'}.
 #' Default \code{"seurat"}.
-#' @param altExpName Character. Name of the alternative experiment object to
-#' add if \code{returnAsAltExp = TRUE}. Default \code{featureSubset}.
-#' @param altExp Logical value indicating if the input object is an
-#' altExperiment. Default \code{FALSE}.
+#' @param altExpName Character. Name of the \code{altExp} to use if
+#' \code{altExp = TRUE}. Default \code{"featureSubset"}.
+#' @param altExp Logical. Whether to find the variable genes of the
+#' \code{altExp} called \code{altExpName}, instead of those of \code{inSCE}.
+#' \code{useAssay} is then an assay of this \code{altExp}, and the results are
+#' stored in it. Default \code{FALSE}.
 #' @param hvgNumber numeric value of how many genes to select as highly
 #' variable. Default \code{2000}
 #' @param minMean If n_top_genes unequals None, this and all other cutoffs for 
@@ -246,51 +248,41 @@ runScanpyFindHVG <- function(inSCE,
   }
   
   method <- match.arg(method)
+
+  if (isTRUE(altExp)) {
+    altNames <- SingleCellExperiment::altExpNames(inSCE)
+    if (!isTRUE(altExpName %in% altNames)) {
+      stop("The altExp '", toString(altExpName), "' given by 'altExpName' ",
+           "was not found. Available altExps: ", toString(altNames))
+    }
+    SingleCellExperiment::altExp(inSCE, altExpName) <- runScanpyFindHVG(
+      SingleCellExperiment::altExp(inSCE, altExpName), useAssay = useAssay,
+      method = method, hvgNumber = hvgNumber, minMean = minMean,
+      maxMean = maxMean, minDisp = minDisp, maxDisp = maxDisp
+    )
+    return(inSCE)
+  }
+
   fullSCE_cellranger <- NULL
-  
-  if (!altExp) {
-    if (method == "cell_ranger"){
-      # for cell_ranger method only
-      fullSCE_cellranger <- inSCE
-      expressed <- which(rowSums(assay(inSCE, useAssay)) > 0)
-      inSCE <- inSCE[expressed, ]
-      #############################
-    }
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
-                                               X_name = useAssay,
-                                               assays = FALSE,
-                                               colData = TRUE,
-                                               rowData = TRUE,
-                                               varm = TRUE,
-                                               reducedDims = FALSE,
-                                               metadata = TRUE,
-                                               colPairs = FALSE,
-                                               rowPairs = FALSE,
-                                               skip_assays = FALSE,
-                                               verbose = NULL)
+  if (method == "cell_ranger"){
+    # for cell_ranger method only
+    fullSCE_cellranger <- inSCE
+    expressed <- which(rowSums(assay(inSCE, useAssay)) > 0)
+    inSCE <- inSCE[expressed, ]
+    #############################
   }
-  else{
-    if (method == "cell_ranger"){
-      # for cell_ranger method only
-      tempSCE <- inSCE
-      inSCE <- altExp(inSCE, altExpName)[which(rowSums(assay(altExp(inSCE, altExpName), useAssay)) > 0), ]
-      #############################
-    }
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = altExp(inSCE, altExpName), 
-                                               X_name = useAssay,
-                                               assays = FALSE,
-                                               colData = TRUE,
-                                               rowData = TRUE,
-                                               varm = TRUE,
-                                               reducedDims = FALSE,
-                                               metadata = FALSE,
-                                               colPairs = FALSE,
-                                               rowPairs = FALSE,
-                                               skip_assays = FALSE,
-                                               verbose = NULL)
-    
-  }
-  
+  scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,
+                                             X_name = useAssay,
+                                             assays = FALSE,
+                                             colData = TRUE,
+                                             rowData = TRUE,
+                                             varm = TRUE,
+                                             reducedDims = FALSE,
+                                             metadata = TRUE,
+                                             colPairs = FALSE,
+                                             rowPairs = FALSE,
+                                             skip_assays = FALSE,
+                                             verbose = NULL)
   if (method == "seurat") {
     scanpyObject$var['mean'] <- rowData(inSCE)$"Scanpy_mean"
     scanpyObject$var['std'] <- rowData(inSCE)$"Scanpy_std"
@@ -337,29 +329,15 @@ runScanpyFindHVG <- function(inSCE,
     
     #metadata(inSCE)$hvg <- metadata(tmpSCE)['hvg'][['hvg']] 
     metadata(fullSCE_cellranger)$hvg <- scanpyObject$uns['hvg']
-    if (!altExp) {
-      rowData(inSCE)$dispersions <-
-        unlist(scanpyObject$var['dispersions'])
-      rowData(inSCE)$dispersions_norm <-
-        unlist(scanpyObject$var['dispersions_norm'])
-      rowData(inSCE)$means <-
-        unlist(scanpyObject$var['means'])
-      rowData(inSCE)$highly_variable <-
-        unlist(scanpyObject$var['highly_variable'])
-      
-    }
-    else{
-      altExpRows <- match(rownames(inSCE), rownames(scanpyObject))
-      rowData(inSCE)$dispersions <-
-        unlist(scanpyObject$var['dispersions'])[altExpRows]
-      rowData(inSCE)$dispersions_norm <-
-        unlist(scanpyObject$var['dispersions_norm'])[altExpRows]   
-      rowData(inSCE)$means <-
-        unlist(scanpyObject$var['means'])[altExpRows]
-      rowData(inSCE)$highly_variable <-
-        unlist(scanpyObject$var['highly_variable'])
-    }
-    
+    rowData(inSCE)$dispersions <-
+      unlist(scanpyObject$var['dispersions'])
+    rowData(inSCE)$dispersions_norm <-
+      unlist(scanpyObject$var['dispersions_norm'])
+    rowData(inSCE)$means <-
+      unlist(scanpyObject$var['means'])
+    rowData(inSCE)$highly_variable <-
+      unlist(scanpyObject$var['highly_variable'])
+
     metrics <- c("dispersions", "dispersions_norm", "means", "highly_variable")
     # Back to all features, in their own order. Those that aren't expressed
     # have no metrics.
@@ -706,6 +684,19 @@ plotScanpyPCAVariance <- function(inSCE,
 ###### Clustering function ############################
 #######################################################
 
+# zellkonverter converts a reducedDim with column names to a pandas table, which
+# Scanpy cannot use as a representation. Without column names it is an array.
+.dropReducedDimColnames <- function(inSCE, useReducedDim) {
+  if (!isTRUE(useReducedDim %in% reducedDimNames(inSCE)) ||
+        is.null(colnames(reducedDim(inSCE, useReducedDim)))) {
+    return(inSCE)
+  }
+  mat <- as.matrix(reducedDim(inSCE, useReducedDim))
+  colnames(mat) <- NULL
+  reducedDim(inSCE, useReducedDim) <- mat
+  inSCE
+}
+
 #' runScanpyFindClusters
 #' Computes the clusters from the input sce object and stores them back in sce
 #' object
@@ -815,7 +806,8 @@ runScanpyFindClusters <- function(inSCE,
     reticulate::py_set_seed(seed = seed)
   }
   
-  scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,  
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
+  scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                              X_name = useAssay,
                                              assays = FALSE,
                                              colData = TRUE,
@@ -938,8 +930,9 @@ runScanpyUMAP <- function(inSCE,
   params <- as.list(environment())
   params$inSCE <- NULL
   
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
   if(!is.null(useAssay)){
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                X_name = useAssay,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -952,7 +945,7 @@ runScanpyUMAP <- function(inSCE,
                                                skip_assays = FALSE,
                                                verbose = NULL)
   } else{
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                reducedDims = useReducedDim,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -1054,8 +1047,9 @@ runScanpyTSNE <- function(inSCE,
   params <- as.list(environment())
   params$inSCE <- NULL
   
+  sceForScanpy <- .dropReducedDimColnames(inSCE, useReducedDim)
   if(!is.null(useAssay)){
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE, 
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                X_name = useAssay,
                                                assays = FALSE,
                                                colData = TRUE,
@@ -1068,7 +1062,7 @@ runScanpyTSNE <- function(inSCE,
                                                skip_assays = FALSE,
                                                verbose = NULL)
   } else{
-    scanpyObject <- zellkonverter::SCE2AnnData(sce = inSCE,
+    scanpyObject <- zellkonverter::SCE2AnnData(sce = sceForScanpy,
                                                reducedDims = useReducedDim,
                                                assays = FALSE,
                                                colData = TRUE,

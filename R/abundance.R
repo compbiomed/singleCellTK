@@ -5,7 +5,8 @@
 #' @param inSCE A \code{\link[SingleCellExperiment]{SingleCellExperiment}}
 #' object.
 #' @param cluster A single \code{character}, specifying the name to store the
-#' cluster label in \code{\link[SummarizedExperiment]{colData}}.
+#' cluster label in \code{\link[SummarizedExperiment]{colData}}. Every cell
+#' needs a label.
 #' @param variable A single \code{character}, specifying the name to store the
 #' phenotype labels in \code{\link[SummarizedExperiment]{colData}}.
 #' @param control \code{character}. Specifying one or more categories that can
@@ -45,6 +46,7 @@ diffAbundanceFET <- function(inSCE, cluster, variable, control, case,
 
   cluster <- SummarizedExperiment::colData(inSCE)[, cluster]
   variable <- SummarizedExperiment::colData(inSCE)[, variable]
+  .checkNoMissingLabels(cluster)
   if (!all(control %in% variable)) {
     nf1 <- control[which(!control %in% variable)]
     stop("Given 'control' not all found in 'variable': ",

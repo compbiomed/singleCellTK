@@ -65,3 +65,23 @@ test_that(desc = "Testing diffAbundanceFET", {
     testthat::expect_is(plot2, "list")
     testthat::expect_is(plot2[[1]], "ggplot")
 })
+
+test_that("diffAbundanceFET stops if cells have no cluster label (#845)", {
+  sim <- SingleCellExperiment(
+    list(counts = matrix(1, 2, 40)),
+    colData = DataFrame(cluster = rep(1:2, 20),
+                        variable = rep(c("a", "b", "c", "a"), each = 10))
+  )
+  run <- function(x) {
+    x <- diffAbundanceFET(x, cluster = "cluster", variable = "variable",
+                          control = "a", case = "b", analysisName = "sim")
+    getDiffAbundanceResults(x, "sim")
+  }
+  missingLabel <- sim
+  missingLabel$cluster[c(1, 22, 23)] <- NA
+  expect_error(run(missingLabel), "'cluster'.*3 cells")
+  # Cells without a value in 'variable' are left out, as before
+  missingVariable <- sim
+  missingVariable$variable[21:30] <- NA
+  expect_equal(run(missingVariable), run(sim))
+})
