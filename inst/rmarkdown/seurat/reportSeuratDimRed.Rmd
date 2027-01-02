@@ -70,13 +70,13 @@ data <- runSeuratPCA(inSCE = data, nPCs = pc.count, verbose = FALSE)
 ```{r, echo=plotJackStraw, warning=FALSE, eval = plotJackStraw}
 jackStrawParams <- list(
   inSCE = data,
-  useAssay = "seuratScaledData",
+  useAssay = "seuratNormData",
   dims = pc.count,
   numReplicate = 100,
   propFreq = 0.025
 )
 #data <- do.call("runSeuratJackStraw", jackStrawParams)
-data <- runSeuratJackStraw(data, useAssay = "seuratScaledData", dims = pc.count)
+data <- runSeuratJackStraw(data, useAssay = "seuratNormData", dims = pc.count)
 ```
 
 ```{r, echo=FALSE, results='asis', include=plotElbowPlot, eval= plotElbowPlot}
@@ -147,7 +147,7 @@ cat("Heatmaps are plotted for each component that highlight the primary sources 
 ```{r, echo=plotHeatmaps, fig.height= PC.separated.height, fig.width = 15, warning=FALSE, eval = plotHeatmaps}
 pcHeatmapParams <- list(
   inSCE = data,
-  useAssay = "seuratScaledData",
+  useAssay = "seuratNormData",
   useReduction = "pca",
   dims = pc.count,
   balanced = TRUE,
@@ -155,7 +155,7 @@ pcHeatmapParams <- list(
   fast = FALSE
 )
 #heatmap <- do.call("runSeuratHeatmap", pcHeatmapParams)  
-heatmap <- runSeuratHeatmap(inSCE = data, useAssay = "seuratScaledData", useReduction = "pca", dims = pc.count, balanced = TRUE, ncol = 4, fast = FALSE)
+heatmap <- runSeuratHeatmap(inSCE = data, useAssay = "seuratNormData", useReduction = "pca", dims = pc.count, balanced = TRUE, ncol = 4, fast = FALSE)
 heatmap
 ```
 
