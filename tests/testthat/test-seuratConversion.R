@@ -123,8 +123,6 @@ test_that("an altExp without any gene of the object isn't used (#841)", {
                             silent = TRUE),
                  "'alt' has only 0 of the 200 genes.*not used")
   expect_s4_class(obj, "Seurat")
-  # Nothing tells whether such values are raw
-  expect_false(.isRawAssay(x, "alt"))
 })
 
 test_that("the name of a reducedDim gives a clear error (#841)", {
@@ -139,7 +137,7 @@ test_that("the name of a reducedDim gives a clear error (#841)", {
 
 test_that("genes of an altExp can have Seurat's names (#841)", {
   renamed <- sce
-  rownames(renamed)[1:4] <- c("A_1", "A-1", "B|2", "C_3")
+  rownames(renamed)[1:4] <- c("A_1", "HLA-A", "B|2", "C_3")
   seuratNames <- .seuratGeneNames(renamed)
   for (genes in list(rownames(renamed), seuratNames)) {
     x <- renamed
@@ -156,11 +154,6 @@ test_that("genes of an altExp can have Seurat's names (#841)", {
     skip_if_not(nrow(scaled) == 3)
     expect_equal(unname(scaled[seuratNames[c(1, 3, 4)], 1]), c(1, 3, 4))
   }
-  # "A-1" is the second gene here, but the first one for Seurat
-  mat <- mat["A-1", , drop = FALSE]
-  altExp(x, "alt") <- SingleCellExperiment(list(counts = mat))
-  expect_error(.quiet(convertSCEToSeurat(x, scaledAssay = "alt")),
-               "more than one gene.*A-1")
 })
 
 test_that("raw counts in an altExp are normalized before scaling (#841)", {
@@ -245,44 +238,122 @@ test_that("scripts still run after genes are removed (#841)", {
                  "'seuratScaledData'.*not used")
 })
 
-test_that("removed genes don't mix up the names that Seurat changes (#841)", {
-  renamed <- sce
-  rownames(renamed)[1:2] <- c("A_1", "A-1")
-  genes <- .seuratGeneNames(renamed)
-  expect_equal(genes[1:2], c("A-1", "A-1.1"))
-  mat <- matrix(seq_along(genes), length(genes), ncol(sce),
-                dimnames = list(genes, colnames(sce)))
-  altExp(renamed, "alt") <- SingleCellExperiment(list(alt = mat))
-  # "A-1" in the altExp is the gene that was removed
-  expect_error(.quiet(convertSCEToSeurat(renamed[-1, ], normAssay = "alt")),
-               "more than one gene.*A-1")
-  obj <- .quiet(convertSCEToSeurat(renamed[-3, ], normAssay = "alt"))
-  expect_equal(unname(.layer(obj, "data")[, 1]), seq_along(genes)[-3])
+# An object with scaled data of all genes, and the scaled values that belong to
+# each gene, by its id
+.scaledObject <- function(names) {
+  x <- sce[seq_len(40), seq_len(30)]
+  rownames(x)[seq_along(names)] <- names
+  rowData(x)$id <- paste0("id", seq_len(nrow(x)))
+  x <- .quiet({
+    x <- runSeuratNormalizeData(x, "counts", verbose = FALSE)
+    runSeuratScaleData(x, verbose = FALSE)
+  })
+  # No gene was removed yet, so Seurat's names tell which row is which gene
+  scaled <- altExp(x, "seuratScaledData")
+  index <- match(.seuratGeneNames(x), rownames(scaled))
+  altExp(x, "seuratScaledData") <- scaled[index, ]
+  truth <- as.matrix(assay(scaled))[index, ]
+  rownames(truth) <- rowData(x)$id
+  list(sce = x, truth = truth)
+}
 
-  # "A-1.1" in the altExp is the second gene, and the third one after removal
-  rownames(renamed)[1:3] <- c("A_1", "A|1", "A-1")
-  rownames(mat)[1:3] <- .seuratGeneNames(renamed)[1:3]
-  altExp(renamed, "alt") <- SingleCellExperiment(list(alt = mat[2:5, ]))
-  expect_error(
-    .quiet(convertSCEToSeurat(renamed[-1, ], scaledAssay = "alt")),
-    "more than one gene.*A-1.1"
+# Changes the genes of the object, and compares the values of each gene with
+# those of its source. Returns "right", "wrong", "stop", or "counts" if the
+# counts were normalized instead.
+.checkSources <- function(object, genes, argument = "scaledAssay",
+                          scaledGenes = NULL, isOld = FALSE) {
+  x <- object$sce
+  if (isOld) {
+    # Objects of earlier versions don't have the original names
+    rowData(altExp(x, "seuratScaledData")) <- NULL
+  }
+  if (!is.null(scaledGenes)) {
+    altExp(x, "seuratScaledData") <- altExp(x, "seuratScaledData")[scaledGenes, ]
+  }
+  x <- x[genes, ]
+  ids <- rowData(x)$id
+  if (argument == "input") {
+    # The values that convertSCEToSeurat() uses. This is faster.
+    input <- try(.getSeuratInput(x, "seuratScaledData"), silent = TRUE)
+    if (inherits(input, "try-error") || !is.null(input$problem)) return("stop")
+    isSame <- all.equal(unname(as.matrix(input$mat)),
+                        unname(object$truth[ids[input$genes], ]))
+    return(if (isTRUE(isSame)) "right" else "wrong")
+  }
+  args <- stats::setNames(list(x, "seuratScaledData"), c("inSCE", argument))
+  messages <- testthat::capture_warnings(
+    obj <- try(suppressMessages(do.call(convertSCEToSeurat, args)),
+               silent = TRUE)
   )
+  if (inherits(obj, "try-error")) return("stop")
+  if (any(grepl("counts are normalized", messages))) return("counts")
+  values <- .layer(obj, if (argument == "normAssay") "data" else "scale.data")
+  ids <- ids[match(rownames(values), rownames(obj))]
+  isSame <- all.equal(unname(values), unname(object$truth[ids, ]))
+  if (isTRUE(isSame)) "right" else "wrong"
+}
+
+test_that("no gene gets the values of another gene (#841)", {
+  all <- seq_len(40)
+  changes <- list(none = all, first = all[-1], second = all[-2],
+                  both = all[-(1:2)], reversed = rev(all),
+                  firstReversed = rev(all[-1]))
+  # Names that are unique in the object always find their gene. Duplicated names
+  # only don't matter if none of them is left.
+  cases <- list(c("TBCE", "TBCE"), c("HLA-A", "HLA-A"), c("A_1", "A_1"),
+                c("A_1", "A-1"), c("A-1", "A_1"), c("A", "A.1"),
+                c("RP11-34P13.7", "RP11-34P13.8"))
+  for (version in .assayVersions) {
+    withr::local_options(Seurat.object.assay.version = version)
+    for (case in cases) {
+      object <- .scaledObject(case)
+      for (name in names(changes)) {
+        info <- paste(version, toString(case), name)
+        genes <- changes[[name]]
+        isRight <- anyDuplicated(case) == 0 || name == "both"
+        # Scaled values of all genes, or of the first or second one and others
+        for (scaledGenes in list(all, c(1, 10:30), c(2, 10:30))) {
+          expect_equal(.checkSources(object, genes, "input", scaledGenes),
+                       if (isRight) "right" else "stop", info = info)
+        }
+        if (name %in% c("first", "reversed")) {
+          expect_equal(.checkSources(object, genes),
+                       if (isRight) "right" else "stop", info = info)
+          expect_equal(.checkSources(object, genes, "normAssay"),
+                       if (isRight) "right" else "counts", info = info)
+        }
+        # Without the original names, it stops if it can't tell
+        result <- .checkSources(object, genes, "input", isOld = TRUE)
+        expect_true(result %in% c("right", "stop"), info = info)
+      }
+    }
+    object <- .scaledObject(c("A_1", "A|1", "A-1"))
+    expect_equal(.checkSources(object, all[-1]), "right")
+    expect_equal(.checkSources(object, all[-1], isOld = TRUE), "stop")
+    # Names that aren't like those of other genes don't need the original names
+    object <- .scaledObject(c("HLA-A", "RP11-34P13.7", "RP11-34P13.8", "C_3"))
+    for (name in names(changes)) {
+      expect_equal(
+        .checkSources(object, changes[[name]], "input", isOld = TRUE),
+        "right", info = name
+      )
+    }
+  }
 })
 
-test_that("other names that end with a number aren't unclear (#841)", {
-  # Names in annotations, and those that make.unique() gives to duplicates
-  for (names in list(c("RP11-34P13.7", "RP11-34P13.8"), c("TBCE", "TBCE.1"),
-                     c("A_1", "A_1.1"))) {
-    x <- sce
-    rownames(x)[1:2] <- names
-    mat <- matrix(seq_len(nrow(x)), nrow(x), ncol(x), dimnames = dimnames(x))
-    altExp(x, "alt") <- SingleCellExperiment(list(alt = mat))
-    obj <- try(.quiet(convertSCEToSeurat(x[-2, ], normAssay = "alt")),
-               silent = TRUE)
-    expect_s4_class(obj, "Seurat")
-    if (!inherits(obj, "Seurat")) next
-    expect_equal(unname(.layer(obj, "data")[, 1]), seq_len(nrow(x))[-2])
-  }
+test_that("unclear genes of an altExp are named (#841)", {
+  x <- sce
+  rownames(x)[1:2] <- "TBCE"
+  x <- .quiet(runSeuratScaleData(x, "counts", verbose = FALSE))[-1, ]
+  expect_error(convertSCEToSeurat(x, scaledAssay = "seuratScaledData"),
+               "'seuratScaledData'.*more than one gene.*TBCE")
+  warnings <- testthat::capture_warnings(
+    obj <- convertSCEToSeurat(x, normAssay = "seuratScaledData")
+  )
+  expect_length(warnings, 1)
+  expect_match(warnings, "more than one gene.*TBCE.*not used")
+  expect_equal(.layer(obj, "data"),
+               .layer(.quiet(convertSCEToSeurat(x)), "data"))
 })
 
 test_that("an altExp can have one gene of the object (#841)", {
@@ -310,7 +381,7 @@ test_that("genes with the same name are matched by position (#841)", {
                  seq_len(nrow(x)) / 10)
   }
   # In another order, it isn't clear which row is which gene
-  altExp(x, "alt") <- altExp(x, "alt")[nrow(x):1, ]
-  expect_error(.quiet(convertSCEToSeurat(x, normAssay = "alt")),
-               "more than one row for the same gene")
+  altExp(x, "alt") <- altExp(x, "alt")[rev(seq_len(nrow(x))), ]
+  expect_error(.quiet(convertSCEToSeurat(x, scaledAssay = "alt")),
+               "more than one gene")
 })

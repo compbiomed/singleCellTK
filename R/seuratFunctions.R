@@ -26,68 +26,77 @@
   make.unique(gsub("[_|]", "-", rownames(inSCE)))
 }
 
-#' Find the genes of an altExp in the main object
-#' The altExps with scaled data that this package stores have Seurat's gene
-#' names. All genes are matched by the same kind of name, since "A-1" can be
-#' another gene of the object than "A_1", which Seurat calls "A-1". The same row
-#' names as those of the object are matched by position, also if some are
-#' duplicated.
-#' @param inSCE Input \code{SingleCellExperiment} object
-#' @param genes Row names of the altExp
-#' @param name Name of the altExp, for the error messages
-#' @return Integer vector, the row of \code{inSCE} for each gene. \code{NA} for
-#' genes that the object doesn't have, for example because they were removed.
+#' Store the original gene names in an altExp made from a Seurat object
+#' Seurat changes the names of genes, and the object can lose genes later. Then
+#' "A-1" in the altExp could be another gene than "A-1" in the object.
+#' @param altObject \code{SingleCellExperiment} object with Seurat's gene names
+#' @param inSCE The object that the Seurat object was made from, with the same
+#' genes as then
+#' @return \code{altObject} with the column \code{sctkGeneName} in its
+#' \code{rowData}. It is \code{NA} for names that more than one gene has.
 #' @noRd
-.matchAltExpGenes <- function(inSCE, genes, name) {
-  if (is.null(genes)) {
-    stop("The altExp '", name, "' has no row names, so its genes can't be ",
-         "found in the object.")
-  }
-  if (identical(genes, rownames(inSCE))) {
-    return(seq_along(genes))
-  }
-  index <- match(genes, rownames(inSCE))
-  seuratIndex <- match(genes, .seuratGeneNames(inSCE))
-  isUnclear <- rep(FALSE, length(genes))
-  if (sum(is.na(index)) == sum(is.na(seuratIndex))) {
-    isUnclear <- !is.na(index) & !is.na(seuratIndex) & index != seuratIndex
-  } else if (sum(is.na(index)) > sum(is.na(seuratIndex))) {
-    index <- seuratIndex
-  }
-  if (sum(is.na(index)) == sum(is.na(seuratIndex))) {
-    # These can be Seurat's names. "A-1" and "A-1.1" can stand for "A_1" and
-    # "A-1". If only one of them is found, a gene was removed, and it isn't
-    # clear which.
-    firstNames <- sub("\\.[0-9]+$", "", genes)
-    removed <- firstNames[is.na(index) & firstNames != genes]
-    removed <- removed[grepl("-", removed, fixed = TRUE) &
-                         removed %in% .seuratGeneNames(inSCE)]
-    isUnclear <- isUnclear | (!is.na(index) & firstNames %in% removed)
-  }
-  if (any(isUnclear)) {
-    stop("Names in the altExp '", name, "' can mean more than one gene of the ",
-         "object, because Seurat changes \"_\" and \"|\" to \"-\": ",
-         toString(utils::head(genes[isUnclear], 5)))
-  }
-  if (anyDuplicated(index[!is.na(index)]) > 0) {
-    stop("The altExp '", name, "' has more than one row for the same gene.")
-  }
-  index
+.addOriginalNames <- function(altObject, inSCE) {
+  genes <- rownames(inSCE)
+  genes[genes %in% genes[duplicated(genes)]] <- NA
+  index <- match(rownames(altObject), .seuratGeneNames(inSCE))
+  rowData(altObject)$sctkGeneName <- genes[index]
+  altObject
 }
 
-#' Get the matrix that is used as input for Seurat
+#' Find the genes of an altExp in the main object
+#' The genes can be in another order, and the object can have lost some of them.
+#' A wrong gene is worse than an error, so a name is only used if it can't be
+#' seen to mean another gene.
 #' @param inSCE Input \code{SingleCellExperiment} object
-#' @param useAssay Name of an assay, or else of an altExp with genes of
-#' \code{inSCE}. In an altExp with more than one assay, the one with the name of
-#' the altExp is used, or else the first.
-#' @return List with the matrix \code{mat}, \code{genes}, the row of
-#' \code{inSCE} for each of its rows, in increasing order, and \code{unknown},
-#' the names of genes that were left out because the object doesn't have them
+#' @param altObject The altExp
+#' @return List with \code{index}, the row of \code{inSCE} for each gene, or
+#' \code{NA} for genes that the object doesn't have, and \code{unclear}, the
+#' names that can mean more than one gene
 #' @noRd
-.getSeuratInput <- function(inSCE, useAssay) {
+.matchAltExpGenes <- function(inSCE, altObject) {
+  genes <- rownames(altObject)
+  objectNames <- rownames(inSCE)
+  original <- rowData(altObject)$sctkGeneName
+  if (is.null(original) && identical(genes, objectNames)) {
+    return(list(index = seq_along(genes), unclear = character()))
+  }
+
+  # Seurat's make.unique() can have added the number of "A-1.1"
+  seuratNames <- gsub("[_|]", "-", objectNames)
+  firstNames <- sub("\\.[0-9]+$", "", genes)
+  isLikeObject <- genes %in% seuratNames | firstNames %in% seuratNames
+  if (!is.null(original)) {
+    # Nothing tells duplicated genes apart
+    isUnclear <- is.na(original) & isLikeObject
+    genesToMatch <- original
+  } else if (any(grepl("[_|]", genes)) || anyDuplicated(genes) > 0) {
+    # These aren't Seurat's names
+    isUnclear <- rep(FALSE, length(genes))
+    genesToMatch <- genes
+  } else {
+    # These can be Seurat's names. If "A-1.1" isn't in the object but "A-1" is,
+    # the object lost one of two genes, and "A-1" can be either.
+    isUnclear <- !genes %in% seuratNames & isLikeObject
+    genesToMatch <- genes
+    objectNames <- seuratNames
+  }
+  index <- match(genesToMatch, objectNames, incomparables = NA)
+  isRepeated <- genesToMatch %in% genesToMatch[duplicated(genesToMatch)] |
+    genesToMatch %in% objectNames[duplicated(objectNames)]
+  isUnclear <- isUnclear | (!is.na(index) & isRepeated)
+  list(index = index, unclear = genes[isUnclear])
+}
+
+#' Get the matrix of an assay or altExp
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of an assay, or else of an altExp. In an altExp with
+#' more than one assay, the one with the name of the altExp is used, or else the
+#' first.
+#' @return Matrix with all genes of the assay or altExp
+#' @noRd
+.getAssayOrAltExp <- function(inSCE, useAssay) {
   if (useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
-    return(list(mat = assay(inSCE, useAssay), genes = seq_len(nrow(inSCE)),
-                unknown = character()))
+    return(assay(inSCE, useAssay))
   }
   if (!useAssay %in% SingleCellExperiment::altExpNames(inSCE)) {
     if (useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
@@ -98,19 +107,51 @@
          paste(SummarizedExperiment::assayNames(inSCE), collapse = ","))
   }
   altObject <- SingleCellExperiment::altExp(inSCE, useAssay)
+  altAssays <- SummarizedExperiment::assayNames(altObject)
   if (length(assays(altObject)) == 0) {
     stop("The altExp '", useAssay, "' has no assays.")
   }
-  genes <- .matchAltExpGenes(inSCE, rownames(altObject), useAssay)
-  useAltAssay <- if (useAssay %in% SummarizedExperiment::assayNames(altObject)) {
-    useAssay
-  } else {
-    1
+  assay(altObject, if (useAssay %in% altAssays) useAssay else 1)
+}
+
+#' Get the matrix that is used as input for Seurat
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of an assay, or else of an altExp with genes of
+#' \code{inSCE}
+#' @return List with the matrix \code{mat}, \code{genes}, the row of
+#' \code{inSCE} for each of its rows, in increasing order, \code{unknown}, the
+#' names of genes that were left out because the object doesn't have them, and
+#' \code{problem}, which says why the genes can't be matched, or is \code{NULL}
+#' @noRd
+.getSeuratInput <- function(inSCE, useAssay) {
+  mat <- .getAssayOrAltExp(inSCE, useAssay)
+  if (useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
+    return(list(mat = mat, genes = seq_len(nrow(inSCE))))
   }
-  mat <- assay(altObject, useAltAssay)
+  altObject <- SingleCellExperiment::altExp(inSCE, useAssay)
+  if (is.null(rownames(altObject))) {
+    return(list(problem = paste0(
+      "The altExp '", useAssay, "' has no row names, so its genes can't be ",
+      "found in the object."
+    )))
+  }
+  genes <- .matchAltExpGenes(inSCE, altObject)
+  if (length(genes$unclear) > 0) {
+    return(list(problem = paste0(
+      "Names in the altExp '", useAssay, "' can mean more than one gene of ",
+      "the object: ", .listGenes(genes$unclear), ". Seurat changes \"_\" and ",
+      "\"|\" to \"-\", and adds numbers to duplicated names. Make the altExp ",
+      "again, from an object with unique row names."
+    )))
+  }
+  index <- genes$index
   # Both leave out the genes that the object doesn't have
-  list(mat = mat[order(genes, na.last = NA), , drop = FALSE],
-       genes = sort(genes), unknown = rownames(altObject)[is.na(genes)])
+  list(mat = mat[order(index, na.last = NA), , drop = FALSE],
+       genes = sort(index), unknown = rownames(altObject)[is.na(index)])
+}
+
+.listGenes <- function(genes) {
+  paste0(toString(utils::head(genes, 5)), if (length(genes) > 5) ", ...")
 }
 
 #' Translate names of genes to the names that Seurat uses
@@ -364,9 +405,6 @@ runSeuratScaleData <- function(inSCE,
 #' large to be on a log scale
 #' @noRd
 .isUnlogged <- function(mat) {
-  if (nrow(mat) == 0) {
-    return(FALSE)
-  }
   mat <- .convertToMatrix(mat)
   # '!=' keeps sparse matrices sparse
   isWhole <- !any(mat != round(mat), na.rm = TRUE)
@@ -384,7 +422,7 @@ runSeuratScaleData <- function(inSCE,
   tags <- S4Vectors::metadata(inSCE)$assayType
   # Storing an assay again adds a tag and keeps the old one, so use the last
   tag <- utils::tail(tags$assayTag[which(tags$assayName == useAssay)], 1)
-  mat <- .getSeuratInput(inSCE, useAssay)$mat
+  mat <- .getAssayOrAltExp(inSCE, useAssay)
   identical(tag, "raw") || .isUnlogged(mat)
 }
 
@@ -397,7 +435,7 @@ runSeuratScaleData <- function(inSCE,
 #' @return \code{NULL}, invisibly
 #' @noRd
 .checkLogNormalized <- function(inSCE, useAssay, method) {
-  if (.isUnlogged(.getSeuratInput(inSCE, useAssay)$mat)) {
+  if (.isUnlogged(.getAssayOrAltExp(inSCE, useAssay))) {
     stop("'useAssay' must be a log-normalized assay for method '", method,
          "', but '", useAssay, "' looks like raw or unlogged counts. ",
          "Use the output of runSeuratNormalizeData() with ",
@@ -1491,8 +1529,9 @@ plotSeuratHeatmap <- function(plotObject, dims, ncol, labels) {
   colnames(temp.matrix) <- colnames(inSCE)
 
   if (seuratDataSlot == "scale.data") {
-    altExp(inSCE, assaySlotSCE) <-
-      SingleCellExperiment(list(counts = temp.matrix))
+    altExp(inSCE, assaySlotSCE) <- .addOriginalNames(
+      SingleCellExperiment(list(counts = temp.matrix)), inSCE
+    )
   }
   else{
     temp.matrix <- .fillDroppedGenes(temp.matrix,
@@ -1607,8 +1646,9 @@ convertSeuratToSCE <-
     }
     scaledData <- .getSeuratLayer(seuratObject[["RNA"]], "scale.data")
     if (!is.null(scaledData)) {
-      altExp(inSCE, scaledAssayName) <-
-        SingleCellExperiment(list(counts = scaledData))
+      altExp(inSCE, scaledAssayName) <- .addOriginalNames(
+        SingleCellExperiment(list(counts = scaledData)), inSCE
+      )
     }
 
     inSCE <- .addSeuratToMetaDataSCE(inSCE, seuratObject)
@@ -1718,6 +1758,11 @@ convertSCEToSeurat <-
                          scaled = scaledAssay), function(name) {
       if (!is.null(name)) .getSeuratInput(inSCE, name)
     })
+    for (name in c("counts", "scaled")) {
+      if (!is.null(input[[name]]$problem)) {
+        stop(input[[name]]$problem)
+      }
+    }
     if (!is.null(countsAssay)) {
       missingGenes <- nrow(inSCE) - length(input$counts$genes)
       if (missingGenes > 0) {
@@ -1727,27 +1772,29 @@ convertSCEToSeurat <-
       }
     }
     if (!is.null(normAssay) && length(input$norm$genes) < nrow(inSCE)) {
-      warning("The altExp '", normAssay, "' has only ",
-              length(input$norm$genes), " of the ", nrow(inSCE), " genes of ",
-              "the object, so its values are not used as normalized data. The ",
+      problem <- input$norm$problem
+      if (is.null(problem)) {
+        problem <- paste0("The altExp '", normAssay, "' has only ",
+                          length(input$norm$genes), " of the ", nrow(inSCE),
+                          " genes of the object.")
+      }
+      warning(problem, " Its values are not used as normalized data. The ",
               "counts are normalized with Seurat's default settings instead.",
               call. = FALSE)
       input["norm"] <- list(NULL)
     }
+    altExpNames <- list(counts = countsAssay, norm = normAssay,
+                        scaled = scaledAssay)
     for (name in names(input)) {
       unknown <- input[[name]]$unknown
       if (length(unknown) == 0) next
-      altExpName <- c(counts = countsAssay, norm = normAssay,
-                      scaled = scaledAssay)[[name]]
-      genes <- paste0(toString(utils::head(unknown, 5)),
-                      if (length(unknown) > 5) ", ...")
       if (length(input[[name]]$genes) == 0) {
-        stop("The altExp '", altExpName, "' has no gene of the object. It ",
-             "has: ", genes)
+        stop("The altExp '", altExpNames[[name]], "' has no gene of the ",
+             "object. It has: ", .listGenes(unknown))
       }
-      warning("The altExp '", altExpName, "' has ", length(unknown),
+      warning("The altExp '", altExpNames[[name]], "' has ", length(unknown),
               " gene(s) that the object doesn't have. They are left out: ",
-              genes, call. = FALSE)
+              .listGenes(unknown), call. = FALSE)
     }
     if (!is.null(pcaReducedDim) &&
         !(pcaReducedDim %in% reducedDimNames(inSCE))) {
@@ -2178,6 +2225,8 @@ runSeuratIntegration <- function(inSCE,
   SummarizedExperiment::assayNames(altExp(inSCE, newAssayName)) <-
     newAssayName
   # remove this if counts in above line set to altExp
+  altExp(inSCE, newAssayName) <-
+    .addOriginalNames(altExp(inSCE, newAssayName), inSCE)
 
   # store back colData from sce into the altExp slot
   colData(altExp(inSCE, newAssayName)) <- colData(inSCE)
