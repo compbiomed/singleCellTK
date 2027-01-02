@@ -382,7 +382,8 @@ test_that("scripts still run after genes are removed (#841)", {
     rowData(altExp(x, "seuratScaledData")) <- NULL
   }
   if (!is.null(scaledGenes)) {
-    altExp(x, "seuratScaledData") <- altExp(x, "seuratScaledData")[scaledGenes, ]
+    scaled <- altExp(x, "seuratScaledData")
+    altExp(x, "seuratScaledData") <- scaled[scaledGenes, ]
   }
   x <- x[genes, ]
   ids <- rowData(x)$id
@@ -453,6 +454,47 @@ test_that("no gene gets the values of another gene (#841)", {
       )
     }
   }
+})
+
+test_that("a gene that is added later isn't taken for an old one (#841)", {
+  x <- sce
+  rownames(x)[1:3] <- c("A_1", "A-1", "A-1.1")
+  # Made when the third gene wasn't there, "A-1.1" was the second gene
+  mat <- matrix(1:2, 2, ncol(x), dimnames = list(c("A-1.1", rownames(x)[9]),
+                                                 colnames(x)))
+  altExp(x, "alt") <- SingleCellExperiment(list(alt = mat))
+  expect_error(convertSCEToSeurat(x, scaledAssay = "alt"),
+               "more than one gene.*A-1.1")
+})
+
+test_that("altExps of Seurat's results have the original names (#841)", {
+  # An imported object
+  counts <- as.matrix(counts(sce))
+  rownames(counts)[1:2] <- c("A", "A.1")
+  obj <- .quiet({
+    obj <- Seurat::NormalizeData(Seurat::CreateSeuratObject(counts))
+    Seurat::ScaleData(obj, features = rownames(obj))
+  })
+  imported <- .quiet(convertSeuratToSCE(obj))[-2, ]
+  res <- try(.quiet(
+    convertSCEToSeurat(imported, scaledAssay = "seuratScaledData")
+  ), silent = TRUE)
+  expect_s4_class(res, "Seurat")
+  skip_if(inherits(res, "try-error"))
+  expect_equal(unname(.layer(res, "scale.data")[rownames(res), ]),
+               unname(.layer(obj, "scale.data")[rownames(obj)[-2], ]))
+
+  # An integrated assay
+  batches <- sce
+  rownames(batches)[1:3] <- c("A_1", "A-1", "C_3")
+  batches$batch <- rep(c("b1", "b2"), length.out = ncol(batches))
+  batches <- .quiet(runSeuratIntegration(batches, "counts", batch = "batch",
+                                         newAssayName = "integrated",
+                                         kAnchor = 5, kFilter = 20,
+                                         kWeight = 20, ndims = 5))
+  integrated <- altExp(batches, "integrated")
+  index <- match(.seuratGeneNames(batches), rownames(integrated))
+  expect_equal(rowData(integrated)$sctkGeneName[index], rownames(batches))
 })
 
 test_that("unclear genes of an altExp are named (#841)", {
