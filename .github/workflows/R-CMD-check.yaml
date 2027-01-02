@@ -63,6 +63,14 @@ jobs:
           which python
         shell: bash
 
+      - name: Use this Python in all R sessions on Linux
+        # use_python() only applies to the R session that calls it. R CMD check
+        # runs the tests in new ones, where reticulate would otherwise set up
+        # its own Python without the modules above, and skip the tests (#857).
+        if: runner.os == 'Linux'
+        run: echo "RETICULATE_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+        shell: bash
+
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.config.r }}

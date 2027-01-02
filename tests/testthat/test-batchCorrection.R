@@ -69,14 +69,15 @@ test_that(desc = "Testing Harmony", {
     hRD, SingleCellExperiment::reducedDim(sceRD2, "HARMONY"))
 })
 
-if (isTRUE(reticulate::py_available(initialize = FALSE))) {
-  if(reticulate::py_module_available(module = "bbknn")){
-    test_that(desc = "Testing BBKNN", {
-      sceBatches <- runBBKNN(inSCE = sceBatches)
-      testthat::expect_true("BBKNN" %in% reducedDimNames(sceBatches))
-    })
-  }
-}
+test_that("BBKNN stores an embedding of the corrected data (#857)", {
+  skip_if_not(reticulate::py_module_available("bbknn"),
+              "BBKNN is not available")
+  res <- runBBKNN(inSCE = sceBatches)
+  expect_true("BBKNN" %in% reducedDimNames(res))
+  embedding <- reducedDim(res, "BBKNN")
+  expect_equal(dim(embedding), c(ncol(sceBatches), 50))
+  expect_true(all(is.finite(embedding)))
+})
 
 test_that("Scanorama works for dense and sparse data (#857)", {
   skip_if_not(reticulate::py_module_available("scanorama"),
