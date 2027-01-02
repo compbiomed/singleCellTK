@@ -7260,9 +7260,8 @@ shinyServer(function(input, output, session) {
       paste0("findMarkerResult_", input$fmCluster, ".csv")
     },
     content = function(file) {
-      fullTable <- metadata(vals$counts)$findMarker
-      filteredTable <- fullTable[input$fmResTable_rows_all,]
-      utils::write.csv(filteredTable, file, row.names = FALSE)
+      utils::write.csv(metadata(vals$counts)$findMarker, file,
+                       row.names = FALSE)
     }
   )
   
