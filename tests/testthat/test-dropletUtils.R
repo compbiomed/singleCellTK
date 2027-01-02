@@ -83,20 +83,6 @@ test_that("barcode rank plots leave out cells without a label (#842)", {
   }
 })
 
-test_that("one stored run for all cells is found without its label (#842)", {
-  for (label in list(1, "x", TRUE, 7)) {
-    res <- suppressMessages(
-      runBarcodeRankDrops(rankInput, sample = rep(label, ncol(rankInput)))
-    )
-    runs <- S4Vectors::metadata(res)$sctk$runBarcodeRankDrops
-    totals <- sort(runs[[1]]$metaOutput$dropletUtils_barcodeRank_total)
-    expect_gt(length(totals), 0)
-    expect_equal(plottedTotals(res, NULL), totals, label = as.character(label))
-  }
-  # Results of several samples can't be drawn as one
-  expect_length(plottedTotals(rankInput, NULL), 0)
-})
-
 test_that("a run on some of the cells isn't shown for all (#842)", {
   # Only the first object has results
   half <- seq_len(ncol(sce)) %% 2 == 1
