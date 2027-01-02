@@ -225,7 +225,9 @@ and `.matchReportRuns()` for the reports. They compare text, so they now find
 the right sample. `combineSCE()` loses unnamed entries; named ones are kept.
 `getSceParams()` doesn't use the names. One difference: a label that is the
 number 1 for every cell is stored as "1", as any other label, not as
-"all_cells".
+"all_cells". So that it is still found, `plotBarcodeRankScatter()` without
+`sample` uses the stored run if there is only one, and the reports use an only
+run called "1" as they use "all_cells". (Added after the second review.)
 
 **Results:** scores and calls don't change. Names in the metadata do, and the
 barcode rank plots of factor labels.

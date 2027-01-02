@@ -82,3 +82,41 @@ test_that("barcode rank plots leave out cells without a label (#842)", {
     expect_equal(plotted[names(expectedTotals)], expectedTotals)
   }
 })
+
+test_that("one stored run for all cells is found without its label (#842)", {
+  for (label in list(1, "x", TRUE, 7)) {
+    res <- suppressMessages(
+      runBarcodeRankDrops(rankInput, sample = rep(label, ncol(rankInput)))
+    )
+    runs <- S4Vectors::metadata(res)$sctk$runBarcodeRankDrops
+    totals <- sort(runs[[1]]$metaOutput$dropletUtils_barcodeRank_total)
+    expect_gt(length(totals), 0)
+    expect_equal(plottedTotals(res, NULL), totals, label = as.character(label))
+  }
+  # Results of several samples can't be drawn as one
+  expect_length(plottedTotals(rankInput, NULL), 0)
+})
+
+test_that("reports use the run of the label 1 for all samples (#842)", {
+  one <- suppressMessages(
+    runBarcodeRankDrops(rankInput, sample = rep(1, ncol(rankInput)))
+  )
+  together <- suppressMessages(runBarcodeRankDrops(rankInput))
+  samples <- c("s1", "s2")
+  match <- function(x) {
+    runs <- S4Vectors::metadata(x)$sctk$runBarcodeRankDrops
+    res <- .matchReportRuns(rankInput$text, names(runs))
+    list(title = res$titles, found = all(res$cellRun %in% names(runs)))
+  }
+  expect_identical(match(together), list(title = "All samples", found = TRUE))
+  expect_identical(match(one), match(together))
+  params <- function(x) {
+    .getReportParams(x, "runBarcodeRankDrops", "s2", samples)$argsList$lower
+  }
+  expect_identical(params(together), 100)
+  expect_identical(params(one), 100)
+  # A run with the name of another sample isn't used
+  S4Vectors::metadata(one)$sctk$runBarcodeRankDrops <-
+    stats::setNames(S4Vectors::metadata(one)$sctk$runBarcodeRankDrops, "s3")
+  expect_null(params(one))
+})

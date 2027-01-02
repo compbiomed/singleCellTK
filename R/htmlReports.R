@@ -1332,16 +1332,26 @@ reportClusterAbundance <- function(inSCE,
   }
 }
 
+# The name of the run on all cells together, or NULL. It is "all_cells", or "1" if
+# every cell had the number 1 as its label.
+.findAllCellsRun <- function(runs) {
+  if ("all_cells" %in% runs) {
+    return("all_cells")
+  }
+  if (identical(runs, "1")) "1"
+}
+
 # The stored run that each cell belongs to. QC results are stored by sample, or
-# as "all_cells" if the tool ran on all cells together. `titles` has the report
+# by the name above if the tool ran on all cells together. `titles` has the report
 # title of each unique run.
 .matchReportRuns <- function(sample, runs) {
   samples <- unique(sample)
   cellRun <- sample
   titles <- samples
   if (!any(samples %in% runs)) {
-    if ("all_cells" %in% runs) {
-      cellRun[] <- "all_cells"
+    allCells <- .findAllCellsRun(runs)
+    if (!is.null(allCells)) {
+      cellRun[] <- allCells
     } else if (length(samples) == 1 && length(runs) == 1) {
       cellRun[] <- runs
     }
@@ -1356,7 +1366,7 @@ reportClusterAbundance <- function(inSCE,
 # of the report.
 .getReportParams <- function(inSCE, tool, sample, samples) {
   runs <- Filter(Negate(is.null), S4Vectors::metadata(inSCE)$sctk[[tool]])
-  for (run in c(sample, "all_cells")) {
+  for (run in c(sample, .findAllCellsRun(names(runs)))) {
     if (run %in% names(runs)) {
       return(.shortenParams(runs[[run]]))
     }

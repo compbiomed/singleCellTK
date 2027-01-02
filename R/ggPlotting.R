@@ -2432,7 +2432,8 @@ plotEmptyDropsScatter <- function(inSCE,
 
 # The stored runBarcodeRankDrops() results of the sample `label`. In objects
 # from older versions, those of a number are at this position, without names,
-# and those of samples that were all 1 are called "all_cells".
+# and those of samples that were all 1 are called "all_cells". Without samples,
+# the label is "all_cells", and the only stored run is the right one.
 .getBarcodeRankRun <- function(runs, label, nSamples) {
   position <- suppressWarnings(as.integer(label))
   if (label %in% names(runs)) {
@@ -2441,7 +2442,9 @@ plotEmptyDropsScatter <- function(inSCE,
   if (is.null(names(runs)) && position %in% seq_along(runs)) {
     return(runs[[position]])
   }
-  if (nSamples == 1 && identical(names(runs), "all_cells")) {
+  runs <- Filter(Negate(is.null), runs)
+  isAllCells <- "all_cells" %in% c(label, names(runs))
+  if (nSamples == 1 && length(runs) == 1 && isAllCells) {
     return(runs[[1]])
   }
   NULL
