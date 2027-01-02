@@ -2430,6 +2430,23 @@ plotEmptyDropsScatter <- function(inSCE,
 }
 
 
+# The stored runBarcodeRankDrops() results of the sample `label`. Objects from
+# older versions have those of a number at this position, without names, and those
+# of samples that were all 1 as "all_cells".
+.getBarcodeRankRun <- function(runs, label, nSamples) {
+  position <- suppressWarnings(as.integer(label))
+  if (label %in% names(runs)) {
+    return(runs[[label]])
+  }
+  if (is.null(names(runs)) && position %in% seq_along(runs)) {
+    return(runs[[position]])
+  }
+  if (nSamples == 1 && identical(names(runs), "all_cells")) {
+    return(runs[[1]])
+  }
+  NULL
+}
+
 #' @title Plots for runBarcodeRankDrops outputs.
 #' @description A plotting function which visualizes outputs from the
 #'  runBarcodeRankDrops function stored in the colData slot of the SingleCellExperiment
@@ -2479,16 +2496,13 @@ plotBarcodeRankScatter <- function(inSCE,
                                    combinePlot = "none",
                                    sampleRelHeights = 1,
                                    sampleRelWidths = 1){
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample = rep("all_cells", ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
 
   samples <- unique(sample)
   meta <- S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops
   plotlist <- lapply(samples, function(x){
 
-    sampleMeta <- meta[[x]]$metaOutput
+    sampleMeta <- .getBarcodeRankRun(meta, x, length(samples))$metaOutput
     knee <- sampleMeta$dropletUtils_barcodeRank_knee
     inflection <- sampleMeta$dropletUtils_barcodeRank_inflection
     df <- data.frame(rank = sampleMeta$dropletUtils_barcodeRank_rank,
