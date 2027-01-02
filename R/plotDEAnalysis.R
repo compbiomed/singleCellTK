@@ -717,9 +717,9 @@ plotDEGVolcano <- function(
 #' plotMASTThresholdGenes(mouseBrainSubsetSCE)
 plotMASTThresholdGenes <- function(inSCE, useAssay="logcounts", doPlot = TRUE,
                                    isLogged = TRUE, check_sanity = TRUE){
-  if (!useAssay %in% c(SummarizedExperiment::assayNames(inSCE),
-                       SingleCellExperiment::altExpNames(inSCE)) &&
-      useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
+  # expData() uses a reducedDim before an assay of the same name
+  if (!useAssay %in% SingleCellExperiment::altExpNames(inSCE) &&
+        useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
     .stopThresholdReducedDim("Use the name of an assay.")
   }
   # data preparation
@@ -734,8 +734,8 @@ plotMASTThresholdGenes <- function(inSCE, useAssay="logcounts", doPlot = TRUE,
                              fdata, check_sanity = check_sanity)
   SCENew <- SCENew[which(MAST::freq(SCENew) > 0), ]
   thres <- .applyMASTThreshold(SummarizedExperiment::assay(SCENew),
-                          "The plot can't be made for fewer genes.",
-                          data_log = isLogged)
+                               "The plot can't be made for fewer genes.",
+                               data_log = isLogged)
   # plotting
   plotNRow <- ceiling(length(thres$valleys) / 4)
   thres.grob <- ggplotify::as.grob(function(){

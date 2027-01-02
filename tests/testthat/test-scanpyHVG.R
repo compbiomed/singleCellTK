@@ -93,6 +93,9 @@ test_that("altExp = TRUE gives the results of the altExp (#851)", {
   expect_error(runScanpyFindHVG(sce, useAssay = "counts", altExp = TRUE,
                                 altExpName = "other"),
                "'other'.*not found.*subset")
+  expect_error(runScanpyFindHVG(sce, useAssay = "counts", altExp = TRUE,
+                                altExpName = NULL),
+               "not found.*subset")
 })
 
 test_that("altExp = TRUE works with Scanpy (#851)", {

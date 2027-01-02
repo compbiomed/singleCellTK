@@ -143,8 +143,9 @@ plotFindMarkerHeatmap <- function(inSCE, orderBy = 'size',
     degFull <- degFull[degFull$clusterAveExpr >= minMeanExpr,]
   }
   if (nrow(degFull) == 0) {
-    stop("No marker passes the filters, so there is nothing to plot. Use less ",
-         "strict values for the filters of this function or of runFindMarker().")
+    stop("No marker passes the filters, so there is nothing to plot. Use ",
+         "less strict values for the filters of this function or of ",
+         "runFindMarker().")
   }
   # Remove duplicate by assigning the duplicated genes to the cluster where
   # their log2FC is the highest.

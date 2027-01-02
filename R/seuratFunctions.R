@@ -92,7 +92,8 @@
     stop("The altExp '", useAssay, "' has no assays.")
   }
   genes <- .matchAltExpGenes(inSCE, rownames(altObject), useAssay)
-  useAltAssay <- if (useAssay %in% SummarizedExperiment::assayNames(altObject)) {
+  altAssays <- SummarizedExperiment::assayNames(altObject)
+  useAltAssay <- if (useAssay %in% altAssays) {
     useAssay
   } else {
     1
@@ -1778,8 +1779,8 @@ convertSeuratToSCE <-
 #'  can also be the name of an \code{altExp} that has all genes of the object.
 #'  Default \code{NULL}, which uses the first assay.
 #' @param normAssay Which assay to use from sce object for normalized data. This
-#'  can also be the name of an \code{altExp}. If it doesn't have all genes of the
-#'  object, a warning is given and the counts are normalized instead. Default
+#'  can also be the name of an \code{altExp}. If it doesn't have all genes of
+#'  the object, a warning is given and the counts are normalized instead. Default
 #'  \code{NULL}, which also normalizes the counts.
 #' @param scaledAssay Which assay to use from sce object for scaled data. This
 #'  can also be the name of an \code{altExp}, which may have only some of the

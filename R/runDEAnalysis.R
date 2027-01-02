@@ -767,7 +767,7 @@ runMAST <- function(inSCE, useAssay = 'logcounts', useReducedDim = NULL,
     # The threshold separates expression from background noise.
     if (isTRUE(useThresh)) {
       thresh <- .applyMASTThreshold(SummarizedExperiment::assay(sca),
-                               "Turn it off (`useThresh = FALSE`).")
+                                    "Turn it off (`useThresh = FALSE`).")
       SummarizedExperiment::assays(sca) <-
           list(thresh = thresh$counts_threshold,
                tpm = SummarizedExperiment::assay(sca))

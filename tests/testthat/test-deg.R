@@ -817,4 +817,7 @@ test_that("the plots with MAST's threshold stop for few genes (#846)", {
   for (name in names(plots)) {
     expect_error(.limited(plots[[name]](scores)), "not for a reducedDim")
   }
+  # expData() uses the reducedDim if an assay has the same name
+  assay(scores, "scores") <- assay(scores)
+  expect_error(.limited(plots$threshold(scores)), "not for a reducedDim")
 })

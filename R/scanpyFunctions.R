@@ -251,9 +251,9 @@ runScanpyFindHVG <- function(inSCE,
 
   if (isTRUE(altExp)) {
     altNames <- SingleCellExperiment::altExpNames(inSCE)
-    if (!altExpName %in% altNames) {
-      stop("The altExp '", altExpName, "' given by 'altExpName' was not found. ",
-           "Available altExps: ", toString(altNames))
+    if (!isTRUE(altExpName %in% altNames)) {
+      stop("The altExp '", toString(altExpName), "' given by 'altExpName' ",
+           "was not found. Available altExps: ", toString(altNames))
     }
     SingleCellExperiment::altExp(inSCE, altExpName) <- runScanpyFindHVG(
       SingleCellExperiment::altExp(inSCE, altExpName), useAssay = useAssay,
