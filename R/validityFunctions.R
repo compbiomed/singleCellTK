@@ -49,7 +49,9 @@
 # Cells can have no label.
 .sampleToText <- function(inSCE, sample) {
   sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
+  # The number 1 for every cell also means no samples
+  isOne <- is.numeric(sample) && all(sample %in% 1)
+  if (is.null(sample) || isOne) {
     return(rep("all_cells", ncol(inSCE)))
   }
   as.character(sample)

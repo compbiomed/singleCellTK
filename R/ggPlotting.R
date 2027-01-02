@@ -2430,20 +2430,34 @@ plotEmptyDropsScatter <- function(inSCE,
 }
 
 
-# The stored runBarcodeRankDrops() results of the sample `label`. Objects from
-# older versions have those of a number at this position, without names, and those
-# of samples that were all 1 as "all_cells".
-.getBarcodeRankRun <- function(runs, label, nSamples) {
-  position <- suppressWarnings(as.integer(label))
+# The stored runBarcodeRankDrops() results of the sample `label`, or NULL with a
+# warning. Another stored run can be of other cells, so it is never used.
+# `original` is the label before it was made text: older versions stored the run
+# of a number at this position, without a name.
+.getBarcodeRankRun <- function(runs, label, original) {
   if (label %in% names(runs)) {
     return(runs[[label]])
   }
-  if (is.null(names(runs)) && position %in% seq_along(runs)) {
-    return(runs[[position]])
+  if (is.numeric(original) || is.logical(original)) {
+    position <- as.integer(original)
+    hasName <- isTRUE(nzchar(names(runs)[position]))
+    run <- if (position %in% seq_along(runs)) runs[[position]]
+    if (!is.null(run) && !hasName) {
+      return(run)
+    }
   }
-  if (nSamples == 1 && identical(names(runs), "all_cells")) {
-    return(runs[[1]])
+  if (is.na(label)) {
+    warning("The barcode rank plot of the cells without a label in 'sample' ",
+            "is empty.", call. = FALSE)
+    return(NULL)
   }
+  cells <- paste0("the sample '", label, "'")
+  if (label == "all_cells") {
+    cells <- "all cells together"
+  }
+  warning("No barcode rank results are stored for ", cells, ", so the plot is ",
+          "empty. Run runBarcodeRankDrops() with the same 'sample' first.",
+          call. = FALSE)
   NULL
 }
 
@@ -2496,13 +2510,15 @@ plotBarcodeRankScatter <- function(inSCE,
                                    combinePlot = "none",
                                    sampleRelHeights = 1,
                                    sampleRelWidths = 1){
+  original <- .manageCellVar(inSCE, var = sample)
   sample <- .sampleToText(inSCE, sample)
 
   samples <- unique(sample)
   meta <- S4Vectors::metadata(inSCE)$sctk$runBarcodeRankDrops
   plotlist <- lapply(samples, function(x){
 
-    sampleMeta <- .getBarcodeRankRun(meta, x, length(samples))$metaOutput
+    sampleMeta <- .getBarcodeRankRun(meta, x,
+                                     original[match(x, sample)])$metaOutput
     knee <- sampleMeta$dropletUtils_barcodeRank_knee
     inflection <- sampleMeta$dropletUtils_barcodeRank_inflection
     df <- data.frame(rank = sampleMeta$dropletUtils_barcodeRank_rank,

@@ -75,11 +75,68 @@ test_that("barcode rank plots work for objects of older versions (#842)", {
   expect_equal(plottedTotals(older, rep(1, ncol(older))), expectedTotals$s1)
 })
 
+test_that("barcode rank plots don't show the curve of other cells (#842)", {
+  plain <- rankInput
+  S4Vectors::metadata(plain)$sctk <- NULL
+  # A run on all cells isn't the curve of one of the samples
+  pooled <- suppressMessages(runBarcodeRankDrops(plain))
+  one <- pooled[, pooled$text == "s1"]
+  expect_length(plottedTotals(one, "text"), 0)
+  expect_warning(plotBarcodeRankScatter(one, sample = "text"),
+                 "sample 's1'.*runBarcodeRankDrops\\(\\) with the same 'sample'")
+
+  # Older versions stored the run of the label 2 without a name. combineSCE()
+  # keeps only the run of the other object, but the columns of both.
+  isOne <- rankInput$text == "s1"
+  new <- suppressMessages(runBarcodeRankDrops(plain[, isOne]))
+  older <- rankInput[, !isOne]
+  S4Vectors::metadata(older)$sctk$runBarcodeRankDrops <-
+    list(NULL, S4Vectors::metadata(rankInput)$sctk$runBarcodeRankDrops$s2)
+  both <- suppressMessages(combineSCE(list(a = new, b = older)))
+  expect_length(plottedTotals(both, NULL), 0)
+  expect_warning(plotBarcodeRankScatter(both), "all cells together")
+})
+
+test_that("barcode rank plots take 1 for every cell as no samples (#842)", {
+  n <- ncol(rankInput)
+  for (ran in list(NULL, rep(1, n))) {
+    res <- suppressMessages(runBarcodeRankDrops(rankInput, sample = ran))
+    runs <- S4Vectors::metadata(res)$sctk$runBarcodeRankDrops
+    totals <- sort(runs$all_cells$metaOutput$dropletUtils_barcodeRank_total)
+    for (shown in list(NULL, rep(1, n), rep(1L, n))) {
+      expect_equal(plottedTotals(res, shown), totals)
+      expect_no_warning(plotBarcodeRankScatter(res, sample = shown),
+                        message = "barcode rank results")
+    }
+  }
+})
+
+test_that("only numbers find older results by their position (#842)", {
+  runs <- S4Vectors::metadata(rankInput)$sctk$runBarcodeRankDrops
+  older <- rankInput
+  older$number <- ifelse(older$text == "s1", 1, 2)
+  S4Vectors::metadata(older)$sctk$runBarcodeRankDrops <-
+    unname(runs[c("s1", "s2")])
+  one <- older[, older$number == 1]
+  expect_equal(plottedTotals(one, one$number), expectedTotals$s1)
+  expect_length(plottedTotals(one, as.character(one$number)), 0)
+  # The entries between those of the labels are empty
+  S4Vectors::metadata(one)$sctk$runBarcodeRankDrops <- list(NULL, runs$s1)
+  expect_warning(plotBarcodeRankScatter(one, sample = one$number),
+                 "No barcode rank results")
+  # A later run could add entries with names
+  S4Vectors::metadata(one)$sctk$runBarcodeRankDrops <- unname(runs)
+  names(S4Vectors::metadata(one)$sctk$runBarcodeRankDrops) <- c("", "s1")
+  expect_equal(plottedTotals(one, one$number), expectedTotals$s2)
+})
+
 test_that("barcode rank plots leave out cells without a label (#842)", {
   for (labels in list(rankInput$text, factor(rankInput$text))) {
     labels[1] <- NA
     plotted <- plottedTotals(rankInput, labels)
     expect_equal(plotted[names(expectedTotals)], expectedTotals)
+    expect_warning(plotBarcodeRankScatter(rankInput, sample = labels),
+                   "without a label")
   }
 })
 
