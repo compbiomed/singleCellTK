@@ -296,8 +296,9 @@ please ask for a new report if it still happens.
 `test-seuratFunctions.R`, `test-scanpyHVG.R`, `test-batchCorrection.R`,
 `test-pythonModules.R`, and a new `test-seuratReports.R`.
 
-About 350 changed lines without tests and `man/`. One commit for each issue
-(#857 and #702 together).
+About 350 changed lines without tests and `man/`. One commit for each issue. The
+workflow and the BBKNN test of #857 have a separate commit, because they
+aren't ported.
 
 ## Draft NEWS
 
@@ -335,18 +336,15 @@ About 350 changed lines without tests and `man/`. One commit for each issue
 Yes: #841 (wrong values), #847 (common crash), #857/#702 without the workflow and
 test parts (functions that fail, broken install). No: #845, #846, #849, #851.
 
-## Decisions for the maintainer
+## Decisions (approved by the maintainer on 2027-01-01)
 
-1. **Run the Python tests in CI on Ubuntu only, or on all three systems?**
-   Recommended: Ubuntu only for now. On macOS and Windows they are reported as
-   skipped. The functions behave the same everywhere, and Python inside R on
-   Windows couldn't be tried here. CI installs the newest Python packages, so a
-   new release of one of them can make these tests fail.
-2. **Missing cluster labels in `diffAbundanceFET()`: stop, or leave those cells
-   out?** Recommended: stop. Leaving them out changes the fractions and the test,
-   so that should be the user's choice.
-3. **`normAssay` with an altExp that has only some of the genes: warn and
-   normalize the counts as before, or stop?** Recommended: warn. Scripts that
-   pass `"seuratScaledData"` keep working with the same numbers, and the user
-   learns that those values aren't used. Stopping is stricter, but would break
-   such scripts.
+1. **Python tests in CI run on Ubuntu only.** On macOS and Windows they are
+   reported as skipped. The functions behave the same everywhere, and Python
+   inside R on Windows couldn't be tried here. CI installs the newest Python
+   packages, so a new release of one of them can make these tests fail.
+2. **Missing cluster labels in `diffAbundanceFET()` are an error.** Leaving the
+   cells out changes the fractions and the test, so that is the user's choice.
+3. **`normAssay` with an altExp that has only some of the genes gives a warning,
+   and the counts are normalized as before.** Scripts that pass
+   `"seuratScaledData"` keep working with the same numbers, and the user learns
+   that those values aren't used.
