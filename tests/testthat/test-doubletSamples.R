@@ -15,6 +15,11 @@ test_that("a second runScDblFinder() replaces the results of the first (#840)", 
   expect_equal(second$scDblFinder_doublet_score,
                expected$scDblFinder_doublet_score)
 
+  # Only columns that the tool writes are removed
+  first$scDblFinder_mine <- seq_len(ncol(first))
+  expect_identical(run(first, 2)$scDblFinder_mine, first$scDblFinder_mine)
+  first$scDblFinder_mine <- NULL
+
   # Cells without counts are set apart and put back
   counts(first)[, 1] <- 0
   second <- run(first, 2)
