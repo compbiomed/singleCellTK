@@ -432,7 +432,7 @@ aren't ported.
   older Seurat assay class (#849).
 * `reportSeuratRun()` and `reportSeuratClustering()` no longer fail with
   SeuratObject 5.4. If `reportSeuratRun()` makes a new PCA, it also makes
-  existing clusters, tSNE and UMAP again.
+  tSNE, UMAP and the clusters in the report again.
 * `runScanpyFindHVG()` now works with `altExp = TRUE`, and stores the results in
   the `altExp` (#851).
 * `runScanpyFindClusters()`, `runScanpyUMAP()` and `runScanpyTSNE()` now work for
