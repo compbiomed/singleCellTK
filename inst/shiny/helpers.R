@@ -209,6 +209,53 @@ withConsoleMsgRedirect <- function(expr, msg="Please wait. See console log for p
   inSCE
 }
 
+# The values of a column of cells or features. NULL if it doesn't have a single
+# value for each of them, such as a list or a nested table, or if the values
+# can't be sorted (raw).
+.columnValues <- function(x) {
+  if (NCOL(x) > 1) return(NULL)
+  values <- tryCatch(as.vector(x), error = function(e) NULL)
+  if (is.atomic(values) && !is.raw(values)) values
+}
+
+# The names of the columns, with the first values as examples
+.withExamples <- function(annotations) {
+  vapply(names(annotations), function(name) {
+    column <- annotations[[name]]
+    examples <- paste(as.character(utils::head(column, 3)), collapse = ",")
+    paste0(name, " (e.g. ", examples, ")")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Runs all functions in the list `steps`, also if one of them stops. Returns
+# the error messages.
+.runAll <- function(steps) {
+  errors <- lapply(steps, function(step) {
+    tryCatch({
+      step()
+      NULL
+    }, error = function(e) {
+      message(date(), " !!! ", conditionMessage(e))
+      conditionMessage(e)
+    })
+  })
+  as.character(unlist(errors))
+}
+
+# The colData column with the sample of each cell
+.sampleVariable <- function(inSCE) {
+  columns <- names(SummarizedExperiment::colData(inSCE))
+  intersect(c("sample", "Sample"), columns)[1]
+}
+
+# The QC tab needs such a column. If there is none, all cells are one sample.
+.addSampleVariable <- function(inSCE) {
+  if (!is.null(inSCE) && is.na(.sampleVariable(inSCE))) {
+    inSCE$sample <- rep("sample", ncol(inSCE))
+  }
+  inSCE
+}
+
 #-----------#
 # Gene Sets #
 #-----------#
@@ -725,6 +772,10 @@ dataAnnotationColor <- function(inSCE, axis = NULL,
     } else {
         stop('please specify "col" or "row"')
     }
+    # Lists and nested tables have no colors
+    hasValues <- !vapply(data, function(x) is.null(.columnValues(x)),
+                         logical(1))
+    data <- data[hasValues]
     nColor <- 0
     for(i in names(data)){
         if(length(grep('counts', i)) > 0){
