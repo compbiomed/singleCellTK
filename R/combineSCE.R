@@ -6,8 +6,10 @@
     reducedDims) {
   
   sce <- SingleCellExperiment::SingleCellExperiment(assays = matrices)
-  SummarizedExperiment::rowData(sce) <- S4Vectors::DataFrame(features)
-  SummarizedExperiment::colData(sce) <- S4Vectors::DataFrame(barcodes)
+  SummarizedExperiment::rowData(sce) <-
+    S4Vectors::DataFrame(features, check.names = FALSE)
+  SummarizedExperiment::colData(sce) <-
+    S4Vectors::DataFrame(barcodes, check.names = FALSE)
   S4Vectors::metadata(sce) <- metadata
   SingleCellExperiment::reducedDims(sce) <- reducedDims
   return(sce)
@@ -70,36 +72,60 @@
 }
 
 
+# A data.frame for merge(), with the same column names (such as "cell type").
+# merge() needs them to be unique, so repeated ones get a number.
+.toMergeTable <- function(x) {
+  x <- as.data.frame(x, optional = TRUE)
+  names(x) <- make.unique(names(x))
+  x
+}
+
+# Merge the tables of all objects, keeping every row. Without `by`, the tables
+# are merged by `id` and by all columns that they share.
+.mergeTables <- function(tables, id, by = NULL) {
+  Reduce(function(x, y) {
+    shared <- if (is.null(by)) intersect(names(x), names(y)) else by
+    res <- merge(x, y, by = unique(c(id, shared)), all = TRUE)
+    names(res) <- make.unique(names(res))
+    res
+  }, lapply(tables, .toMergeTable))
+}
+
 .mergeRowDataSCE <- function(sce.list, by.r) {
-    feList <- lapply(sce.list, function(x){
-        rw <- SummarizedExperiment::rowData(x)
-        rw[['rownames']] <- rownames(rw)
-        return(rw)
-    })
-    
-    ## Get merged rowData
-    if (is.null(by.r)) {
-        by.r <- unique(c('rownames', by.r))
-        unionFe <- Reduce(function(r1, r2) merge(r1, r2, by=unique(c(by.r, intersect(names(r1), names(r2)))), all=TRUE), feList)
+  # merge() sorts the rows, so each object's order is kept in its own column
+  positions <- paste0(".combineSCEPosition", seq_along(sce.list))
+  feList <- lapply(seq_along(sce.list), function(i) {
+    rw <- SummarizedExperiment::rowData(sce.list[[i]])
+    # For a repeated gene, the first row is used, as in the assays
+    rw <- rw[!duplicated(rownames(rw)), , drop = FALSE]
+    rw[["rownames"]] <- rownames(rw)
+    rw[[positions[i]]] <- seq_len(nrow(rw))
+    rw
+  })
+  allGenes <- unique(unlist(lapply(feList, rownames)))
+  unionFe <- .mergeTables(feList, id = "rownames", by = by.r)
+
+  if (nrow(unionFe) == length(allGenes)) {
+    newFe <- unionFe[match(allGenes, unionFe$rownames), , drop = FALSE]
+  } else {
+    warning("Conflicts were found when merging two rowData. Each was resolved ",
+            "by choosing the value of the first object that has one. To avoid ",
+            "conflicts, please use the 'by.r' argument to specify columns in ",
+            "rowData that do not have conflicts between the objects.")
+    # A gene with conflicts has several rows. Sort them by object, and take the
+    # first value of each column that isn't missing.
+    unionFe <- unionFe[do.call(order, unname(as.list(unionFe[positions]))), ,
+                       drop = FALSE]
+    newFe <- unionFe[match(allGenes, unionFe$rownames), , drop = FALSE]
+    for (v in names(unionFe)) {
+      found <- which(!is.na(unionFe[[v]]))
+      newFe[[v]] <- unionFe[[v]][found][match(allGenes,
+                                              unionFe$rownames[found])]
     }
-    else {
-      by.r <- unique(c('rownames', by.r))
-      unionFe <- Reduce(function(r1, r2) merge(r1, r2, by=by.r, all=TRUE), feList)
-    }
-    allGenes <- unique(unlist(lapply(feList, rownames)))
-    
-    ## rowData
-    newFe <- unionFe
-    if (nrow(newFe) != length(allGenes)) {
-        warning("Conflicts were found when merging two rowData. ",
-                "Resolved the conflicts by choosing the first entries.",
-                "To avoid conflicts, please provide the 'by.r' arguments to ",
-                "specify columns in rowData that does not have conflict between two singleCellExperiment object. ")
-        newFe <- newFe[!duplicated(newFe$rownames), , drop = FALSE]
-    }
-    rownames(newFe) <- newFe[['rownames']]
-    newFe <- newFe[allGenes, , drop = FALSE]
-    return(newFe)
+  }
+  newFe <- newFe[!names(newFe) %in% positions]
+  rownames(newFe) <- allGenes
+  S4Vectors::DataFrame(newFe, check.names = FALSE)
 }
 
 .isTable <- function(x) length(dim(x)) == 2
@@ -181,16 +207,9 @@
   })
   
   # Merge columns
-  if (is.null(by.c)) {
-    by.c <- unique(c(cellID, "rownames", by.c))
-    unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=unique(c(by.c, intersect(names(c1), names(c2)))), all=TRUE), cbList)
-  }
-  else {
-    by.c <- unique(c(cellID, "rownames", by.c))
-    unionCb <- Reduce(function(c1, c2) merge(c1, c2, by=by.c, all=TRUE), cbList)
-  }
+  unionCb <- .mergeTables(cbList, id = c(cellID, "rownames"), by = by.c)
   # Unlike the data.frame from merge(), this allows repeated row names
-  unionCb <- S4Vectors::DataFrame(unionCb)
+  unionCb <- S4Vectors::DataFrame(unionCb, check.names = FALSE)
   newCbList <- list()
   for (i in seq_along(sceList)) {
     cells <- match(cellIDs[[i]], unionCb[[cellID]])
@@ -219,16 +238,56 @@
   make.unique(cellNames)
 }
 
-.mergeRedimSCE <- function(sceList, reduceList) {
+# Columns of embeddings are matched by name. An embedding without column names
+# gets those of the first object whose embedding has names and the same size.
+.nameReducedDims <- function(reduceList, dimName, sceNames) {
+  hasDim <- which(vapply(reduceList, function(x) dimName %in% names(x),
+                         logical(1)))
+  sizes <- vapply(reduceList[hasDim], function(x) ncol(x[[dimName]]),
+                  integer(1))
+  named <- !vapply(reduceList[hasDim], function(x) {
+    is.null(colnames(x[[dimName]]))
+  }, logical(1))
+  if (!any(named)) {
+    if (length(unique(sizes)) > 1) {
+      stop("The embedding '", dimName, "' has no column names and different ",
+           "numbers of columns in the objects (",
+           paste0("'", sceNames[hasDim], "': ", sizes, collapse = ", "),
+           "), so it can't be combined. Add column names or remove it.")
+    }
+    return(reduceList)
+  }
+  for (i in which(!named)) {
+    idx <- hasDim[i]
+    same <- hasDim[named & sizes == sizes[i]]
+    if (length(same) > 0) {
+      colnames(reduceList[[idx]][[dimName]]) <-
+        colnames(reduceList[[same[1]]][[dimName]])
+    } else {
+      warning("The embedding '", dimName, "' of '", sceNames[idx], "' has no ",
+              "column names, and its number of columns (", sizes[i], ") ",
+              "differs from those of the other objects. In the combined ",
+              "object, its values are NA.", call. = FALSE)
+    }
+  }
+  reduceList
+}
+
+.mergeRedimSCE <- function(sceList, sceNames) {
   ## get reducedDims for each SCE SummarizedExperiment::
   reduceList <- lapply(sceList, SingleCellExperiment::reducedDims)
   ## get every reducedDim exists in at least one SCEs
   UnionReducedDims <- unique(unlist(lapply(sceList, SingleCellExperiment::reducedDimNames)))
-  
+  for (dimName in UnionReducedDims) {
+    reduceList <- .nameReducedDims(reduceList, dimName, sceNames)
+  }
+
   ## for each reducedDim, get union row/cols
   reducedDims <- list()
   for (reduceDim in UnionReducedDims) {
-    x <- lapply(sceList, function(x) {if (reduceDim %in% SingleCellExperiment::reducedDimNames(x)) {SingleCellExperiment::reducedDim(x, reduceDim)}})
+    x <- lapply(reduceList, function(x) {
+      if (reduceDim %in% names(x)) x[[reduceDim]]
+    })
     reducedDims[[reduceDim]] <- .getDimUnion(x)
   }
   
@@ -385,10 +444,84 @@
 #   return(metaList)
 # }
 
+# Merge metadata that is stored by entry name, not by sample, such as the sample
+# summary tables. `entries` has the named list of each object. Entries with the
+# same name are joined if `canJoin` allows it for all of them. If not, each is
+# kept with its object's name.
+.mergeNamedEntries <- function(entries, sceNames, canJoin, join) {
+  allNames <- unique(unlist(lapply(entries, names)))
+  merged <- list()
+  for (name in allNames) {
+    found <- which(vapply(entries, function(x) name %in% names(x), logical(1)))
+    values <- lapply(entries[found], function(x) x[[name]])
+    if (all(vapply(values, canJoin, logical(1)))) {
+      merged[[name]] <- join(values, sceNames[found])
+      next
+    }
+    for (i in seq_along(values)) {
+      taken <- union(allNames, names(merged))
+      newName <- paste(sceNames[found[i]], name, sep = "_")
+      newName <- utils::tail(make.unique(c(taken, newName)), 1)
+      merged[[newName]] <- values[[i]]
+    }
+  }
+  merged
+}
+
+.canJoinTable <- function(x) {
+  (is.matrix(x) || is.data.frame(x)) && !is.null(rownames(x)) &&
+    !anyNA(rownames(x)) && !anyDuplicated(rownames(x))
+}
+
+# Put sample summary tables side by side. Rows are matched by name, and columns
+# are samples. Names that several tables have, and "All Samples", get the name
+# of their object.
+.joinSummaryTables <- function(tables, sceNames) {
+  tables <- unname(tables)
+  columns <- lapply(tables, colnames)
+  repeated <- unlist(lapply(columns, unique))
+  repeated <- c("All Samples", repeated[duplicated(repeated)])
+  newNames <- lapply(seq_along(tables), function(i) {
+    if (is.null(columns[[i]])) {
+      return(rep(sceNames[i], ncol(tables[[i]])))
+    }
+    prefixed <- is.na(columns[[i]]) | columns[[i]] %in% repeated
+    ifelse(prefixed, paste(sceNames[i], columns[[i]], sep = "_"), columns[[i]])
+  })
+  rows <- unique(unlist(lapply(tables, rownames)))
+  aligned <- lapply(tables, function(x) {
+    x <- x[match(rows, rownames(x)), , drop = FALSE]
+    rownames(x) <- rows
+    x
+  })
+  joined <- do.call(cbind, aligned)
+  colnames(joined) <- make.unique(unlist(newNames))
+  joined
+}
+
+.isGeneSetCollection <- function(x) methods::is(x, "GeneSetCollection")
+
+# Join gene set collections. A gene set that several have gets the genes of all.
+.joinGeneSets <- function(collections, sceNames) {
+  sets <- list()
+  for (set in unlist(lapply(unname(collections), as.list))) {
+    name <- GSEABase::setName(set)
+    if (name %in% names(sets)) {
+      GSEABase::geneIds(sets[[name]]) <- union(GSEABase::geneIds(sets[[name]]),
+                                               GSEABase::geneIds(set))
+    } else {
+      sets[[name]] <- set
+    }
+  }
+  GSEABase::GeneSetCollection(unname(sets))
+}
+
 .mergeMetaSCE <- function(SCE_list) {
   # Merge highest level metadata entries (except "sctk") by sample names in
   # SCE_list. For analysis results in "sctk", merge by SCE_list sample name if 
   # given "all_cells" in one object, else, use existing sample names. 
+  # "sample_summary" and "genesets" are not stored by sample, so their entries
+  # are merged by name.
   samples <- names(SCE_list)
   sampleMeta <- lapply(SCE_list, S4Vectors::metadata)
   metaNames <- unique(unlist(lapply(sampleMeta, names)))
@@ -399,6 +532,15 @@
   metaNames <- metaNames[!metaNames %in% c("sctk")]
   NewMeta <- list()
   for (meta in sctkMetaNames) {
+    if (meta %in% c("sample_summary", "genesets")) {
+      isTables <- meta == "sample_summary"
+      NewMeta$sctk[[meta]] <- .mergeNamedEntries(
+        lapply(sampleSctkMeta, function(x) x[[meta]]), samples,
+        canJoin = if (isTables) .canJoinTable else .isGeneSetCollection,
+        join = if (isTables) .joinSummaryTables else .joinGeneSets
+      )
+      next
+    }
     for (i in seq_along(sampleSctkMeta)) {
       # `i` is for identifying each SCE object, usually matching a sample in 
       # the pipeline. `sampleAvail` for samples stored in metadata entry, in
@@ -438,6 +580,13 @@
 #' once in the combined object get the name of their object in \code{sceList} as
 #' a prefix (\code{sample1}, \code{sample2} and so on if \code{sceList} has no
 #' names). The original names are in the colData variable \code{rownames}.
+#'
+#' Sample summary tables and gene set collections with the same name are joined.
+#' In the tables, a column name that several objects have, and \code{All
+#' Samples}, get the name of their object as a prefix.
+#'
+#' If a gene has different rowData values in the objects, the value of the first
+#' object that has one is kept, with a warning.
 #' @param sceList A list contains \link[SingleCellExperiment]{SingleCellExperiment} objects.
 #' Currently, combineSCE function only support combining SCE objects with assay in dgCMatrix format.
 #' It does not support combining SCE with assay in delayedArray format.
@@ -478,12 +627,12 @@ combineSCE <- function(sceList, by.r = NULL, by.c = NULL, combined = TRUE){
   newFeList <- .mergeRowDataSCE(sceList, by.r)
   ## colData
   newCbList <- .mergeColDataSCE(sceList, by.c)
-  ## reducedDim
-  redMatList <- .mergeRedimSCE(sceList)
   samples <- names(sceList)
   if (is.null(samples)) {
     samples <- paste0("sample", seq_along(sceList))
   }
+  ## reducedDim
+  redMatList <- .mergeRedimSCE(sceList, samples)
   ## assay
   assayList <- .mergeAssaySCE(sceList, samples)
   New_SCE <- list()

@@ -83,10 +83,7 @@ runEmptyDrops <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE", "BPPARAM")]
   argsList$packageVersion <- utils::packageDescription("DropletUtils")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   
   message(date(), " ... Running 'emptyDrops'")
   
@@ -102,6 +99,7 @@ runEmptyDrops <- function(inSCE,
   
   ## Loop through each sample and run barcodeRank
   samples <- unique(sample)
+  S4Vectors::metadata(inSCE)$sctk$runEmptyDrops <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -120,14 +118,9 @@ runEmptyDrops <- function(inSCE,
     
     output[sceSampleInd, ] <- result
     S4Vectors::metadata(output[sceSampleInd, ]) <- S4Vectors::metadata(result)
-    if (!identical(samples, 1)) {
-      S4Vectors::metadata(inSCE)$sctk$runEmptyDrops[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    S4Vectors::metadata(inSCE)$sctk$runEmptyDrops$all_cells <- argsList
+    S4Vectors::metadata(inSCE)$sctk$runEmptyDrops[[s]] <- argsList
   }
   
-  colData(inSCE) <- cbind(colData(inSCE), output)
+  inSCE <- .replaceColData(inSCE, output)
   return(inSCE)
 }

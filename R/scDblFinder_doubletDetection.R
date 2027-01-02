@@ -52,13 +52,22 @@ runScDblFinder <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE", "BPPARAM")]
   argsList$packageVersion <- utils::packageDescription("scDblFinder")$Version
 
+  # scDblFinder gets the labels as they are, because the order of the samples
+  # changes its random numbers. Text sorts differently from numbers.
+  # scDblFinder leaves out cells without a label.
   sample <- .manageCellVar(inSCE, var = sample)
   if (is.null(sample)) {
-    sample = rep(1, ncol(inSCE))
+    sample <- rep(1, ncol(inSCE))
   }
 
 
   message(date(), " ... Running 'scDblFinder'")
+
+  # The results get these names only at the end, so remove an earlier run's here
+  written <- paste0("scDblFinder_", c("sample", "doublet_call", "doublet_score",
+                                      "weighted", "cxds_score"))
+  isOld <- names(colData(inSCE)) %in% written
+  colData(inSCE) <- colData(inSCE)[, !isOld, drop = FALSE]
 
   ## Loop through each sample and run barcodeRank
 
@@ -95,14 +104,11 @@ runScDblFinder <- function(inSCE,
   levels(inSCE$scDblFinder_doublet_call) <- list(Singlet = "singlet",
                                                  Doublet = "doublet")
 
-  if (all(sample == 1)) {
-    metadata(inSCE)$sctk$runScDblFinder$all_cells <- argsList
-  } else {
-    metadata(inSCE)$sctk$runScDblFinder <- sapply(unique(sample),
-                                                  function(x) return(argsList),
-                                                  simplify = FALSE,
-                                                  USE.NAMES = TRUE)
-  }
+  labelled <- sample[!is.na(sample)]
+  # As in earlier versions, also for TRUE and the text "1"
+  runNames <- if (all(labelled == 1)) "all_cells" else unique(labelled)
+  metadata(inSCE)$sctk$runScDblFinder <-
+    lapply(stats::setNames(nm = as.character(runNames)), function(x) argsList)
 
   colData(tempSCE) <- colData(inSCE)
   metadata(tempSCE) <- metadata(inSCE)

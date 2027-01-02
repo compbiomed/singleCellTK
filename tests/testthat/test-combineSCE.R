@@ -128,3 +128,46 @@ test_that("combineSCE ignores SoupX metadata without assay names", {
   expect_warning(res <- combineSCE(pair), "'SoupX': 'skipped'")
   expect_equal(getSoupX(res)$corrected$rhoEst, 0.1)
 })
+
+# One object with an embedding in its cells' order. `columns` are its column
+# names, or NULL for none.
+withEmbedding <- function(cells, values, columns, name = "PCA") {
+  sce <- SingleCellExperiment::SingleCellExperiment(
+    list(counts = makeCounts(c("g1", "g2"), cells))
+  )
+  reducedDim(sce, name) <- matrix(values, length(cells),
+                                  dimnames = list(cells, columns))
+  sce
+}
+
+test_that("combineSCE keeps an embedding that has no column names (#836)", {
+  named <- withEmbedding(c("a1", "a2"), 1:4, c("PC1", "PC2"))
+  unnamed <- withEmbedding(c("b1", "b2"), 11:14, NULL)
+  without <- makePair()$skipped
+  expected <- rbind(a1 = c(PC1 = 1, PC2 = 3), a2 = c(2, 4),
+                    b1 = c(11, 13), b2 = c(12, 14), s1 = NA, s2 = NA)
+  sceList <- list(a = named, b = unnamed, c = without)
+  expect_no_warning(res <- combineSCE(sceList))
+  expect_equal(reducedDim(res, "PCA"), expected)
+  expect_no_warning(res <- combineSCE(rev(sceList)))
+  expect_equal(reducedDim(res, "PCA")[rownames(expected), ], expected)
+
+  # Different names can be different things, so they stay apart
+  other <- withEmbedding(c("b1", "b2"), 11:14, c("PC_1", "PC_2"))
+  res <- combineSCE(list(a = named, b = other))
+  expect_equal(colnames(reducedDim(res, "PCA")),
+               c("PC1", "PC2", "PC_1", "PC_2"))
+  expect_equal(unname(reducedDim(res, "PCA")["b1", ]), c(NA, NA, 11, 13))
+})
+
+test_that("combineSCE says which embedding it can't match (#836)", {
+  named <- withEmbedding(c("a1", "a2"), 1:4, c("PC1", "PC2"))
+  wide <- withEmbedding(c("b1", "b2"), 11:16, NULL)
+  expect_warning(res <- combineSCE(list(first = named, second = wide)),
+                 "'PCA' of 'second' has no column names.*NA")
+  expect_equal(unname(reducedDim(res, "PCA")),
+               rbind(c(1, 3), c(2, 4), NA, NA))
+  colnames(reducedDim(named, "PCA")) <- NULL
+  expect_error(combineSCE(list(first = named, second = wide)),
+               "'PCA'.*no column names.*different numbers of columns")
+})

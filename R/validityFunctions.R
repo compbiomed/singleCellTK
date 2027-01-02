@@ -45,6 +45,42 @@
     return(var)
 }
 
+# The sample label of each cell as text, or "all_cells" if there are no samples.
+# Cells can have no label.
+.sampleToText <- function(inSCE, sample) {
+  sample <- .manageCellVar(inSCE, var = sample)
+  # The number 1 for every cell also means no samples
+  isOne <- is.numeric(sample) && all(sample %in% 1)
+  if (is.null(sample) || isOne) {
+    return(rep("all_cells", ncol(inSCE)))
+  }
+  as.character(sample)
+}
+
+# The name by which a tool stores its results for each cell. A number would be
+# used as a position, and a factor as the position of its level.
+.getSampleLabels <- function(inSCE, sample) {
+  sample <- .sampleToText(inSCE, sample)
+  .checkMissingLabels(sample)
+  sample
+}
+
+.checkMissingLabels <- function(sample) {
+  if (anyNA(sample)) {
+    stop("'sample' must not have missing values. Every cell needs a label.",
+         call. = FALSE)
+  }
+}
+
+# Add the columns of `new` to colData. They replace columns with the same names,
+# such as those of an earlier run.
+.replaceColData <- function(inSCE, new) {
+  old <- SummarizedExperiment::colData(inSCE)
+  old <- old[, !names(old) %in% names(new), drop = FALSE]
+  SummarizedExperiment::colData(inSCE) <- cbind(old, new)
+  inSCE
+}
+
 .manageFeatureVar <- function(inSCE, var = NULL, as.factor = FALSE) {
   if (!is.null(var)) {
     if (!is.vector(var) & !is.factor(var)) {

@@ -169,10 +169,8 @@
             }
         }
 
-        if (gzipped != "auto") {
-            if (length(gzipped) != sampleLength && length(gzipped) != 1) {
-                stop("'sampleDirs' and 'gzipped' have unequal lengths!")
-            }
+        if (length(gzipped) != sampleLength && length(gzipped) != 1) {
+            stop("'sampleDirs' and 'gzipped' have unequal lengths!")
         }
 
     } else {
@@ -234,12 +232,10 @@
                 }
             }
 
-            if (gzipped != "auto") {
-                if (sampleLength != length(gzipped) && length(gzipped) != 1) {
-                    stop("The length of 'gzipped' does not match",
-                        " length of",
-                        " subdirectories in 'cellRangerDirs'!")
-                }
+            if (sampleLength != length(gzipped) && length(gzipped) != 1) {
+                stop("The length of 'gzipped' does not match",
+                    " length of",
+                    " subdirectories in 'cellRangerDirs'!")
             }
         } else {
             if (length(sampleDirs) != length(cellRangerDirs)) {
@@ -293,11 +289,9 @@
                 }
             }
 
-            if (gzipped != "auto") {
-                if (length(gzipped) != sampleLength && length(gzipped) != 1) {
-                    stop("'gzipped' and 'unlist(sampleDirs)'",
-                        " have unequal lengths!")
-                }
+            if (length(gzipped) != sampleLength && length(gzipped) != 1) {
+                stop("'gzipped' and 'unlist(sampleDirs)'",
+                    " have unequal lengths!")
             }
         }
     }

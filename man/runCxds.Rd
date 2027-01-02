@@ -25,7 +25,9 @@ sample each cell belongs to. Default \code{NULL}.}
 \item{seed}{Seed for the random number generator, can be \code{NULL}. Default
 \code{12345}.}
 
-\item{ntop}{See \link[scds]{cxds} for more information. Default \code{500}.}
+\item{ntop}{See \link[scds]{cxds} for more information. Default \code{500}.
+If a sample has too few genes for it, 100 fewer are tried until it works. A
+message tells which number was used, and it is stored with the parameters.}
 
 \item{binThresh}{See \link[scds]{cxds} for more information. Default 
 \code{0}.}

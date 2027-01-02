@@ -29,7 +29,9 @@ Default NULL.}
 \item{seed}{Seed for the random number generator. Default 12345.}
 
 \item{nTop}{The number of top varialbe genes to consider. Used in both \code{csds}
-and \code{bcds}. Default \code{500}.}
+and \code{bcds}. Default \code{500}.
+If a sample has too few genes for it, 100 fewer are tried until it works. A
+message tells which number was used, and it is stored with the parameters.}
 
 \item{cxdsArgs}{See \link[scds]{cxds_bcds_hybrid} for more information. Default \code{NULL}.}
 

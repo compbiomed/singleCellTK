@@ -107,7 +107,9 @@ runDecontX <- function(inSCE,
     } else if(length(sample) != ncol(inSCE)) {
       stop("'sample' must be the same length as the number of columns in 'inSCE'")
     }
-    if (is.factor(sample)) {
+    .checkMissingLabels(sample)
+    # decontX() accepts neither factors nor logical labels
+    if (is.factor(sample) || is.logical(sample)) {
       sample <- as.character(sample)
     }
     uniqueSample <- unique(sample)
@@ -236,10 +238,14 @@ runDecontX <- function(inSCE,
   bgBatchMeta <- newMeta_bc$runDecontX$batchBackground
   newMeta_bc$runDecontX[c("batch", "batchBackground")] <- NULL
 
+  runNames <- .sampleToText(inSCE, sample)
   for (s in unique(sample)) {
-    newMeta$runDecontX[[s]] <- newMeta_bc$runDecontX
-    newMeta$runDecontX[[s]]$batch <- batchMeta[batchMeta == s]
-    newMeta$runDecontX[[s]]$batchBackground <- bgBatchMeta[bgBatchMeta == s]
+    # A number would be used as a position
+    runName <- runNames[match(s, sample)]
+    newMeta$runDecontX[[runName]] <- newMeta_bc$runDecontX
+    newMeta$runDecontX[[runName]]$batch <- batchMeta[batchMeta == s]
+    newMeta$runDecontX[[runName]]$batchBackground <-
+      bgBatchMeta[bgBatchMeta == s]
   }
 
   ### merge inSCE to restore some cells that are removed by rm.ix

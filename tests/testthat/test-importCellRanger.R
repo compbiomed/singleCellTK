@@ -158,3 +158,43 @@ test_that("sampleNames works with cellRangerDirs alone", {
                  "length of 'sampleNames' does not match")
   }
 })
+
+test_that("importCellRanger() accepts 'gzipped' for each sample (#852)", {
+  root <- withr::local_tempdir()
+  zipped <- makeCellRangerSample(root, "zipped")
+  plain <- makeCellRangerSample(root, "plain")
+  # The second sample isn't compressed
+  matrixDir <- file.path(plain, "outs", "filtered_feature_bc_matrix")
+  for (file in list.files(matrixDir, full.names = TRUE)) {
+    writeLines(readLines(file), sub("[.]gz$", "", file))
+    unlink(file)
+  }
+  # By folder name, as in `cellRangerDirs`
+  fileNames <- function(name) paste0(name, c("", ".gz"))
+  run <- function(gzipped, reverse = FALSE, ...) {
+    order <- if (reverse) 2:1 else 1:2
+    importCellRanger(
+      ..., gzipped = gzipped[order], sampleNames = c("plain", "zipped")[order],
+      matrixFileNames = fileNames("matrix.mtx")[order],
+      featuresFileNames = fileNames("features.tsv")[order],
+      barcodesFileNames = fileNames("barcodes.tsv")[order]
+    )
+  }
+  folders <- list(
+    list(sampleDirs = c(zipped, plain), reverse = TRUE),
+    list(cellRangerDirs = root),
+    list(cellRangerDirs = root, sampleDirs = list(c("plain", "zipped")))
+  )
+  for (folder in folders) {
+    for (gzipped in list(c(FALSE, TRUE), c("auto", "auto"), c("auto", TRUE))) {
+      expect_no_error(sce <- do.call(run, c(list(gzipped), folder)))
+      cells <- split(seq_len(ncol(sce)), sce$sample)
+      expect_setequal(names(cells), c("plain", "zipped"))
+      expect_equal(unname(as.matrix(counts(sce)[, cells$plain])),
+                   unname(as.matrix(counts(sce)[, cells$zipped])))
+    }
+    tooMany <- c(list(gzipped = rep("auto", 3)),
+                 folder[names(folder) != "reverse"])
+    expect_error(do.call(importCellRanger, tooMany), "'gzipped'")
+  }
+})

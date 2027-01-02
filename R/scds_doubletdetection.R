@@ -1,3 +1,31 @@
+# Run a tool of scds on one sample. The tools fail if `nTop` is larger than the
+# number of genes that they can use, so each try has 100 genes fewer. `nTop` can
+# have several values, which `run` gets together. Returns the result, or NULL if
+# every try failed, and the `nTop` that was used.
+.runScdsTool <- function(tool, sampleName, seed, nTop, run) {
+  tried <- nTop
+  reason <- "the number of genes ('ntop') must be larger than 0"
+  while (min(tried) > 0) {
+    result <- tryCatch(withr::with_seed(seed, run(tried)), error = identity)
+    if (methods::is(result, "SingleCellExperiment")) {
+      if (!identical(tried, nTop)) {
+        message(date(), " ... '", tool, "' for sample '", sampleName,
+                "' used ntop = ", paste(unique(tried), collapse = " and "),
+                ", because it failed with ntop = ",
+                paste(unique(nTop), collapse = " and "))
+      }
+      return(list(sce = result, nTop = tried))
+    }
+    if (inherits(result, "error")) {
+      reason <- conditionMessage(result)
+    }
+    tried <- tried - 100
+  }
+  warning("'", tool, "' from package 'scds' did not complete successfully ",
+          "for sample: ", sampleName, ". Error: ", reason, call. = FALSE)
+  list(sce = NULL, nTop = nTop)
+}
+
 #' @title Find doublets/multiplets using \link[scds]{cxds}.
 #' @description A wrapper function for \link[scds]{cxds}. Annotate
 #' doublets/multiplets using co-expression based approach. Generate a doublet
@@ -8,6 +36,8 @@
 #' @param seed Seed for the random number generator, can be \code{NULL}. Default
 #' \code{12345}.
 #' @param ntop See \link[scds]{cxds} for more information. Default \code{500}.
+#' If a sample has too few genes for it, 100 fewer are tried until it works. A
+#' message tells which number was used, and it is stored with the parameters.
 #' @param binThresh See \link[scds]{cxds} for more information. Default 
 #' \code{0}.
 #' @param verb See \link[scds]{cxds} for more information. Default \code{FALSE}.
@@ -51,10 +81,7 @@ runCxds <- function(
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -67,6 +94,7 @@ runCxds <- function(
   
   ## Loop through each sample and run cxds
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runCxds <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -74,23 +102,12 @@ runCxds <- function(
     mat <- assay(sceSample, i = useAssay)
     counts(sceSample) <- .convertToMatrix(mat)
     
-    result <- NULL
-    nGene <- ntop
-    while (!inherits(result, "SingleCellExperiment") & nGene > 0) {
-      try({
-        result <- withr::with_seed(seed, {
-          scds::cxds(sce = sceSample,
-                     ntop = nGene,
-                     binThresh = binThresh,
-                     verb = verb,
-                     retRes = retRes,
-                     estNdbl = estNdbl)
-        })
-      }, silent = TRUE)
-      nGene <- nGene - 100
-    }
-    
-    if (!inherits(result, "try-error") & !is.null(result)) {
+    run <- .runScdsTool("cxds", s, seed, ntop, function(n) {
+      scds::cxds(sce = sceSample, ntop = n, binThresh = binThresh, verb = verb,
+                 retRes = retRes, estNdbl = estNdbl)
+    })
+    result <- run$sce
+    if (!is.null(result)) {
       if ("cxds_call" %in% colnames(colData(result))) {
         output[sceSampleInd, ] <- colData(result)[, c("cxds_score", 
                                                       "cxds_call")]
@@ -99,15 +116,10 @@ runCxds <- function(
       }
     } else {
       output[sceSampleInd, ] <- NA
-      warning("'cxds' from package 'scds' did not complete successfully ", 
-              "for sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runCxds[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runCxds$all_cells <- argsList
+    argsList$ntop <- run$nTop
+    # Not $runCxds, which also finds runCxdsBcdsHybrid
+    metadata(inSCE)$sctk[["runCxds"]][[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -134,6 +146,8 @@ runCxds <- function(
 #' @param seed Seed for the random number generator, can be \code{NULL}. Default
 #' \code{12345}.
 #' @param ntop See \link[scds]{bcds} for more information. Default \code{500}.
+#' If a sample has too few genes for it, 100 fewer are tried until it works. A
+#' message tells which number was used, and it is stored with the parameters.
 #' @param srat See \link[scds]{bcds} for more information. Default \code{1}.
 #' @param verb See \link[scds]{bcds} for more information. Default \code{FALSE}.
 #' @param retRes See \link[scds]{bcds} for more information. Default 
@@ -183,10 +197,7 @@ runBcds <- function(
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -199,6 +210,7 @@ runBcds <- function(
   
   ## Loop through each sample and run bcds
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runBcds <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -206,26 +218,13 @@ runBcds <- function(
     mat <- SummarizedExperiment::assay(sceSample, i = useAssay)
     counts(sceSample) <- .convertToMatrix(mat)
     
-    result <- NULL
-    nGene <- ntop
-    while (!inherits(result, "SingleCellExperiment") & nGene > 0) {
-      try({
-        result <- withr::with_seed(seed, {
-          scds::bcds(sce = sceSample,
-                     ntop = nGene,
-                     srat = srat,
-                     verb = verb,
-                     retRes = retRes,
-                     nmax = nmax,
-                     varImp = varImp,
-                     estNdbl = estNdbl
-          )
-        })
-      }, silent = TRUE)
-      nGene <- nGene - 100
-    }
-    
-    if (!inherits(result, "try-error") & !is.null(result)) {
+    run <- .runScdsTool("bcds", s, seed, ntop, function(n) {
+      scds::bcds(sce = sceSample, ntop = n, srat = srat, verb = verb,
+                 retRes = retRes, nmax = nmax, varImp = varImp,
+                 estNdbl = estNdbl)
+    })
+    result <- run$sce
+    if (!is.null(result)) {
       if ("bcds_call" %in% colnames(colData(result))) {
         output[sceSampleInd, ] <- colData(result)[,c("bcds_score", "bcds_call")]
       } else {
@@ -233,15 +232,9 @@ runBcds <- function(
       }
     } else {
       output[sceSampleInd, ] <- NA
-      warning("'bcds' from package 'scds' did not complete successfully for ", 
-              "sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runBcds[[s]] <- argsList
-    }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runBcds$all_cells <- argsList
+    argsList$ntop <- run$nTop
+    metadata(inSCE)$sctk[["runBcds"]][[s]] <- argsList
   }
   
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
@@ -272,6 +265,8 @@ runBcds <- function(
 #' @param seed Seed for the random number generator. Default 12345.
 #' @param nTop The number of top varialbe genes to consider. Used in both \code{csds}
 #' and \code{bcds}. Default \code{500}.
+#' If a sample has too few genes for it, 100 fewer are tried until it works. A
+#' message tells which number was used, and it is stored with the parameters.
 #' @param cxdsArgs See \link[scds]{cxds_bcds_hybrid} for more information. Default \code{NULL}.
 #' @param bcdsArgs See \link[scds]{cxds_bcds_hybrid} for more information. Default \code{NULL}.
 #' @param verb See \link[scds]{cxds_bcds_hybrid} for more information. Default \code{FALSE}.
@@ -309,10 +304,7 @@ runCxdsBcdsHybrid <- function(inSCE,
   argsList <- argsList[!names(argsList) %in% c("inSCE")]
   argsList$packageVersion <- utils::packageDescription("scds")$Version
   
-  sample <- .manageCellVar(inSCE, var = sample)
-  if (is.null(sample)) {
-    sample <- rep(1, ncol(inSCE))
-  }
+  sample <- .getSampleLabels(inSCE, sample)
   ## Define result matrix for all samples
   if (isTRUE(estNdbl)) {
     output <- S4Vectors::DataFrame(row.names = colnames(inSCE),
@@ -323,8 +315,21 @@ runCxdsBcdsHybrid <- function(inSCE,
                                    hybrid_score = numeric(ncol(inSCE)))
   }
   
+  # Get ntop from Args list if they are available, otherwise use
+  # the 'nTop' parameter
+  nTops <- c(cxdsArgs = nTop, bcdsArgs = nTop)
+  if (!is.null(cxdsArgs[["ntop"]])) {
+    nTops[["cxdsArgs"]] <- cxdsArgs[["ntop"]]
+    cxdsArgs[["ntop"]] <- NULL
+  }
+  if (!is.null(bcdsArgs[["ntop"]])) {
+    nTops[["bcdsArgs"]] <- bcdsArgs[["ntop"]]
+    bcdsArgs[["ntop"]] <- NULL
+  }
+
   ## Loop through each sample and run cxds_bcds_hybrid
   samples <- unique(sample)
+  metadata(inSCE)$sctk$runCxdsBcdsHybrid <- NULL
   for (s in samples) {
     sceSampleInd <- sample == s
     sceSample <- inSCE[, sceSampleInd]
@@ -332,40 +337,16 @@ runCxdsBcdsHybrid <- function(inSCE,
     mat <- SummarizedExperiment::assay(sceSample, i = useAssay)
     counts(sceSample) <- .convertToMatrix(mat)
     
-    # Get ntop from Args list if they are available, otherwise use
-    # the 'ntop' parameter
-    result <- NULL
-    nGene.cxds <- nTop
-    if (!is.null(cxdsArgs[["ntop"]])) {
-      nGene.cxds <- cxdsArgs[["ntop"]]
-      cxdsArgs[["ntop"]] <- NULL
-    }
-    nGene.bcds <- nTop
-    if (!is.null(bcdsArgs[["ntop"]])) {
-      nGene.bcds <- bcdsArgs[["ntop"]]
-      bcdsArgs[["ntop"]] <- NULL
-    }
-    
-    nGene <- min(nGene.cxds, nGene.bcds)
-    while (!inherits(result, "SingleCellExperiment") & nGene > 0) {
-      try({
-        result <- withr::with_seed(seed, {
-          scds::cxds_bcds_hybrid(sce = sceSample,
-                                 cxdsArgs = c(list(ntop = nGene.cxds), 
-                                              cxdsArgs),
-                                 bcdsArgs = c(list(ntop = nGene.bcds), 
-                                              bcdsArgs),
-                                 verb = verb,
-                                 estNdbl = estNdbl,
-                                 force = force)
-        })
-      }, silent = TRUE)
-      nGene <- nGene - 100
-      nGene.bcds <- nGene.bcds - 100
-      nGene.cxds <- nGene.cxds - 100
-    }
-    
-    if (!inherits(result, "try-error") & !is.null(result)) {
+    run <- .runScdsTool("cxds_bcds_hybrid", s, seed, nTops, function(n) {
+      scds::cxds_bcds_hybrid(
+        sce = sceSample,
+        cxdsArgs = c(list(ntop = n[["cxdsArgs"]]), cxdsArgs),
+        bcdsArgs = c(list(ntop = n[["bcdsArgs"]]), bcdsArgs),
+        verb = verb, estNdbl = estNdbl, force = force
+      )
+    })
+    result <- run$sce
+    if (!is.null(result)) {
       if ("hybrid_call" %in% colnames(colData(result))) {
         output[sceSampleInd, ] <- colData(result)[, c("hybrid_score", 
                                                       "hybrid_call")]
@@ -374,15 +355,15 @@ runCxdsBcdsHybrid <- function(inSCE,
       }
     } else {
       output[sceSampleInd, ] <- NA
-      warning("'cxds_bcds_hybrid' from package 'scds' did not complete ", 
-              "successfully for sample: ", s)
     }
-    if (!identical(samples, 1)) {
-      metadata(inSCE)$sctk$runCxdsBcdsHybrid[[s]] <- argsList
+    for (tool in names(nTops)) {
+      if (is.null(argsList[[tool]][["ntop"]])) {
+        argsList$nTop <- run$nTop[[tool]]
+      } else {
+        argsList[[tool]][["ntop"]] <- run$nTop[[tool]]
+      }
     }
-  }
-  if (identical(samples, 1)) {
-    metadata(inSCE)$sctk$runCxdsBcdsHybrid$all_cells <- argsList
+    metadata(inSCE)$sctk[["runCxdsBcdsHybrid"]][[s]] <- argsList
   }
   colData(inSCE)[, paste0("scds_", colnames(output))] <- NULL
   if (isTRUE(estNdbl)) {
