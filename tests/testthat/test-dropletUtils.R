@@ -74,3 +74,11 @@ test_that("barcode rank plots work for objects of older versions (#842)", {
     list(all_cells = runs$s1)
   expect_equal(plottedTotals(older, rep(1, ncol(older))), expectedTotals$s1)
 })
+
+test_that("barcode rank plots leave out cells without a label (#842)", {
+  for (labels in list(rankInput$text, factor(rankInput$text))) {
+    labels[1] <- NA
+    plotted <- plottedTotals(rankInput, labels)
+    expect_equal(plotted[names(expectedTotals)], expectedTotals)
+  }
+})

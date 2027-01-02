@@ -45,6 +45,15 @@
     return(var)
 }
 
+# As .getSampleLabels(), but cells may have no label
+.sampleToText <- function(inSCE, sample) {
+  sample <- .manageCellVar(inSCE, var = sample)
+  if (is.null(sample)) {
+    return(rep("all_cells", ncol(inSCE)))
+  }
+  as.character(sample)
+}
+
 # The sample label of each cell as text, or "all_cells" if there are no samples.
 # Results are stored by these names. A number would be used as a position, and a
 # factor as the position of its level.
