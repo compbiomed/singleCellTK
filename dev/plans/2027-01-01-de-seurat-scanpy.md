@@ -74,10 +74,12 @@ name only if nothing shows that it can mean another gene. Otherwise stop, or for
   it more than once (after changing "_" and "|" to "-", if the altExp can have
   Seurat's names), or if the altExp has "TBCE.1" and the object only has "TBCE".
 
-This can't notice two cases. In an altExp without the stored names, "A-1" can be
-the scaled "A_1", which was removed, while "A-1" itself wasn't scaled. And
-genes with the same name that only changed places look unchanged if the altExp
-is matched by position. Objects with duplicated names now stop for
+This can't notice two cases. Without the stored names, nothing shows a mix-up if
+the altExp and the object each have only one of two such genes. For example, the
+altExp has the scaled "A_1" as "A-1", and the object has lost "A_1" but still has
+"A-1". It can also be hidden if a gene with the missing name was added later.
+And genes with the same name that only changed places look unchanged if the
+altExp is matched by position. Objects with duplicated names now stop for
 `runSeuratPCA(scale = FALSE)` with the scaled data, also if no gene was removed.
 On `devel`, this call always failed.
 
@@ -259,8 +261,8 @@ is run is decided once, at the start. Otherwise the PCA would always be found
 afterwards, and its settings, which the app reads, would not be stored. No other
 template has this pattern. If `reportSeuratRun()` makes a new PCA, it also makes
 existing clusters, tSNE and UMAP again. Otherwise the working check would keep
-those of the earlier PCA. `reportSeuratClustering()` and `reportSeuratResults()`
-alone keep existing clusters, as before. This has its own commits.
+those of the earlier PCA. `reportSeurat()` does the same for the clusters of its
+final resolution. `reportSeuratClustering()` and `reportSeuratResults()` alone keep existing clusters, as before. This has its own commits.
 
 **Results change:** no, the reports failed. **Test:** knit `reportSeuratRun.Rmd`
 with all of its templates, with existing results that are kept or made again,

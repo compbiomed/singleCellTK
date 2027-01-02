@@ -124,7 +124,8 @@ test_that("the report keeps imported genes that can't be plotted (#849)", {
     .quiet(knitr::knit(template, output = "report.md", envir = env,
                        quiet = TRUE))
   )
-  list(sce = env$data, text = paste(readLines("report.md"), collapse = "\n"))
+  list(sce = env$data, text = paste(readLines("report.md"), collapse = "\n"),
+       repeatClusters = env$repeatClusters)
 }
 
 .skipIfNoRun <- function() {
@@ -203,6 +204,8 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
   }
   for (forceRun in c(FALSE, TRUE)) {
     res <- .knitRun(x, forceRun = forceRun, pc.count = 10, plotHeatmaps = FALSE)
+    # reportSeurat() makes the clusters of its final resolution afterwards
+    expect_equal(isTRUE(res$repeatClusters), forceRun)
     expect_equal(all(res$sce[[cluster]] == "old"), !forceRun)
     for (name in c("tsne", "umap")) {
       isSame <- all.equal(.reduction(res$sce, name), .reduction(x, name),
@@ -217,6 +220,11 @@ test_that("reportSeuratRun() reuses or repeats the PCA as asked", {
                     significant_PC = 5, numClusters = 10,
                     template = "reportSeuratClustering.Rmd")
     expect_true(all(res$sce[[cluster]] == "old"))
+    if (!plots) next
+    for (name in c("tsne", "umap")) {
+      expect_equal(.reduction(res$sce, name), .reduction(x, name),
+                   check.attributes = FALSE)
+    }
   }
 
   # The significant components come from the JackStraw scores, and the app reads
