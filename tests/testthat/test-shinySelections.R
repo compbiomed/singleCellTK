@@ -181,3 +181,183 @@ test_that("number boxes are only drawn again for other genes (#615)", {
                     %in% draw()))
   }, env)
 })
+
+test_that("the groups of a DE analysis are kept (#855)", {
+  drawn <- 0
+  env <- .appEnv(list(selectInput = function(...) {
+    drawn <<- drawn + 1
+    shiny::selectInput(...)
+  }))
+  code <- .serverCode(outputs = c("deC1G1UI", "deC1G2UI"),
+                      objects = c("deC1Conditions", "deC1GroupInput",
+                                  "deC1Drawn"),
+                      text = "deC1Conditions(")
+  sce <- selectSCE
+  sce$number <- c(1, 1, 2, 3)
+  .testServerCode(code, sce, {
+    # The selected conditions in the two boxes
+    shown <- function() {
+      session$flushReact()
+      lapply(c(output$deC1G1UI$html, output$deC1G2UI$html), function(html) {
+        found <- regmatches(html, gregexpr('value="[^"]*" selected', html))
+        sub('value="([^"]*)" selected', "\\1", found[[1]])
+      })
+    }
+    session$setInputs(deC1Class = "group")
+    expect_equal(shown(), list(character(), character()))
+    expect_match(output$deC1G1UI$html, 'value="z"')
+    session$setInputs(deC1G1 = "x", deC1G2 = c("y", "z"))
+    # An analysis stores its result in the object
+    shown()
+    drawn <<- 0
+    metadata(vals$counts)$diffExp <- list(1)
+    vals$counts$cluster <- 1:4
+    shown()
+    expect_equal(drawn, 0)
+    # A condition that was filtered out is dropped
+    vals$counts <- vals$counts[, 1:3]
+    expect_equal(shown(), list("x", "y"))
+    expect_no_match(output$deC1G2UI$html, 'value="z"')
+    # Another class has other conditions, also if they have the same names
+    vals$counts$copy <- vals$counts$group
+    session$setInputs(deC1Class = "copy")
+    expect_equal(shown(), list(character(), character()))
+    # Numbers
+    session$setInputs(deC1Class = "number", deC1G1 = "1", deC1G2 = "2")
+    shown()
+    vals$counts <- vals$counts[, 1:2]
+    expect_equal(shown(), list("1", character()))
+    # A class that no longer exists, or isn't known yet
+    for (class in list("removed", "", NULL)) {
+      session$setInputs(deC1Class = class)
+      expect_equal(shown(), list(character(), character()))
+    }
+  }, env)
+  # The app can start without an object
+  .testServerCode(code, NULL, {
+    session$setInputs(deC1Class = "")
+    expect_match(output$deC1G1UI$html, "deC1G1")
+    expect_false(session$isClosed())
+  }, env)
+})
+
+# The selected conditions in the code of a box
+.selectedIn <- function(html) {
+  found <- regmatches(html, gregexpr('value="[^"]*" selected', html))[[1]]
+  sub('value="([^"]*)" selected', "\\1", found)
+}
+
+.groupCode <- function(outputs = c("deC1G1UI", "deC1G2UI")) {
+  .serverCode(outputs = outputs, text = "deC1Conditions(",
+              objects = c("deC1Conditions", "deC1GroupInput", "deC1Drawn"))
+}
+
+test_that("groups aren't kept if the cells have other labels (#855)", {
+  sce <- selectSCE
+  sce$cluster <- c("1", "1", "2", "2")
+  drawn <- 0
+  env <- .appEnv(list(selectInput = function(...) {
+    drawn <<- drawn + 1
+    shiny::selectInput(...)
+  }))
+  .testServerCode(.groupCode(), sce, {
+    # What the page shows: the user's choice until the boxes are drawn again
+    shown <- function() {
+      before <- drawn
+      session$flushReact()
+      html <- c(output$deC1G1UI$html, output$deC1G2UI$html)
+      if (drawn == before) return(list(input$deC1G1, input$deC1G2))
+      lapply(html, .selectedIn)
+    }
+    session$setInputs(deC1Class = "cluster")
+    shown()
+    session$setInputs(deC1G1 = "1", deC1G2 = "2")
+    # Filtering, and undoing it
+    vals$counts <- vals$counts[, 2:3]
+    expect_equal(shown(), list("1", "2"))
+    vals$counts <- sce
+    expect_equal(shown(), list("1", "2"))
+    # Clustering again under the same name
+    vals$counts$cluster <- c("2", "1", "1", "2")
+    expect_equal(shown(), list(character(), character()))
+    expect_match(output$deC1G1UI$html, 'value="1"')
+  }, env)
+})
+
+test_that("groups are kept if only an annotation has the cells' names (#855)", {
+  sce <- selectSCE
+  colnames(sce) <- NULL
+  sce$barcode <- c("AA", "AC", "AG", "AT")
+  sce$cluster <- c("1", "1", "2", "2")
+  .testServerCode(.groupCode(), sce, {
+    shown <- function() .selectedIn(output$deC1G1UI$html)
+    session$setInputs(deC1Class = "cluster")
+    shown()
+    session$setInputs(deC1G1 = "1")
+    vals$counts <- vals$counts[, 2:4]
+    session$flushReact()
+    expect_equal(shown(), "1")
+    vals$counts$cluster <- c("2", "1", "1")
+    session$flushReact()
+    expect_equal(shown(), character())
+  })
+  cellNames <- .appEnv()$.cellNames
+  expect_equal(cellNames(selectSCE), LETTERS[1:4])
+  expect_equal(cellNames(sce), sce$barcode)
+  sce$barcode <- NULL
+  expect_null(cellNames(sce))
+  # A table of text doesn't have one name for each cell
+  sce$table <- matrix(letters[1:8], 4)
+  expect_null(cellNames(sce))
+  .testServerCode(.groupCode(), sce, {
+    session$setInputs(deC1Class = "cluster")
+    expect_match(output$deC1G1UI$html, 'value="1"')
+  })
+})
+
+test_that("groups of a class that changed on another tab are dropped (#855)", {
+  sce <- selectSCE
+  sce$old <- c("1", "1", "2", "2")
+  sce$new <- c("1", "2", "3", "4")
+  env <- .appEnv()
+  # Shiny doesn't draw the boxes while their tab is hidden
+  .testServerCode(.groupCode(NULL), sce, {
+    draw <- function() {
+      .selectedIn(as.character(shiny::isolate(env$deC1GroupInput("deC1G1"))))
+    }
+    session$setInputs(deC1Class = "old")
+    draw()
+    session$setInputs(deC1G1 = "1")
+    vals$counts$old <- NULL
+    session$setInputs(deC1Class = "new")
+    vals$counts <- vals$counts[, 1:3]
+    session$flushReact()
+    expect_equal(draw(), character())
+  }, env)
+})
+
+test_that("a class can be a list or table (#855)", {
+  sce <- selectSCE
+  sce$list <- I(list(1, 2:3, 4, "a"))
+  sce$integers <- S4Vectors::SimpleList(1, 2, 3, 4)
+  sce$nested <- DataFrame(a = 1:4, b = 2)
+  sce$table <- matrix(1:8, 4)
+  sce$raw <- as.raw(1:4)
+  sce$run <- S4Vectors::Rle(c("b", "b", "a", "a"))
+  choices <- function(html) {
+    found <- regmatches(html, gregexpr('<option value="[^"]*"', html))[[1]]
+    sub('<option value="([^"]*)"', "\\1", found)
+  }
+  offered <- list(list = character(), integers = character(),
+                  nested = character(), table = character(), raw = character(),
+                  run = c("a", "b"))
+  for (class in names(offered)) {
+    .testServerCode(.groupCode(), sce, {
+      session$setInputs(deC1Class = class)
+      expect_false(session$isClosed())
+      if (!session$isClosed()) {
+        expect_equal(choices(output$deC1G1UI$html), offered[[class]])
+      }
+    })
+  }
+})

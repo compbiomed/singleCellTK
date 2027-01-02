@@ -6489,32 +6489,48 @@ shinyServer(function(input, output, session) {
   })
   
   ## DE - condition determination method1 ####
-  output$deC1G1UI <- renderUI({
-    if(!is.null(vals$counts) &
-       !input$deC1Class == "None"){
-      classCol <- colData(vals$counts)[[input$deC1Class]]
-      classChoices <- sort(as.vector(unique(classCol)))
-      selectInput(inputId = "deC1G1", label = "Select Condition(s)",
-                  choices = classChoices, multiple = TRUE)
-    } else {
-      selectInput(inputId = "deC1G1", label = "Select Condition(s)",
-                  choices = NULL, multiple = TRUE)
+  # The class, its values, and the value of each cell. It only changes if they
+  # do, so that the boxes aren't drawn again after each analysis.
+  deC1Conditions <- reactiveVal()
+  observe({
+    class <- input$deC1Class
+    values <- NULL
+    if (!is.null(vals$counts) &&
+          isTRUE(class %in% names(colData(vals$counts)))) {
+      # NULL for a list or a nested table, which can't be used as a class
+      values <- .columnValues(colData(vals$counts)[[class]])
     }
-  })
-  
-  output$deC1G2UI <- renderUI({
-    if(!is.null(vals$counts) &
-       !input$deC1Class == "None"){
-      classCol <- colData(vals$counts)[[input$deC1Class]]
-      classChoices <- sort(as.vector(unique(classCol)))
-      selectInput(inputId = "deC1G2", label = "Select Condition(s)",
-                  choices = classChoices, multiple = TRUE)
-    } else {
-      selectInput(inputId = "deC1G2", label = "Select Condition(s)",
-                  choices = NULL, multiple = TRUE)
+    labels <- NULL
+    if (!is.null(values)) {
+      labels <- stats::setNames(as.character(values), .cellNames(vals$counts))
     }
+    deC1Conditions(list(class = class, values = sort(unique(values)),
+                        labels = labels))
   })
-  
+
+  # What each box showed when it was last drawn. This isn't always the last
+  # change, because Shiny doesn't draw the boxes while their tab is hidden.
+  deC1Drawn <- new.env()
+
+  deC1GroupInput <- function(id) {
+    conditions <- deC1Conditions()
+    drawn <- deC1Drawn[[id]]
+    deC1Drawn[[id]] <- conditions
+    selected <- NULL
+    # Cluster "1" isn't the same condition in another class, or after clustering
+    # again under the same name
+    if (identical(drawn$class, conditions$class) &&
+          .sameLabels(drawn$labels, conditions$labels)) {
+      selected <- .keepSelected(isolate(input[[id]]), conditions$values)
+    }
+    selectInput(inputId = id, label = "Select Condition(s)",
+                choices = conditions$values, selected = selected,
+                multiple = TRUE)
+  }
+
+  output$deC1G1UI <- renderUI(deC1GroupInput("deC1G1"))
+  output$deC1G2UI <- renderUI(deC1GroupInput("deC1G2"))
+
   output$deC1G1CellCheckUI <- renderUI({
     if(!is.null(input$deC1G1) &
        length(input$deC1G1) > 0){
