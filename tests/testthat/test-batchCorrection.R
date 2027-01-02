@@ -81,6 +81,9 @@ if (isTRUE(reticulate::py_available(initialize = FALSE))) {
 test_that("Scanorama works for dense and sparse data (#857)", {
   skip_if_not(reticulate::py_module_available("scanorama"),
               "Scanorama is not available")
+  # runSCANORAMA() uses it to make the AnnData object
+  skip_if_not(reticulate::py_module_available("scanpy"),
+              "Scanpy is not available")
   res <- runSCANORAMA(inSCE = sceBatches)
   expect_true("SCANORAMA" %in% assayNames(res))
   corrected <- assay(res, "SCANORAMA")
