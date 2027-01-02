@@ -1,3 +1,52 @@
+Changes in Version 2.24.7 (2027-01-02)
+================================================================================
+* `combineSCE()` no longer replaces the coordinates of an embedding with `NA` if
+  only some objects have column names for it. Combine the objects again if an
+  embedding has missing values (#836).
+* `combineSCE()` and `mergeSCEColData()` now accept and keep column names with
+  spaces, such as "cell type", which was an error or became `cell.type`. If a
+  gene has different `rowData` values, `combineSCE()` now keeps the value of the
+  first object, as its warning says. It kept the one that sorts first (#838).
+* `runPerCellQC()`, `runScDblFinder()`, `runEmptyDrops()` and
+  `runBarcodeRankDrops()` now replace the results of an earlier run. They added
+  columns with the same names, and `$` returned the old values. If you ran one
+  of these twice on an object, run it again (#840).
+* `plotBarcodeRankScatter()` and `plotBarcodeRankDropsResults()` could show the
+  curve of another sample if the sample labels were a factor. If there are no
+  results for the chosen cells, they give a warning (#842).
+* `runCxdsBcdsHybrid()` used `ntop` in `cxdsArgs` and `bcdsArgs` for the first
+  sample only. Run it again if you set these and have several samples (#843).
+* `runScrublet()` no longer stops if Python has no `pkg_resources`, which new
+  versions of setuptools don't include.
+* `convertSCEToSeurat()` now uses the values of an `altExp` that is given as
+  `countsAssay`, `normAssay` or `scaledAssay`. Before, it ignored them without a
+  message. This also applies to Seurat functions with the name of an `altExp` in
+  `useAssay`. Rerun these if the `altExp` has all genes. If it has fewer, there
+  is now a warning or an error. Genes that were removed from the object are left
+  out with a warning. If gene names can mean more than one gene, there is an
+  error, or a warning for normalized data. By default, `runSeuratICA()` now uses
+  `"seuratNormData"` if `scale = TRUE` (#841).
+* `runSeuratPCA()`, `runSeuratICA()` and `plotSeuratGenes()` now work for gene
+  names with "_" or "|" (#847).
+* `runSCANORAMA()` now works with NumPy 2 and with sparse matrices (#857).
+* `sctkPythonInstallVirtualEnv()` now installs Python packages that fit
+  together. Before, BBKNN, Scanpy and louvain could be installed but not loaded.
+  If you have this problem, install them again under a new `envname` (#702).
+* Shiny app: lists of cell and feature annotations and dimension reductions keep
+  your choice after filtering, QC, clustering, and other steps. They went back
+  to the first entry. Check earlier results if you ran QC twice in one session:
+  the second run may have used another variable for the samples (#615). The
+  groups on the Differential Expression tab are also kept after a run (#855).
+* Shiny app: fixed Scanpy on the Clustering tab and FastMNN on the Batch
+  Correction tab, which always stopped with an error (#850).
+* Shiny app: the two tabs of the Sample Size Calculator no longer share their
+  settings. A number typed on one tab was also used by the other, which still
+  showed its old number (#802).
+* Shiny app: `singleCellTK(inSCE = sce)` now fills all lists, such as the sample
+  variable on the QC tab (#854).
+* Shiny app: "Download Results" on the Find Marker tab now contains the markers.
+  The file was always empty.
+
 Changes in Version 2.24.6 (2027-01-01)
 ================================================================================
 * `runMAST()` now centers numeric covariates, such as age. Before, `Log2_FC` was
