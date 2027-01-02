@@ -1,28 +1,21 @@
 #!/usr/bin/env Rscript --vanilla
 
-##Check to see if necessary packages are installed
-#CRAN packages
-cran.packages <- c("optparse", "yaml", "igraph", "Rtsne", "spam", "MCMCprecision")
-
-cran.package.check <- lapply(cran.packages, FUN = function(x) {
-    if (!require(x, character.only = TRUE)) {
-        install.packages(x, dependencies = TRUE)
+## Stop if R packages are missing, and say how to install them
+.checkPackages <- function(packages) {
+    installed <- vapply(packages, requireNamespace, logical(1), quietly = TRUE)
+    if (!all(installed)) {
+        needed <- packages[!installed]
+        stop("The SCTK-QC pipeline needs R packages that are not installed: ",
+            paste(needed, collapse = ", "), ". To install them, run in R:\n",
+            "install.packages(\"BiocManager\")\n",
+            "BiocManager::install(c(",
+            paste0("\"", needed, "\"", collapse = ", "), "))", call. = FALSE)
     }
-})
-
-#Bioconductor packages
-bioc.packages <- c("singleCellTK", "celda", "BiocParallel")
-
-bioc.package.check <- lapply(bioc.packages, FUN = function(x) {
-    if (!require(x, character.only = TRUE)) {
-        BiocManager::install(x)
-    }
-})
-
-# check for optparse (possibly redundant)
-if(!require("optparse")) {
-    install.packages("optparse")
 }
+
+## The other packages are checked after the arguments are read, so that --help
+## works without them
+.checkPackages("optparse")
 
 ## Function to parse arguments from yaml file
 .parseConfig <- function(sctkConfig, arguments) {
@@ -72,13 +65,18 @@ if(!require("optparse")) {
     return(list('reference' = reference, 'id' = id))
 }
 
-## Check whether python module is available
-if (!reticulate::py_module_available(module = "scrublet")) {
-    stop("Cannot find python module 'scrublet'. ",
-            "Scrublet can be installed on the local machine",
-            "with pip (e.g. pip install --user scanpy) and then the 'use_python()'",
-            " function from the 'reticulate' package can be used to select the",
-            " correct Python environment.")
+## Stop if the python module for Scrublet is missing. Only cells need it.
+.checkScrublet <- function(dataType, detectCell) {
+    if (dataType == "Droplet" && !isTRUE(detectCell)) {
+        return(invisible(NULL))
+    }
+    if (!reticulate::py_module_available(module = "scrublet")) {
+        stop("Cannot find python module 'scrublet'. ",
+            "Scrublet can be installed on the local machine ",
+            "with pip (e.g. pip install --user scrublet). To select the ",
+            "Python environment that has it, set the environment variable ",
+            "RETICULATE_PYTHON to the path of its python.", call. = FALSE)
+    }
 }
 
 ##Read in flags from command line using optparse
@@ -189,6 +187,11 @@ option_list <- list(optparse::make_option(c("-b", "--basePath"),
     )
 ## Define arguments
 arguments <- optparse::parse_args(optparse::OptionParser(option_list=option_list), positional_arguments=TRUE)
+
+.checkPackages(c("singleCellTK", "BiocParallel"))
+library(singleCellTK)
+library(BiocParallel)
+
 opt <- arguments$options
 process <- unlist(strsplit(opt[["preproc"]], ","))
 sample <- unlist(strsplit(opt[["sample"]], ","))
@@ -311,6 +314,7 @@ if (length(formats) == 0) {
 if (!(dataType %in% c("Both", "Droplet", "Cell"))) {
     stop("-d / -dataType must be one of the following: 'Both', 'Droplet' or 'Cell'. ")
 }
+.checkScrublet(dataType, detectCell)
 
 # Checking argument
 check <- switch(dataType,
@@ -623,8 +627,8 @@ if (!isTRUE(split)) {
             cellSCE <- cellSCE_list[[1]]
             for (name in names(metadata(cellSCE))) {
               if (!name %in% c("assayType", "sctk")) {
-                metadata(mergedFilteredSCE)[[name]] <- list(metadata(mergedFilteredSCE)[[name]])
-                names(metadata(mergedFilteredSCE)[[name]]) <- samplename
+                metadata(cellSCE)[[name]] <- list(metadata(cellSCE)[[name]])
+                names(metadata(cellSCE)[[name]]) <- samplename
               }
             }
         } else {
