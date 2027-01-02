@@ -26,6 +26,81 @@
   make.unique(gsub("[_|]", "-", rownames(inSCE)))
 }
 
+#' Find the genes of an altExp in the main object
+#' The altExps with scaled data that this package stores have Seurat's gene
+#' names. All genes are matched by the same kind of name, since "A-1" can be
+#' another gene of the object than "A_1", which Seurat calls "A-1".
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param genes Row names of the altExp
+#' @param name Name of the altExp, for the error messages
+#' @return Integer vector, the row of \code{inSCE} for each gene
+#' @noRd
+.matchAltExpGenes <- function(inSCE, genes, name) {
+  if (is.null(genes)) {
+    stop("The altExp '", name, "' has no row names, so its genes can't be ",
+         "found in the object.")
+  }
+  index <- match(genes, rownames(inSCE))
+  seuratIndex <- match(genes, .seuratGeneNames(inSCE))
+  if (anyNA(index) && anyNA(seuratIndex)) {
+    unknown <- if (sum(is.na(index)) < sum(is.na(seuratIndex))) {
+      genes[is.na(index)]
+    } else {
+      genes[is.na(seuratIndex)]
+    }
+    stop("The altExp '", name, "' has ", length(unknown), " gene(s) that the ",
+         "object doesn't have: ", toString(utils::head(unknown, 5)),
+         if (length(unknown) > 5) ", ...")
+  }
+  if (!anyNA(index) && !anyNA(seuratIndex) && any(index != seuratIndex)) {
+    isUnclear <- index != seuratIndex
+    stop("Names in the altExp '", name, "' can mean more than one gene of the ",
+         "object, because Seurat changes \"_\" and \"|\" to \"-\": ",
+         toString(utils::head(genes[isUnclear], 5)))
+  }
+  if (anyNA(index)) {
+    index <- seuratIndex
+  }
+  if (anyDuplicated(index) > 0) {
+    stop("The altExp '", name, "' has more than one row for the same gene.")
+  }
+  index
+}
+
+#' Get the matrix that is used as input for Seurat
+#' @param inSCE Input \code{SingleCellExperiment} object
+#' @param useAssay Name of an assay, or else of an altExp with genes of
+#' \code{inSCE}. In an altExp with more than one assay, the one with the name of
+#' the altExp is used, or else the first.
+#' @return List with the matrix \code{mat} and \code{genes}, the row of
+#' \code{inSCE} for each of its rows, in increasing order
+#' @noRd
+.getSeuratInput <- function(inSCE, useAssay) {
+  if (useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
+    return(list(mat = assay(inSCE, useAssay), genes = seq_len(nrow(inSCE))))
+  }
+  if (!useAssay %in% SingleCellExperiment::altExpNames(inSCE)) {
+    if (useAssay %in% SingleCellExperiment::reducedDimNames(inSCE)) {
+      stop("'", useAssay, "' is a reducedDim. Use the name of an assay or ",
+           "altExp, which have genes.")
+    }
+    stop("'", useAssay, "' not found in the list of assays: ",
+         paste(SummarizedExperiment::assayNames(inSCE), collapse = ","))
+  }
+  altObject <- SingleCellExperiment::altExp(inSCE, useAssay)
+  if (length(assays(altObject)) == 0) {
+    stop("The altExp '", useAssay, "' has no assays.")
+  }
+  genes <- .matchAltExpGenes(inSCE, rownames(altObject), useAssay)
+  useAltAssay <- if (useAssay %in% SummarizedExperiment::assayNames(altObject)) {
+    useAssay
+  } else {
+    1
+  }
+  mat <- assay(altObject, useAltAssay)
+  list(mat = mat[order(genes), , drop = FALSE], genes = sort(genes))
+}
+
 # Helper/Wrapper Functions ---
 
 #' .getComponentNames
@@ -224,9 +299,9 @@ runSeuratScaleData <- function(inSCE,
                                scaleMax = 10,
                                verbose = TRUE) {
   if (.isRawAssay(inSCE, useAssay)) {
+    seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
     message("'", useAssay, "' looks like raw or unlogged counts. It is ",
             "log-normalized before scaling.")
-    seuratObject <- convertSCEToSeurat(inSCE, countsAssay = useAssay)
   } else {
     # With 'countsAssay', convertSCEToSeurat() would normalize the values again
     seuratObject <- convertSCEToSeurat(inSCE, normAssay = useAssay)
@@ -265,34 +340,27 @@ runSeuratScaleData <- function(inSCE,
 #' The tag is checked too, since corrected counts, such as those from decontX,
 #' can have fractions.
 #' @param inSCE Input \code{SingleCellExperiment} object
-#' @param useAssay Name of the assay to check. A name that isn't an assay is
-#' left to \code{\link{convertSCEToSeurat}} to report.
+#' @param useAssay Name of the assay or altExp to check
 #' @return \code{TRUE} or \code{FALSE}
 #' @noRd
 .isRawAssay <- function(inSCE, useAssay) {
-  if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
-    return(FALSE)
-  }
   tags <- S4Vectors::metadata(inSCE)$assayType
   # Storing an assay again adds a tag and keeps the old one, so use the last
   tag <- utils::tail(tags$assayTag[which(tags$assayName == useAssay)], 1)
-  identical(tag, "raw") || .isUnlogged(assay(inSCE, useAssay))
+  mat <- .getSeuratInput(inSCE, useAssay)$mat
+  identical(tag, "raw") || .isUnlogged(mat)
 }
 
 #' Stop if an assay can't be log-normalized data
 #' Seurat's \code{"dispersion"} and \code{"mean.var.plot"} methods take the
 #' exponential of the values, so raw counts give wrong results or overflow.
 #' @param inSCE Input \code{SingleCellExperiment} object
-#' @param useAssay Name of the assay to check. A name that isn't an assay is
-#' left to \code{\link{convertSCEToSeurat}} to report.
+#' @param useAssay Name of the assay or altExp to check
 #' @param method Name of the method, for the error message
 #' @return \code{NULL}, invisibly
 #' @noRd
 .checkLogNormalized <- function(inSCE, useAssay, method) {
-  if (!useAssay %in% SummarizedExperiment::assayNames(inSCE)) {
-    return(invisible(NULL))
-  }
-  if (.isUnlogged(assay(inSCE, useAssay))) {
+  if (.isUnlogged(.getSeuratInput(inSCE, useAssay)$mat)) {
     stop("'useAssay' must be a log-normalized assay for method '", method,
          "', but '", useAssay, "' looks like raw or unlogged counts. ",
          "Use the output of runSeuratNormalizeData() with ",
@@ -538,7 +606,10 @@ runSeuratPCA <-
 #' Computes ICA on the input sce object and stores the calculated independent
 #' components within the sce object
 #' @param inSCE (sce) object on which to compute ICA
-#' @param useAssay Assay containing scaled counts to use in ICA.
+#' @param useAssay Assay to use in ICA. It should have normalized values if
+#' \code{scale = TRUE}, and scaled values if \code{scale = FALSE}. Default
+#' \code{"seuratNormData"} if \code{scale = TRUE}, and
+#' \code{"seuratScaledData"} if \code{scale = FALSE}.
 #' @param reducedDimName Name of new reducedDims object containing Seurat ICA
 #' Default \code{seuratICA}.
 #' @param useFeatureSubset Subset of feature to use for dimension reduction. A
@@ -576,7 +647,8 @@ runSeuratPCA <-
 #' @importFrom S4Vectors metadata<-
 runSeuratICA <-
   function(inSCE,
-           useAssay = "seuratScaledData",
+           useAssay = if (isTRUE(scale)) "seuratNormData" else
+             "seuratScaledData",
            useFeatureSubset = NULL,
            scale = TRUE,
            reducedDimName = "seuratICA",
@@ -1692,12 +1764,16 @@ convertSeuratToSCE <-
 #' Converts sce object to seurat while retaining all assays and metadata
 #' @param inSCE A \code{SingleCellExperiment} object to convert to a Seurat
 #'  object.
-#' @param countsAssay Which assay to use from sce object for raw counts.
-#'  Default \code{NULL}.
-#' @param normAssay Which assay to use from sce object for normalized data.
-#'  Default \code{NULL}.
-#' @param scaledAssay Which assay to use from sce object for scaled data.
-#'  Default \code{NULL}.
+#' @param countsAssay Which assay to use from sce object for raw counts. This
+#'  can also be the name of an \code{altExp} that has all genes of the object.
+#'  Default \code{NULL}, which uses the first assay.
+#' @param normAssay Which assay to use from sce object for normalized data. This
+#'  can also be the name of an \code{altExp}. If it doesn't have all genes of the
+#'  object, a warning is given and the counts are normalized instead. Default
+#'  \code{NULL}, which also normalizes the counts.
+#' @param scaledAssay Which assay to use from sce object for scaled data. This
+#'  can also be the name of an \code{altExp}, which may have only some of the
+#'  genes. Default \code{NULL}.
 #' @param copyColData Boolean. Whether copy 'colData' of SCE object to
 #'  the 'meta.data' of Seurat object. Default \code{FALSE}.
 #' @param copyReducedDim Boolean. Whether copy 'reducedDims' of the SCE
@@ -1746,32 +1822,26 @@ convertSCEToSeurat <-
            umapReducedDim = NULL) {
     .checkSCEValidity(inSCE)
 
-    if (!is.null(countsAssay) &&
-        !(countsAssay %in% expDataNames(inSCE))) {
-      stop(paste0(
-        "'",
-        countsAssay,
-        "' not found in the list of assays: ",
-        paste(names(assays(inSCE)), collapse = ",")
-      ))
+    # Get the input first, so that a wrong name is reported before any work
+    input <- lapply(list(counts = countsAssay, norm = normAssay,
+                         scaled = scaledAssay), function(name) {
+      if (!is.null(name)) .getSeuratInput(inSCE, name)
+    })
+    if (!is.null(countsAssay)) {
+      missingGenes <- nrow(inSCE) - length(input$counts$genes)
+      if (missingGenes > 0) {
+        stop("The altExp '", countsAssay, "' can't be used for 'countsAssay', ",
+             "because it lacks ", missingGenes, " of the ", nrow(inSCE),
+             " genes of the object.")
+      }
     }
-    if (!is.null(normAssay) &&
-        !(normAssay %in% expDataNames(inSCE))) {
-      stop(paste0(
-        "'",
-        normAssay,
-        "' not found in the list of assays: ",
-        paste(names(assays(inSCE)), collapse = ",")
-      ))
-    }
-    if (!is.null(scaledAssay) &&
-        !(scaledAssay %in% expDataNames(inSCE))) {
-      stop(paste0(
-        "'",
-        scaledAssay,
-        "' not found in the list of assays: ",
-        paste(names(assays(inSCE)), collapse = ",")
-      ))
+    if (!is.null(normAssay) && length(input$norm$genes) < nrow(inSCE)) {
+      warning("The altExp '", normAssay, "' has only ",
+              length(input$norm$genes), " of the ", nrow(inSCE), " genes of ",
+              "the object, so its values are not used as normalized data. The ",
+              "counts are normalized with Seurat's default settings instead.",
+              call. = FALSE)
+      input["norm"] <- list(NULL)
     }
     if (!is.null(pcaReducedDim) &&
         !(pcaReducedDim %in% reducedDimNames(inSCE))) {
@@ -1819,9 +1889,8 @@ convertSCEToSeurat <-
 
     # Create Seurat object and Set counts assay
     # If no counts assay is supplied, the first assay is used
-    if (!is.null(countsAssay) &&
-        countsAssay %in% names(assays(inSCE))) {
-      temp <- .convertToMatrix(assay(inSCE, countsAssay))
+    if (!is.null(input$counts)) {
+      temp <- .convertToMatrix(input$counts$mat)
     } else {
       temp <- .convertToMatrix(assays(inSCE)[[1]])
     }
@@ -1831,8 +1900,8 @@ convertSCEToSeurat <-
     isAssay5 <- .isAssay5(seuratObject[["RNA"]])
 
     # Set normalized assay
-    if (!is.null(normAssay) && normAssay %in% names(assays(inSCE))) {
-      tempMatrix <- .convertToMatrix(assay(inSCE, normAssay))
+    if (!is.null(input$norm)) {
+      tempMatrix <- .convertToMatrix(input$norm$mat)
       if (inherits(tempMatrix, "dgeMatrix")) {
         tempMatrix <- methods::as(tempMatrix, "CsparseMatrix")
       }
@@ -1854,10 +1923,9 @@ convertSCEToSeurat <-
     }
 
     # Set Scaled Assay
-    if (!is.null(scaledAssay) &&
-        scaledAssay %in% names(assays(inSCE))) {
-      tempMatrix <- as.matrix(assay(inSCE, scaledAssay))
-      rownames(tempMatrix) <- seuratRowNames
+    if (!is.null(input$scaled)) {
+      tempMatrix <- as.matrix(input$scaled$mat)
+      rownames(tempMatrix) <- seuratRowNames[input$scaled$genes]
       colnames(tempMatrix) <- seuratColNames
 
       if (isAssay5) {
