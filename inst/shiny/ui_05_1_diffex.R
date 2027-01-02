@@ -45,6 +45,10 @@ shinyPanelDiffex <- fluidPage(
                         value = FALSE),
           actionButton("deViewThresh", label = "View Thresholding"),
           shinyjs::hidden(
+            p(id = "deThreshNote", "Not available for a dimension reduction.",
+              style = "color:grey;")
+          ),
+          shinyjs::hidden(
             wellPanel(
               id = "deThreshpanel",
               p("This shows what MAST's adaptive threshold would do to the ",

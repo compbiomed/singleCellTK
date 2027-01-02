@@ -112,3 +112,60 @@ test_that("The Find Marker tab passes the threshold box on", {
     expect_identical(calls$args$useThresh, isTRUE(box))
   }
 })
+
+# Clicks "View Thresholding" with a stand-in for plotMASTThresholdGenes().
+# Returns the calls that change the page, and the error, if there is one.
+.viewThreshold <- function(plotFunction) {
+  calls <- .recordCalls(c("shinyalert", "showElement", "hideElement",
+                          "updateActionButton", "toggleState", "toggle"))
+  env <- .appEnv(c(calls$functions, list(
+    plotMASTThresholdGenes = plotFunction,
+    withConsoleMsgRedirect = function(expr, msg) {
+      tryCatch(expr, error = function(e) calls$error <- e$message)
+    }
+  )))
+  code <- .serverCode(inputs = "deViewThresh", objects = "hideThreshold")
+  .testServerCode(code, sim, {
+    session$setInputs(deAssay = "logcounts", deViewThresh = 1)
+  }, env)
+  calls
+}
+
+test_that("the threshold panel is only opened with a plot (#846)", {
+  page <- .viewThreshold(function(...) {
+    list(childrenOrder = c("axis-l-1", "panel-1-5"))
+  })
+  expect_null(page$error)
+  expect_equal(page$of("showElement"), list(list(id = "deThreshpanel")))
+  page <- .viewThreshold(function(...) stop("fewer than 30 genes"))
+  # The app shows this message in a pop-up
+  expect_equal(page$error, "fewer than 30 genes")
+  expect_length(page$of("showElement"), 0)
+  expect_length(page$of("hideElement"), 1)
+})
+
+test_that("View Thresholding is off for a dimension reduction (#846)", {
+  calls <- .recordCalls(c("toggleState", "toggle", "hideElement",
+                          "updateActionButton"))
+  sce <- sim
+  reducedDims(sce) <- list(PCA = matrix(1, 20, 2))
+  code <- .serverCode(inputs = "deAssay", objects = "hideThreshold")
+  .testServerCode(code, sce, {
+    for (assay in c("logcounts", "PCA", "logcounts")) {
+      isAssay <- assay == "logcounts"
+      calls$clear()
+      session$setInputs(deAssay = assay)
+      expect_equal(calls$of("toggleState"), list(list("deViewThresh", isAssay)))
+      # A note is shown if the button is off
+      expect_equal(calls$of("toggle"),
+                   list(list("deThreshNote", condition = !isAssay)))
+      # The plot of an assay isn't left open
+      expect_length(calls$of("hideElement"), if (isAssay) 0 else 1)
+    }
+  }, .appEnv(calls$functions))
+  # The list is empty if the app starts without an object
+  .testServerCode(code, NULL, {
+    session$setInputs(deAssay = "")
+    expect_false(session$isClosed())
+  }, .appEnv(calls$functions))
+})

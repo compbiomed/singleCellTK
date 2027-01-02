@@ -6448,7 +6448,8 @@ shinyServer(function(input, output, session) {
     {
       req(vals$counts)
       req(input$deAssay)
-      shinyjs::showElement(id= "deThreshpanel")
+      # Don't leave the plot of another assay open if this one fails
+      hideThreshold()
       message(paste0(date(), " ... Plotting thresholding"))
       # MAST style sanity check for whether logged or not
       x <- expData(vals$counts, input$deAssay)
@@ -6479,15 +6480,28 @@ shinyServer(function(input, output, session) {
       output$deThreshplot <- renderPlot({
         grid.draw(thres.grob)
       }, height = plotHeight)
+      shinyjs::showElement(id = "deThreshpanel")
       updateActionButton(session, "deViewThresh", "Refresh")
     }
   ))
-  
-  observeEvent(input$deHideThresh, {
-    shinyjs::hideElement(id= "deThreshpanel")
+
+  hideThreshold <- function() {
+    shinyjs::hideElement(id = "deThreshpanel")
     updateActionButton(session, "deViewThresh", "View Thresholding")
+  }
+
+  # MAST's threshold needs the expression of genes, not a dimension reduction
+  observeEvent(input$deAssay, {
+    # The list is empty until there is an object
+    req(vals$counts, input$deAssay)
+    isAssay <- input$deAssay %in% assayNames(vals$counts)
+    shinyjs::toggleState("deViewThresh", isAssay)
+    shinyjs::toggle("deThreshNote", condition = !isAssay)
+    if (!isAssay) hideThreshold()
   })
   
+  observeEvent(input$deHideThresh, hideThreshold())
+
   ## DE - condition determination method1 ####
   # The class, its values, and the value of each cell. It only changes if they
   # do, so that the boxes aren't drawn again after each analysis.
